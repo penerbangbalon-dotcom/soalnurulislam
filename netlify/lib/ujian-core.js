@@ -29,7 +29,8 @@ async function sb(path, opts = {}) {
     },
   });
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data = null;
+  if (text) { try { data = JSON.parse(text); } catch (e) { data = { message: text.slice(0, 200) }; } }
   if (!res.ok) throw new Error((data && (data.message || data.error)) || `Supabase error (${res.status})`);
   return data;
 }
@@ -185,7 +186,8 @@ async function authAdmin(path, opts = {}) {
     headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json', ...(opts.headers || {}) },
   });
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data = null;
+  if (text) { try { data = JSON.parse(text); } catch (e) { data = { message: text.slice(0, 200) }; } }
   if (!res.ok) throw new Error((data && (data.msg || data.message || data.error_description || data.error)) || `Supabase error (${res.status})`);
   return data;
 }
@@ -581,7 +583,7 @@ async function hitungSyaratRapor({ ta, smt, siswaList }) {
   let paket = [];
   const jur = new Map(), peng = new Map(), sesiSelesai = new Set();
   if (cfg.ujian.aktif && cfg.ujian.jenis.length) {
-    const semuaPaket = await sbSemua('paket_ujian?diarsipkan=eq.false&status=in.(siap,ditutup)&select=id,judul,jenis_ujian,kelas,program,semester,tahun_ajaran,mata_pelajaran(nama)', 'id');
+    const semuaPaket = await sbSemua('paket_ujian?status=in.(siap,ditutup)&select=id,judul,jenis_ujian,kelas,program,semester,tahun_ajaran,mata_pelajaran(nama)', 'id');
     paket = semuaPaket.filter((p) => {
       if (!cfg.ujian.jenis.includes(p.jenis_ujian) || !kelasProg.has(`${p.program}|${p.kelas}`)) return false;
       const n = pisahSmtTa(p.semester, p.tahun_ajaran);
