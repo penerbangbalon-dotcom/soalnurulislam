@@ -336,6 +336,10 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
 .hero>*{position:relative}
 .hero h1{font-size:clamp(26px,3.4vw,38px);font-weight:800;margin:0;color:#fff}.hero h1 em{font-style:normal;color:#FFD23F}
 .hero p{margin:6px 0 16px;color:#E3ECFF;max-width:52ch}
+.hero .hero-sub{font-size:clamp(15px,1.6vw,19px);font-weight:700;color:#fff;margin-top:4px}
+.hero .hero-motto{font-size:clamp(14px,1.4vw,17px);font-style:italic;font-weight:600;color:#FFE9A8;margin-top:6px}
+.hero .hero-status{font-size:13px;margin:10px 0 14px;opacity:.9}
+.hero .hero-status:empty{display:none}
 .quick{display:flex;flex-wrap:wrap;gap:10px}
 .qb{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:10px;padding:10px 15px;font-weight:700;font-size:13.5px;transition:transform .12s}.qb:hover{transform:translateY(-2px)}
 .qb.a{background:#fff;color:#0C2A66}.qb.b{background:var(--accent);color:var(--accent-ink)}.qb.c{background:rgba(255,255,255,.16);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.3)}
@@ -513,8 +517,10 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
     <section id="tab-dashboard" class="hidden">
       <section class="hero">
         <div>
-          <h1>Halo, <em id="dash-sapa">Admin</em></h1>
-          <p id="dash-sub"></p>
+          <h1><em>NUSA</em></h1>
+          <div class="hero-sub">Nurul Islam Ujian dan Sistem Asesmen</div>
+          <div class="hero-motto">&quot;Cerdas Menyusun, Tepat Mengevaluasi.&quot;</div>
+          <p id="dash-sub" class="hero-status"></p>
           <div class="quick">
             <button type="button" class="qb a" onclick="showTab('bank')"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Tambah Soal</button>
             <button type="button" class="qb b" onclick="showTab('paket')"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Buat Paket Ujian</button>
@@ -11336,9 +11342,8 @@ function dashHero(d){
   const $=id=>document.getElementById(id), j=new Date().getHours();
   const w=j<11?'Selamat pagi':j<15?'Selamat siang':j<18?'Selamat sore':'Selamat malam';
   const hari=new Date().toLocaleDateString('id-ID',{weekday:'long'});
-  $('dash-sapa').textContent = ADALAH_SUPER?'Super Admin':ADALAH_ADMIN?'Admin':'Guru';
   const s=[]; if(d.jalan) s.push(d.jalan+' siswa sedang ujian'); if(d.tunggu) s.push(d.tunggu+' jawaban menunggu dinilai');
-  $('dash-sub').textContent=`${w}! Semoga hari ${hari} Anda menyenangkan.`+(s.length?' Ada '+s.join(' dan ')+'.':'');
+  $('dash-sub').textContent=(s.length?'Ada '+s.join(' dan ')+'.':'');
   const seg=[['Sudah dinilai',d.dinilai,'var(--green)'],['Menunggu dinilai',d.tunggu,'var(--accent)'],['Sedang ujian',d.jalan,'var(--good)']];
   const total=seg.reduce((a,x)=>a+x[1],0), p=total?Math.round(d.dinilai/total*100):0;
   let off=0; const gap=seg.filter(x=>x[1]>0).length>1?.6:0;
