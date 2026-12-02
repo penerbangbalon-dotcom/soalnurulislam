@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="theme-color" content="#1F2430" />
 <script>try{var t=localStorage.getItem('tema_sekolah');if(t)document.documentElement.setAttribute('data-tema',t)}catch(e){}</script>
-<title>Aplikasi Ujian — PKBM Nurul Islam</title>
+<title>NUSA — Ujian dan Sistem Asesmen | Nurul Islam</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
@@ -400,8 +400,11 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
     <div style="text-align:center;margin-bottom:14px;">
       <img class="brand-logo" src="logo-pkbm.png" alt="Logo" style="width:64px;height:64px;object-fit:contain;" />
     </div>
-    <h1 style="text-align:center;">Aplikasi Ujian</h1>
-    <p class="muted" style="text-align:center;"><span id="brand-login-nama">PKBM Nurul Islam</span> &mdash; <span id="login-mode-label">Login Guru</span></p>
+    <h1 style="text-align:center;">NUSA</h1>
+    <p class="muted" style="text-align:center;margin-bottom:2px;"><b><span id="brand-login-nama">PKBM Nurul Islam</span></b></p>
+    <p class="muted" style="text-align:center;margin:0;">Ujian dan Sistem Asesmen</p>
+    <p style="text-align:center;margin:6px 0 10px;font-style:italic;font-weight:600;">&quot;Cerdas Menyusun, Tepat Mengevaluasi.&quot;</p>
+    <p class="muted" style="text-align:center;"><span id="login-mode-label">Login Guru</span></p>
     <div style="display:flex;gap:6px;margin-bottom:12px;">
       <button type="button" id="login-tab-guru" class="btn" style="flex:1;justify-content:center;" onclick="setModeLogin('guru')">Guru / Admin</button>
       <button type="button" id="login-tab-super" class="btn outline" style="flex:1;justify-content:center;" onclick="setModeLogin('super')">Super Admin</button>
@@ -418,7 +421,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
     <div class="brand" style="display:flex;align-items:center;gap:10px;">
       <img class="brand-logo" src="logo-pkbm.png" alt="Logo" style="width:40px;height:40px;object-fit:contain;flex-shrink:0;" />
       <div>
-        <h1 style="font-size:17px;">Aplikasi Ujian</h1>
+        <h1 style="font-size:17px;">NUSA</h1>
         <small id="brand-side-nama">PKBM Nurul Islam</small>
       </div>
       <button type="button" class="collapse" id="btn-collapse" aria-label="Ciutkan menu"><svg class="i" viewBox="0 0 24 24"><path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/></svg></button>
@@ -505,7 +508,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
   <div class="scrim" id="scrim"></div>
 
   <main>
-    <div class="topbar"><button type="button" class="burger" id="btn-burger" aria-label="Buka menu"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><b style="font-family:var(--f-display)">Aplikasi Ujian</b></div>
+    <div class="topbar"><button type="button" class="burger" id="btn-burger" aria-label="Buka menu"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><b style="font-family:var(--f-display)">NUSA</b></div>
     <!-- ===== TAB: DASHBOARD ===== -->
     <section id="tab-dashboard" class="hidden">
       <section class="hero">
@@ -1036,11 +1039,6 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
         <p class="muted" id="kp-info" style="margin:10px 0 0;"></p>
       </div>
       <div class="card" style="overflow-x:auto;">
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
-          <input type="text" id="kp-cari" placeholder="Cari nama, NISN, kelas, atau No. Peserta..." oninput="kpRender()" style="max-width:360px;">
-          <button class="btn outline" onclick="document.getElementById('kp-cari').value='';kpRender();">Hapus pencarian</button>
-          <span class="muted" id="kp-hitung"></span>
-        </div>
         <table>
           <thead><tr><th style="width:34px;"><input type="checkbox" id="kp-semua" checked style="width:auto;" onchange="kpPilihSemua(this.checked)"></th><th>No. Peserta</th><th>Nama</th><th>NISN</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>% Hadir</th><th>Status</th></tr></thead>
           <tbody id="kp-body"><tr><td colspan="11" class="muted">Pilih jadwal ujian terlebih dahulu.</td></tr></tbody>
@@ -2358,8 +2356,8 @@ function kopBaris(){
 }
 function tglTtd(){ return (SEKOLAH.kota_ttd ? escapeHtml(SEKOLAH.kota_ttd)+', ' : '') + fmtTglSekarang(); }
 function terapkanBrandingSekolah(){
-  const nama = SEKOLAH.nama_aplikasi || 'Aplikasi Ujian';
-  document.title = 'Aplikasi Ujian — ' + nama;
+  const nama = SEKOLAH.nama_aplikasi || 'NUSA';
+  document.title = 'NUSA — Ujian dan Sistem Asesmen | ' + nama;
   const a = document.getElementById('brand-login-nama'); if(a) a.textContent = nama;
   const b = document.getElementById('brand-side-nama'); if(b) b.textContent = nama;
   if(SEKOLAH.logo_url) document.querySelectorAll('img.brand-logo').forEach(i=>{ i.src = SEKOLAH.logo_url; });
@@ -11242,12 +11240,7 @@ function kpTerapkanSyarat(render){
 function kpRender(){
   const tb = jdEl('kp-body'), min = Number(jdEl('kp-min').value) || 0;
   if(!kp.siswa.length){ tb.innerHTML = '<tr><td colspan="11" class="muted">Tidak ada siswa aktif yang cocok dengan jadwal ini (cek Program dan Kelas siswa di aplikasi absensi).</td></tr>'; return; }
-  const q = (jdEl('kp-cari').value||'').trim().toLowerCase();
-  const tampil = kp.siswa.map((s,i)=>({ s, i })).filter(({s})=>!q || [s.nama, s.nisn, s.nipd, s.kelas, s.nomor].some(v=>String(v==null?'':v).toLowerCase().includes(q)));
-  const nPilih = kp.siswa.filter(s=>s.pilih).length;
-  jdEl('kp-hitung').textContent = `Tampil ${tampil.length} dari ${kp.siswa.length} siswa \u2022 ${nPilih} dicentang untuk dicetak`;
-  if(!tampil.length){ tb.innerHTML = '<tr><td colspan="11" class="muted">Tidak ada siswa yang cocok dengan pencarian.</td></tr>'; jdEl('kp-semua').checked = false; return; }
-  tb.innerHTML = tampil.map(({ s, i })=>{
+  tb.innerHTML = kp.siswa.map((s,i)=>{
     const a = s.abs, bawah = min>0 && a && a.persentase!=null && Number(a.persentase) < min;
     return `<tr${bawah?' style="background:#FFF1F0;"':''}>
       <td><input type="checkbox" ${s.pilih?'checked':''} style="width:auto;" onchange="kpPilih(${i},this.checked)"></td>
@@ -11256,15 +11249,11 @@ function kpRender(){
       <td>${a && a.persentase!=null ? fmtN(a.persentase)+'%' : '-'}</td>
       <td>${!a ? '<span class="muted">Belum ada data absensi</span>' : bawah ? '<span style="color:var(--red);font-weight:600;">Di bawah syarat</span>' : 'Memenuhi'}</td></tr>`;
   }).join('');
-  jdEl('kp-semua').checked = tampil.every(({ s })=>s.pilih);
+  const n = kp.siswa.filter(s=>s.pilih).length;
+  jdEl('kp-semua').checked = n===kp.siswa.length;
 }
-function kpPilih(i, v){ if(kp.siswa[i]) kp.siswa[i].pilih = v; kpRender(); }
-function kpPilihSemua(v){
-  // Hanya siswa yang sedang tampil (sesuai pencarian) yang dicentang / dilepas.
-  const q = (jdEl('kp-cari').value||'').trim().toLowerCase();
-  kp.siswa.forEach(s=>{ if(!q || [s.nama, s.nisn, s.nipd, s.kelas, s.nomor].some(x=>String(x==null?'':x).toLowerCase().includes(q))) s.pilih = v; });
-  kpRender();
-}
+function kpPilih(i, v){ if(kp.siswa[i]) kp.siswa[i].pilih = v; jdEl('kp-semua').checked = kp.siswa.every(s=>s.pilih); }
+function kpPilihSemua(v){ kp.siswa.forEach(s=>{ s.pilih = v; }); kpRender(); if(!v) jdEl('kp-semua').checked = false; }
 async function kpCetak(){
   const j = kp.jadwal; if(!j) return alert('Pilih jadwal ujian terlebih dahulu.');
   const dipilih = kp.siswa.filter(s=>s.pilih);

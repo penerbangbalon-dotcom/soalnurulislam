@@ -1,8 +1,8 @@
 {
-  "name": "pkbm-nurul-islam-ujian",
+  "name": "nusa",
   "version": "1.0.0",
   "private": true,
-  "description": "Aplikasi Ujian Online & Absensi PKBM Nurul Islam (Vercel Functions + Supabase)",
+  "description": "NUSA (Nurul Islam Ujian dan Sistem Asesmen) & Absensi PKBM Nurul Islam (Vercel Functions + Supabase)",
   "scripts": {
     "seed": "node scripts/generate_seed_sql.js"
   },

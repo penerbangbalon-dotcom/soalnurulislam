@@ -1,4 +1,4 @@
-# Generator Soal UTS/UAS — PKBM Nurul Islam
+# NUSA — Nurul Islam Ujian dan Sistem Asesmen
 
 Aplikasi web untuk membuat, mengelola, dan mencetak/menguji soal UTS & UAS.
 Dibangun dengan stack yang sama seperti aplikasi absensi: **Netlify (hosting +
@@ -109,7 +109,7 @@ Netlify Functions membaca variable barunya.
    melihat skor otomatis (PG & isian singkat) dan menilai soal essay manual
 
 **Siswa** (`ujian.html`):
-1. Buka halaman `ujian.html` (misal: `namasite.netlify.app/ujian.html`)
+1. Buka halaman `ujian.html` (misal: `nusa.vercel.app/ujian.html`)
 2. Masukkan kode akses + NISN
 3. Kerjakan soal sebelum waktu habis (auto-submit saat waktu habis)
 

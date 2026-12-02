@@ -49,7 +49,7 @@ function bangunKandidat() {
       ? [{ provider: 'mistral', model: env.MISTRAL_MODEL || 'mistral-small-latest', jenis: 'openai', url: 'https://api.mistral.ai/v1/chat/completions', apiKey: env.MISTRAL_API_KEY }]
       : [],
     openrouter: () => env.OPENROUTER_API_KEY
-      ? [{ provider: 'openrouter', model: env.OPENROUTER_MODEL || 'openrouter/free', jenis: 'openai', url: 'https://openrouter.ai/api/v1/chat/completions', apiKey: env.OPENROUTER_API_KEY, headerTambahan: { 'X-Title': 'Aplikasi Ujian PKBM' } }]
+      ? [{ provider: 'openrouter', model: env.OPENROUTER_MODEL || 'openrouter/free', jenis: 'openai', url: 'https://openrouter.ai/api/v1/chat/completions', apiKey: env.OPENROUTER_API_KEY, headerTambahan: { 'X-Title': 'NUSA PKBM' } }]
       : [],
   };
   const urutan = daftarKoma(env.AI_PROVIDER_ORDER, 'gemini,groq,cerebras,mistral,openrouter');
