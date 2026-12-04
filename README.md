@@ -322,3 +322,6 @@ satu daftar per hari ujian sesuai jadwal, kolom mata pelajaran dikosongkan untuk
 Di tab **Perlu Dinilai (Essay)**, tiap paket punya tombol **Nilai Kolektif (per soal)**. Guru menilai satu soal essay untuk semua siswa sekaligus,
 dengan tombol Penuh/0 per siswa, pengisian massal untuk yang kosong, dan "Simpan & Soal Berikutnya". Nilai dan status tiap siswa dihitung ulang
 otomatis; siswa yang semua essay-nya sudah terisi berubah menjadi "dinilai". Penilaian per siswa (tombol Nilai Essay) tetap tersedia.
+
+Tabel Kartu Peserta Ujian punya kolom **cari** (nama / NISN / kelas). Centang "pilih semua" hanya berlaku untuk siswa yang sedang tampil, jadi Anda bisa mencari satu nama lalu mencetak kartunya saja.
+Tombol **Cetak Hasil Pencarian** mencetak kartu hanya untuk siswa yang tampil pada kolom cari (centang diabaikan).

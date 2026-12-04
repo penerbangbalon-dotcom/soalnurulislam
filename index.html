@@ -1048,6 +1048,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="btn outline" onclick="kpMuat()">&#8635; Muat Ulang Siswa &amp; Absensi</button>
               <button class="btn gold" onclick="kpCetak()">&#128424; Cetak Kartu Terpilih</button>
+              <button class="btn outline" onclick="kpCetak(true)" title="Cetak kartu hanya untuk siswa yang tampil pada kolom cari (centang diabaikan)">&#128269; Cetak Hasil Pencarian</button>
             </div></div>
         </div>
         <p class="muted" id="kp-info" style="margin:10px 0 0;"></p>
@@ -1065,6 +1066,10 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
         </div>
       </div>
       <div class="card" style="overflow-x:auto;">
+        <div class="toolbar" style="margin-bottom:10px;">
+          <input type="text" id="kp-cari" placeholder="Cari nama / NISN / kelas siswa..." style="max-width:340px;flex:1;min-width:200px;" oninput="kpRender()" />
+          <span class="muted" id="kp-cari-info"></span>
+        </div>
         <table>
           <thead><tr><th style="width:34px;"><input type="checkbox" id="kp-semua" checked style="width:auto;" onchange="kpPilihSemua(this.checked)"></th><th>No. Peserta</th><th>Nama</th><th>NISN</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>% Hadir</th><th>Status</th><th class="super-only hidden">Izin Ujian</th></tr></thead>
           <tbody id="kp-body"><tr><td colspan="12" class="muted">Pilih jadwal ujian terlebih dahulu.</td></tr></tbody>
@@ -11489,7 +11494,15 @@ function kpTerapkanSyarat(render){
 function kpRender(){
   const tb = jdEl('kp-body'), min = Number(jdEl('kp-min').value) || 0;
   if(!kp.siswa.length){ tb.innerHTML = '<tr><td colspan="12" class="muted">Tidak ada siswa aktif yang cocok dengan jadwal ini (cek Program dan Kelas siswa di aplikasi absensi).</td></tr>'; return; }
-  tb.innerHTML = kp.siswa.map((s,i)=>{
+  const kata = (jdEl('kp-cari') ? jdEl('kp-cari').value : '').toLowerCase().split(/\s+/).filter(Boolean);
+  const tampil = kp.siswa.map((s,i)=>({ s, i })).filter(({ s })=>{
+    if(!kata.length) return true;
+    const tx = [s.nama, s.nisn, s.nipd, s.kelas, s.nomor].map(x=>String(x||'').toLowerCase()).join(' ');
+    return kata.every(k=>tx.includes(k));
+  });
+  const infoCari = jdEl('kp-cari-info'); if(infoCari) infoCari.textContent = kata.length ? `${tampil.length} dari ${kp.siswa.length} siswa` : '';
+  if(!tampil.length){ tb.innerHTML = '<tr><td colspan="12" class="muted">Tidak ada siswa yang cocok dengan pencarian.</td></tr>'; jdEl('kp-semua').checked = false; return; }
+  tb.innerHTML = tampil.map(({ s, i })=>{
     const a = s.abs, bawah = min>0 && a && a.persentase!=null && Number(a.persentase) < min;
     const syaratAktif = !!(kp.jadwal && kp.jadwal.pengaturan && kp.jadwal.pengaturan.syarat_hadir && kp.jadwal.pengaturan.syarat_hadir.aktif);
     const diizinkan = kp.izin.has(String(s.nisn));
@@ -11501,11 +11514,16 @@ function kpRender(){
       <td>${!a ? '<span class="muted">Belum ada data absensi</span>' : bawah ? (diizinkan ? '<span style="color:#1F5A25;font-weight:600;">Di bawah syarat &mdash; diizinkan Super Admin</span>'+(kp.izin.get(String(s.nisn)) ? '<br><small class="muted">'+jdEsc(kp.izin.get(String(s.nisn)))+'</small>' : '') : '<span style="color:var(--red);font-weight:600;">Di bawah syarat</span>') : 'Memenuhi'}</td>
       <td class="super-only ${ADALAH_SUPER?'':'hidden'}">${!kp.izinAda ? '<small class="muted">Jalankan migrasi-v27</small>' : (bawah && syaratAktif && !diizinkan) ? `<button class="btn gold" style="padding:4px 10px;font-size:12px;" onclick="kpIzinkan(${i},true)">Boleh Mengikuti</button>` : diizinkan ? `<button class="btn outline" style="padding:4px 10px;font-size:12px;" onclick="kpIzinkan(${i},false)">Cabut Izin</button>` : ''}</td></tr>`;
   }).join('');
-  const n = kp.siswa.filter(s=>s.pilih).length;
-  jdEl('kp-semua').checked = n===kp.siswa.length;
+  jdEl('kp-semua').checked = tampil.every(({ s })=>s.pilih);
 }
-function kpPilih(i, v){ if(kp.siswa[i]) kp.siswa[i].pilih = v; jdEl('kp-semua').checked = kp.siswa.every(s=>s.pilih); }
-function kpPilihSemua(v){ kp.siswa.forEach(s=>{ s.pilih = v; }); kpRender(); if(!v) jdEl('kp-semua').checked = false; }
+function kpPilih(i, v){ if(kp.siswa[i]) kp.siswa[i].pilih = v; const v2 = kpTampilIdx(); jdEl('kp-semua').checked = v2.length>0 && v2.every(s=>s.pilih); }
+function kpTampilIdx(){
+  const kata = (jdEl('kp-cari') ? jdEl('kp-cari').value : '').toLowerCase().split(/\s+/).filter(Boolean);
+  return kp.siswa.filter(s=>{ if(!kata.length) return true;
+    const tx = [s.nama, s.nisn, s.nipd, s.kelas, s.nomor].map(x=>String(x||'').toLowerCase()).join(' ');
+    return kata.every(k=>tx.includes(k)); });
+}
+function kpPilihSemua(v){ kpTampilIdx().forEach(s=>{ s.pilih = v; }); kpRender(); }
 // ---------- DAFTAR HADIR PESERTA UJIAN (cetak, ditandatangani peserta) ----------
 // Hanya siswa yang dicentang DAN (memenuhi syarat kehadiran ATAU diizinkan Super Admin).
 function kpLayakHadir(){
@@ -11569,9 +11587,10 @@ async function kpCetakHadir(){
   ${halaman.join('')}</body></html>`);
   win.document.close();
 }
-async function kpCetak(){
+async function kpCetak(hanyaPencarian){
   const j = kp.jadwal; if(!j) return alert('Pilih jadwal ujian terlebih dahulu.');
-  const dipilih = kp.siswa.filter(s=>s.pilih);
+  if(hanyaPencarian && !(jdEl('kp-cari').value||'').trim()) return alert('Ketik nama / NISN / kelas pada kolom cari terlebih dahulu.');
+  const dipilih = hanyaPencarian ? kpTampilIdx() : kp.siswa.filter(s=>s.pilih);
   if(!dipilih.length) return alert('Belum ada siswa yang dicentang.');
   const baris = jdBarisUrut(j.baris);
   const ttdKepala = await ambilTtd('kepala_pkbm', '');
