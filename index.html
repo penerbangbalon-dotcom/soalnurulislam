@@ -2276,6 +2276,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
     <div class="toolbar">
       <button class="btn gold" id="ai-generate-btn" onclick="generateAI()">Generate</button>
       <button class="btn outline hidden" id="ai-retry-btn" onclick="ulangiBatchAIGagal()">Ulangi yang gagal</button>
+      <button class="btn outline" onclick="batalGenerateAI()">Batal</button>
       <span class="muted" id="ai-status"></span>
     </div>
     <div id="ai-hasil"></div>
@@ -4851,7 +4852,22 @@ async function panggilBatchAI(payload){
   if(!res.ok) throw new Error(data.error || 'Gagal generate');
   return data;
 }
+// Nomor sesi: bertambah saat Batal, sehingga proses generate yang lama berhenti
+let sesiAI = 0;
+function batalGenerateAI(){
+  const adaDraft = document.getElementById('ai-hasil').innerHTML.trim() !== '';
+  if((sedangGenerateAI || adaDraft) && !confirm('Batalkan? Draft soal yang belum disimpan akan hilang.')) return;
+  sesiAI++;
+  sedangGenerateAI = false;
+  draftSoalAI = []; batchAIGagal = [];
+  document.getElementById('ai-hasil').innerHTML = '';
+  document.getElementById('ai-status').textContent = '';
+  document.getElementById('ai-retry-btn').classList.add('hidden');
+  document.getElementById('ai-generate-btn').disabled = false;
+  closeModal('modal-ai');
+}
 async function prosesBatchAI(daftar, info){
+  const sesi = sesiAI;
   const btn = document.getElementById('ai-generate-btn');
   const btnUlang = document.getElementById('ai-retry-btn');
   const status = document.getElementById('ai-status');
@@ -4870,17 +4886,21 @@ async function prosesBatchAI(daftar, info){
           hindari: draftSoalAI.map(s=>s.pertanyaan).slice(-40),
           bagian: { ke: b.idx, dari: b.total },
         });
+        if(sesi !== sesiAI) return;
         draftSoalAI.push(...(data.soal||[]).map(s=>({ ...s, mapel_id: info.mapelId })));
         if(data.provider) providerAIDipakai.add(data.provider);
         berhasil = true;
         renderDraftAI();
       }catch(e){
+        if(sesi !== sesiAI) return;
         lastErr = e.message;
         if(coba < 2) await new Promise(r=>setTimeout(r, 2500)); // beri jeda sebelum coba lagi
       }
     }
+    if(sesi !== sesiAI) return;
     if(!berhasil) gagalBaru.push(b);
     if(i < daftar.length-1) await new Promise(r=>setTimeout(r, 500));
+    if(sesi !== sesiAI) return;
   }
   batchAIGagal = gagalBaru;
   const asal = providerAIDipakai.size ? ` (via ${[...providerAIDipakai].join(', ')})` : '';
