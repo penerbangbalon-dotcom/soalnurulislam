@@ -1052,6 +1052,22 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
         </div>
         <p class="muted" id="kp-info" style="margin:10px 0 0;"></p>
       </div>
+      <div class="card">
+        <h3 style="margin:0 0 4px;">Daftar Hadir Peserta Ujian (cetak &amp; tanda tangan)</h3>
+        <p class="muted" style="margin:0 0 10px;">Hanya memuat siswa yang <b>dicentang</b> pada tabel di bawah dan <b>memenuhi syarat kehadiran</b> atau <b>diizinkan Super Admin</b>.
+          Siswa di bawah syarat yang belum diizinkan otomatis tidak ikut tercetak. Daftar dibuat per kelas/rombel, urut abjad.</p>
+        <div class="grid3">
+          <div class="field"><label>Format daftar</label>
+            <select id="kp-dh-mode">
+              <option value="rekap">Rekap &mdash; 1 daftar per kelas, kolom tanda tangan per hari ujian</option>
+              <option value="sesi">Per mata pelajaran &mdash; 1 daftar per mapel per kelas</option>
+            </select></div>
+          <div class="field"><label>Ruang ujian (opsional)</label><input type="text" id="kp-dh-ruang" placeholder="mis. Ruang 1" /></div>
+          <div class="field"><label>&nbsp;</label>
+            <button class="btn gold" onclick="kpCetakHadir()">&#128424; Cetak Daftar Hadir</button>
+            <small class="muted" id="kp-dh-info" style="display:block;margin-top:4px;"></small></div>
+        </div>
+      </div>
       <div class="card" style="overflow-x:auto;">
         <table>
           <thead><tr><th style="width:34px;"><input type="checkbox" id="kp-semua" checked style="width:auto;" onchange="kpPilihSemua(this.checked)"></th><th>No. Peserta</th><th>Nama</th><th>NISN</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>% Hadir</th><th>Status</th><th class="super-only hidden">Izin Ujian</th></tr></thead>
@@ -2069,6 +2085,31 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
     <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap;">
       <button class="btn outline" onclick="tutupEssay()">Batal</button>
       <button class="btn" id="essay-simpan" onclick="simpanEssay()">Simpan Nilai</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Nilai Essay Kolektif (satu soal, semua siswa) -->
+<div class="modal-bg hidden" id="modal-essay-kol">
+  <div class="modal" style="max-width:980px;max-height:92vh;overflow:auto;">
+    <h3 id="kol-judul">Nilai Essay Kolektif</h3>
+    <div class="muted" id="kol-sub" style="margin-bottom:10px;"></div>
+    <div class="toolbar" style="margin-bottom:10px;">
+      <select id="kol-soal" onchange="kolPindah(this.value)" style="max-width:260px;"></select>
+      <label style="display:inline-flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" id="kol-sembunyi" style="width:auto;" onchange="kolRender()"> Sembunyikan yang sudah dinilai</label>
+      <button class="btn outline" style="padding:5px 10px;" onclick="kolIsiKosong('penuh')">Kosong &rarr; nilai penuh</button>
+      <button class="btn outline" style="padding:5px 10px;" onclick="kolIsiKosong('nol')">Tidak dijawab &rarr; 0</button>
+    </div>
+    <div id="kol-soal-box"></div>
+    <div class="muted" id="kol-progres" style="margin:8px 0;"></div>
+    <div style="overflow-x:auto;"><table>
+      <thead><tr><th style="width:30px;">No</th><th style="width:160px;">Siswa</th><th>Jawaban</th><th style="width:210px;">Skor</th></tr></thead>
+      <tbody id="kol-body"></tbody>
+    </table></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap;">
+      <button class="btn outline" onclick="kolTutup()">Tutup</button>
+      <button class="btn outline" id="kol-simpan" onclick="kolSimpan(false)">Simpan</button>
+      <button class="btn" id="kol-simpan-lanjut" onclick="kolSimpan(true)">Simpan &amp; Soal Berikutnya</button>
     </div>
   </div>
 </div>
@@ -3130,7 +3171,7 @@ function renderPending(){
   let html = '';
   grup.forEach(list=>{
     const p = list[0].paket_ujian||{};
-    html += `<tr class="grup-paket"><td colspan="6">${escapeHtml(p.mata_pelajaran?.nama||'-')} &mdash; ${escapeHtml(p.judul||'')} <span class="badge manual">${escapeHtml(labelJenis(p.jenis_ujian))}</span> <span class="muted">Kelas ${escapeHtml(p.kelas||'-')} ${escapeHtml(p.program||'')} &bull; ${escapeHtml((p.semester||'')+' '+(p.tahun_ajaran||''))} &bull; ${list.length} siswa</span></td></tr>`;
+    html += `<tr class="grup-paket"><td colspan="6">${escapeHtml(p.mata_pelajaran?.nama||'-')} &mdash; ${escapeHtml(p.judul||'')} <span class="badge manual">${escapeHtml(labelJenis(p.jenis_ujian))}</span> <span class="muted">Kelas ${escapeHtml(p.kelas||'-')} ${escapeHtml(p.program||'')} &bull; ${escapeHtml((p.semester||'')+' '+(p.tahun_ajaran||''))} &bull; ${list.length} siswa</span> <button class="btn gold" style="padding:3px 10px;margin-left:8px;" onclick="kolBuka('${list[0].paket_ujian_id}')" title="Nilai satu soal essay untuk semua siswa sekaligus">Nilai Kolektif (per soal)</button></td></tr>`;
     list.forEach(x=>{
       html += `<tr>
         <td>${escapeHtml(x.siswa_nama||'-')}</td>
@@ -6400,6 +6441,132 @@ async function simpanEssay(){
   closeModal('modal-essay');
   if(!document.getElementById('tab-pending').classList.contains('hidden')) loadPerluDinilai(); else refreshBadgePending();
   if(!document.getElementById('tab-hasil').classList.contains('hidden')) loadHasil();
+}
+
+// ---------- NILAI ESSAY KOLEKTIF (satu soal, semua siswa dalam satu paket) ----------
+let kolCtx = null;
+async function kolBuka(paketId){
+  const sesiList = pendingData.filter(x=>x.paket_ujian_id===paketId);
+  if(!sesiList.length) return alert('Tidak ada sesi yang menunggu penilaian pada paket ini.');
+  const ids = sesiList.map(x=>x.id);
+  const [{data:paket},{data:ps},rd] = await Promise.all([
+    supa.from('paket_ujian').select('judul,bobot_pg,bobot_isian,bobot_essay').eq('id', paketId).single(),
+    supa.from('paket_soal').select('soal_id,poin,bank_soal(jenis)').eq('paket_ujian_id', paketId),
+    ambilDetailPerSesi(ids, '*, bank_soal(pertanyaan, kunci_jawaban, jenis)')]);
+  if(rd.error) return alert('Gagal memuat jawaban: '+rd.error.message);
+  const detail = rd.data||[];
+  const poinMap = Object.fromEntries((ps||[]).map(p=>[p.soal_id, Number(p.poin)||1]));
+  const essay = detail.filter(d=>d.bank_soal && d.bank_soal.jenis==='essay' && d.perlu_nilai_manual);
+  if(!essay.length) return alert('Tidak ada jawaban essay yang perlu dinilai pada paket ini.');
+  const urut = (ps||[]).map(x=>x.soal_id), soalIds = [...new Set(essay.map(d=>d.soal_id))].sort((a,b)=>urut.indexOf(a)-urut.indexOf(b));
+  const nama = new Map(sesiList.map(x=>[x.id, x]));
+  const p0 = sesiList[0].paket_ujian||{};
+  kolCtx = { paketId, paket, ps, detail, essay, poinMap, soalIds, nama, idx:0 };
+  document.getElementById('kol-judul').textContent = 'Nilai Essay Kolektif — ' + (p0.mata_pelajaran?.nama||'');
+  document.getElementById('kol-sub').textContent = `${paket?.judul||p0.judul||''} • Kelas ${p0.kelas||'-'} • ${sesiList.length} siswa menunggu`;
+  document.getElementById('kol-sembunyi').checked = false;
+  document.getElementById('kol-soal').innerHTML = soalIds.map((id,i)=>{
+    const d = essay.find(x=>x.soal_id===id);
+    return `<option value="${i}">Soal essay ${i+1}</option>`;
+  }).join('');
+  kolRender();
+  document.getElementById('modal-essay-kol').classList.remove('hidden');
+}
+function kolBarisSoal(){ const id = kolCtx.soalIds[kolCtx.idx]; return kolCtx.essay.filter(d=>d.soal_id===id); }
+function kolAdaUbah(){
+  if(!kolCtx) return false;
+  return kolBarisSoal().some(j=>{ const el = document.getElementById('kol-skor-'+j.id); if(!el) return false;
+    const v = el.value===''?null:parseFloat(el.value); return v !== (j.skor==null?null:Number(j.skor)); });
+}
+function kolPindah(i){
+  if(kolAdaUbah() && !confirm('Ada skor soal ini yang belum disimpan. Pindah soal tanpa menyimpan?')){ document.getElementById('kol-soal').value = kolCtx.idx; return; }
+  kolCtx.idx = Number(i); kolRender();
+}
+function kolRender(){
+  if(!kolCtx) return;
+  const baris = kolBarisSoal(), maks = kolCtx.poinMap[baris[0].soal_id] || 1;
+  const sembunyi = document.getElementById('kol-sembunyi').checked;
+  document.getElementById('kol-soal').value = kolCtx.idx;
+  const q = baris[0].bank_soal||{};
+  document.getElementById('kol-soal-box').innerHTML = `<div class="essay-item"><b>Soal ${kolCtx.idx+1}</b> <span class="muted">(skor maks ${maks})</span>
+    <div class="lbl">Pertanyaan</div><div class="box">${escapeHtml(q.pertanyaan||'')}</div>
+    <div class="lbl">Pedoman / kunci</div><div class="box">${escapeHtml(q.kunci_jawaban||'-')}</div></div>`;
+  const tampil = baris.filter(j=>!(sembunyi && j.skor!=null)).sort((a,b)=>String((kolCtx.nama.get(a.sesi_ujian_id)||{}).siswa_nama||'').localeCompare(String((kolCtx.nama.get(b.sesi_ujian_id)||{}).siswa_nama||''),'id'));
+  document.getElementById('kol-body').innerHTML = tampil.map((j,n)=>{
+    const s = kolCtx.nama.get(j.sesi_ujian_id)||{}, jwb = (j.jawaban||'').toString().trim();
+    return `<tr class="${j.skor==null?'':''}"><td>${n+1}</td><td><b>${escapeHtml(s.siswa_nama||'-')}</b><br><span class="muted">${escapeHtml(s.siswa_nisn||'')}</span></td>
+      <td style="white-space:pre-wrap;">${jwb?escapeHtml(jwb):'<i class="muted">(tidak dijawab)</i>'}</td>
+      <td><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><input type="number" id="kol-skor-${j.id}" min="0" max="${maks}" step="0.5" value="${j.skor!=null?j.skor:''}" style="width:80px;" oninput="kolProgres()" /><span class="muted">/ ${maks}</span>
+        <button class="btn outline" style="padding:2px 8px;" onclick="kolSet('${j.id}',${maks})">Penuh</button>
+        <button class="btn outline" style="padding:2px 8px;" onclick="kolSet('${j.id}',0)">0</button></div></td></tr>`;
+  }).join('') || '<tr><td colspan="4" class="muted">Semua jawaban soal ini sudah dinilai.</td></tr>';
+  document.getElementById('kol-simpan-lanjut').disabled = kolCtx.idx >= kolCtx.soalIds.length-1;
+  kolProgres();
+}
+function kolSet(id, v){ document.getElementById('kol-skor-'+id).value = v; kolProgres(); }
+function kolProgres(){
+  if(!kolCtx) return;
+  const baris = kolBarisSoal();
+  const isi = baris.filter(j=>{ const el = document.getElementById('kol-skor-'+j.id); return el ? el.value!=='' : j.skor!=null; }).length;
+  document.getElementById('kol-progres').innerHTML = `Soal ${kolCtx.idx+1} dari ${kolCtx.soalIds.length}: terisi <b>${isi}</b> dari <b>${baris.length}</b> siswa.`;
+}
+function kolIsiKosong(mode){
+  if(!kolCtx) return;
+  const maks = kolCtx.poinMap[kolBarisSoal()[0].soal_id] || 1;
+  kolBarisSoal().forEach(j=>{
+    const el = document.getElementById('kol-skor-'+j.id); if(!el || el.value!=='') return;
+    const kosong = !(j.jawaban||'').toString().trim();
+    if(mode==='penuh') el.value = maks; else if(kosong) el.value = 0;
+  });
+  kolProgres();
+}
+function kolTutup(){
+  if(kolAdaUbah() && !confirm('Ada skor yang belum disimpan. Tutup tanpa menyimpan?')) return;
+  kolCtx = null; closeModal('modal-essay-kol');
+  if(!document.getElementById('tab-pending').classList.contains('hidden')) loadPerluDinilai(); else refreshBadgePending();
+}
+async function kolSimpan(lanjut){
+  if(!kolCtx) return;
+  const btns = [document.getElementById('kol-simpan'), document.getElementById('kol-simpan-lanjut')];
+  const baris = kolBarisSoal(), maks = kolCtx.poinMap[baris[0].soal_id] || 1;
+  const ubah = [];
+  baris.forEach(j=>{
+    const el = document.getElementById('kol-skor-'+j.id); if(!el || el.value==='') return;
+    const skor = Math.max(0, Math.min(maks, parseFloat(el.value)||0));
+    if(j.skor==null || Number(j.skor)!==skor) ubah.push({ j, skor });
+  });
+  if(!ubah.length){ if(lanjut) kolPindah(kolCtx.idx+1); else alert('Tidak ada perubahan untuk disimpan.'); return; }
+  btns.forEach(b=>b.disabled = true);
+  const ket = document.getElementById('kol-progres');
+  try{
+    for(let i=0;i<ubah.length;i+=10){
+      ket.textContent = `Menyimpan skor ${Math.min(i+10,ubah.length)} dari ${ubah.length}...`;
+      await Promise.all(ubah.slice(i,i+10).map(async ({j,skor})=>{
+        const { error } = await supa.from('detail_jawaban').update({ skor }).eq('id', j.id);
+        if(error) throw error;
+        j.skor = skor;
+      }));
+    }
+    // hitung ulang status & nilai tiap sesi yang terdampak (sama dengan penilaian per siswa)
+    const sesiIds = [...new Set(ubah.map(x=>x.j.sesi_ujian_id))];
+    for(let i=0;i<sesiIds.length;i+=10){
+      ket.textContent = `Menghitung nilai siswa ${Math.min(i+10,sesiIds.length)} dari ${sesiIds.length}...`;
+      await Promise.all(sesiIds.slice(i,i+10).map(async sid=>{
+        const dm = Object.fromEntries(kolCtx.detail.filter(d=>d.sesi_ujian_id===sid).map(d=>[d.soal_id,d]));
+        const items = (kolCtx.ps||[]).map(x=>{ const d = dm[x.soal_id]; return { jenis:x.bank_soal.jenis, poin:x.poin, skor:d?.skor ?? 0, pending: !!(d && d.perlu_nilai_manual && d.skor==null) }; });
+        const h = hitungNilai(items, kolCtx.paket||{});
+        const { error } = await supa.from('sesi_ujian').update({ status: items.some(x=>x.pending) ? 'selesai' : 'dinilai', total_skor: h.nilai }).eq('id', sid);
+        if(error) throw error;
+      }));
+    }
+  }catch(e){
+    alert('Gagal menyimpan: '+(e.message||e)+'\nSebagian skor mungkin sudah tersimpan; klik Simpan lagi untuk melanjutkan.');
+    btns.forEach(b=>b.disabled = false); kolProgres(); return;
+  }
+  btns.forEach(b=>b.disabled = false);
+  refreshBadgePending();
+  if(lanjut && kolCtx.idx < kolCtx.soalIds.length-1){ kolCtx.idx++; kolRender(); }
+  else { kolRender(); alert(`${ubah.length} skor tersimpan dan nilai siswa dihitung ulang.`); }
 }
 
 // ---------- MONITORING UJIAN (REAL-TIME) ----------
@@ -11244,6 +11411,7 @@ async function kpIzinkan(i, izinkan){
   try{
     await panggilKelolaUser({ action:'izin-hadir', jadwal_id:kp.jadwal.id, nisn:s.nisn, nama:s.nama, izinkan, alasan });
     if(izinkan) kp.izin.set(String(s.nisn), alasan); else kp.izin.delete(String(s.nisn));
+    kpTerapkanSyarat(false);
     kpRender();
   }catch(e){ alert('Gagal: '+e.message); }
 }
@@ -11313,12 +11481,13 @@ async function kpMuat(){
   kpTerapkanSyarat(false);
   await kpMuatIzin();
   if(token!==kpToken) return;
+  kpTerapkanSyarat(false);   // siswa yang diizinkan Super Admin ikut tercentang
   kpRender();
   info.textContent = `${kp.siswa.length} siswa aktif ${j.program}${j.kelas==='SEMUA' ? '' : ' kelas '+j.kelas}.` + (pesanAbs ? ' '+pesanAbs : '');
 }
 function kpTerapkanSyarat(render){
   const min = Number(jdEl('kp-min').value) || 0;
-  kp.siswa.forEach(s=>{ s.pilih = !(min>0 && s.abs && s.abs.persentase!=null && Number(s.abs.persentase) < min); });
+  kp.siswa.forEach(s=>{ s.pilih = !(min>0 && s.abs && s.abs.persentase!=null && Number(s.abs.persentase) < min) || kp.izin.has(String(s.nisn)); });
   if(render!==false) kpRender();
 }
 function kpRender(){
@@ -11341,6 +11510,85 @@ function kpRender(){
 }
 function kpPilih(i, v){ if(kp.siswa[i]) kp.siswa[i].pilih = v; jdEl('kp-semua').checked = kp.siswa.every(s=>s.pilih); }
 function kpPilihSemua(v){ kp.siswa.forEach(s=>{ s.pilih = v; }); kpRender(); if(!v) jdEl('kp-semua').checked = false; }
+// ---------- DAFTAR HADIR PESERTA UJIAN (cetak, ditandatangani peserta) ----------
+// Hanya siswa yang dicentang DAN (memenuhi syarat kehadiran ATAU diizinkan Super Admin).
+function kpLayakHadir(){
+  const min = Number(jdEl('kp-min').value) || 0;
+  return kp.siswa.filter(s=>{
+    if(!s.pilih) return false;
+    const a = s.abs, bawah = min>0 && a && a.persentase!=null && Number(a.persentase) < min;
+    return !bawah || kp.izin.has(String(s.nisn));
+  });
+}
+async function kpCetakHadir(){
+  const j = kp.jadwal; if(!j) return alert('Pilih jadwal ujian terlebih dahulu.');
+  const daftar = kpLayakHadir();
+  const info = jdEl('kp-dh-info');
+  if(!daftar.length){ info.textContent = ''; return alert('Tidak ada siswa yang memenuhi syarat / diizinkan dan dicentang.'); }
+  const mode = jdEl('kp-dh-mode').value, ruang = (jdEl('kp-dh-ruang').value||'').trim();
+  const baris = jdBarisUrut(j.baris);
+  const ttdKepala = await ambilTtd('kepala_pkbm', '');
+  const judul = { 'UTS':'DAFTAR HADIR PESERTA UJIAN TENGAH SEMESTER', 'UAS':'DAFTAR HADIR PESERTA UJIAN AKHIR SEMESTER', 'Ulangan Harian':'DAFTAR HADIR PESERTA ULANGAN HARIAN' }[j.jenis_ujian] || 'DAFTAR HADIR PESERTA UJIAN';
+  const tglPendek = iso => jdParse(iso).toLocaleDateString('id-ID', { day:'numeric', month:'short' });
+  // kelompokkan per kelas/rombel
+  const grup = new Map();
+  daftar.forEach(s=>{ const k = String(s.kelas||'-'); if(!grup.has(k)) grup.set(k, []); grup.get(k).push(s); });
+  const kelasUrut = [...grup.keys()].sort((a,b)=>a.localeCompare(b,'id',{ numeric:true }));
+  const kop = (rombel, tambahan) => `<div class="kop"><img src="${jdEsc(logoSekolah())}" alt=""><div><div class="t1">${jdEsc(judul)}</div><div class="t2">${jdEsc(SEKOLAH.nama_lembaga||SEKOLAH.nama_aplikasi||'')}</div><div class="t2">Semester ${jdEsc(j.semester||'')} &bull; Tahun Ajaran ${jdEsc(j.tahun_ajaran||'')}</div></div></div>
+    <table class="meta"><tr><td>Kelas</td><td>: <b>${jdEsc(rombel)}</b> (${jdEsc(j.program)})</td>${ruang ? `<td>Ruang</td><td>: ${jdEsc(ruang)}</td>` : '<td></td><td></td>'}</tr>${tambahan}</table>`;
+  const foot = (n) => `<div class="rekapjml">Jumlah peserta: <b>${n}</b> &nbsp;&bull;&nbsp; Hadir: ......... &nbsp;&bull;&nbsp; Tidak hadir: .........</div>
+    <div class="ttd"><div>Pengawas,<div class="sp"></div><div class="garis">(...........................)</div></div><div>${tglTtd()}<br>${blokTtd(SEKOLAH.jabatan_kepala||'Kepala', ttdKepala)}</div></div>`;
+  const halaman = [];
+  kelasUrut.forEach(kelas=>{
+    const sis = grup.get(kelas).slice().sort((a,b)=>String(a.nama).localeCompare(String(b.nama),'id'));
+    const rom = kelasSiswaKeRomawi(kelas), jur = kpJurusan(kelas);
+    const sesi = baris.filter(r=>{
+      if(r.jurusan && jur && r.jurusan!==jur) return false;
+      const ks = String(r.kelas||'').split(',').map(x=>x.trim()).filter(Boolean);
+      return !ks.length || !rom || ks.includes(rom);
+    });
+    if(mode==='sesi'){
+      const daftarSesi = sesi.length ? sesi : [null];
+      daftarSesi.forEach(r=>{
+        const tambah = r ? `<tr><td>Mata Pelajaran</td><td>: <b>${jdEsc(r.mapel)}</b>${r.ket?' ('+jdEsc(r.ket)+')':''}</td><td>Hari / Tanggal</td><td>: ${jdEsc(jdNamaHari(r.tanggal))}, ${jdEsc(jdTglPanjang(r.tanggal))}</td></tr><tr><td></td><td></td><td>Jam</td><td>: ${jdEsc(r.jam)}</td></tr>`
+          : `<tr><td>Mata Pelajaran</td><td>: ..............................</td><td>Hari / Tanggal</td><td>: ..............................</td></tr>`;
+        const rows = sis.map((s,i)=>`<tr><td class="c">${i+1}</td><td>${jdEsc(s.nama)}</td><td class="c">${jdEsc(s.nisn||'-')}</td><td class="tt"><span style="float:${i%2?'right':'left'};">${i+1}. ..........</span></td><td></td></tr>`).join('');
+        halaman.push(`<section class="hal">${kop(kelas, tambah)}<table class="dh"><thead><tr><th style="width:28px;">No</th><th>Nama Peserta</th><th style="width:88px;">NISN</th><th style="width:150px;">Tanda Tangan</th><th style="width:70px;">Ket.</th></tr></thead><tbody>${rows}</tbody></table>${foot(sis.length)}</section>`);
+      });
+    } else {
+      // rekap: satu kolom tanda tangan per hari ujian (maks 5 hari per lembar)
+      const tgl = [...new Set(sesi.map(r=>r.tanggal).filter(Boolean))].sort();
+      const hari = tgl.length ? tgl.map(d=>({ d, mapel: sesi.filter(r=>r.tanggal===d).map(r=>r.mapel).join(', ') })) : [1,2,3,4].map(()=>({ d:'', mapel:'' }));
+      for(let k=0; k<hari.length; k+=5){
+        const bagian = hari.slice(k, k+5), lebar = Math.floor(62/bagian.length);
+        const kepala = bagian.map(h=>`<th style="width:${lebar}%;">${h.d ? `${jdEsc(jdNamaHari(h.d))}<br>${jdEsc(tglPendek(h.d))}<div class="mp">${jdEsc(h.mapel)}</div>` : 'Hari / Tgl<br>........'}</th>`).join('');
+        const rows = sis.map((s,i)=>`<tr><td class="c">${i+1}</td><td>${jdEsc(s.nama)}</td><td class="c">${jdEsc(s.nisn||'-')}</td>${bagian.map(()=>'<td></td>').join('')}</tr>`).join('');
+        const sambung = hari.length>5 ? `<tr><td>Bagian</td><td>: ${Math.floor(k/5)+1} dari ${Math.ceil(hari.length/5)}</td><td></td><td></td></tr>` : '';
+        halaman.push(`<section class="hal">${kop(kelas, sambung)}<table class="dh"><thead><tr><th style="width:28px;">No</th><th>Nama Peserta</th><th style="width:84px;">NISN</th>${kepala}</tr></thead><tbody>${rows}</tbody></table>${foot(sis.length)}</section>`);
+      }
+    }
+  });
+  info.textContent = `${daftar.length} siswa dari ${kelasUrut.length} kelas dicetak (${kp.siswa.length-daftar.length} siswa tidak ikut: tidak dicentang / di bawah syarat dan belum diizinkan).`;
+  const win = window.open('', '_blank');
+  if(!win) return alert('Pop-up diblokir browser. Izinkan pop-up untuk situs ini lalu coba lagi.');
+  win.document.write(`<html><head><title>Daftar Hadir - ${jdEsc(j.judul)}</title><style>
+    @page{size:A4;margin:12mm;}
+    body{font-family:Arial,sans-serif;margin:0;color:#111;font-size:11px;}
+    .hal{page-break-after:always;} .hal:last-child{page-break-after:auto;}
+    .kop{display:flex;align-items:center;gap:10px;border-bottom:2px double #000;padding-bottom:6px;margin-bottom:8px;}
+    .kop img{width:44px;height:44px;object-fit:contain;} .t1{font-weight:bold;font-size:14px;} .t2{font-size:11px;color:#333;}
+    table.meta{font-size:11px;margin-bottom:8px;width:100%;} table.meta td{padding:1px 4px 1px 0;vertical-align:top;} table.meta td:nth-child(odd){width:96px;white-space:nowrap;}
+    table.dh{width:100%;border-collapse:collapse;} table.dh th,table.dh td{border:1px solid #333;padding:0 5px;height:26px;} table.dh th{background:#eee;height:auto;padding:4px 5px;font-size:10.5px;}
+    table.dh thead{display:table-header-group;} table.dh tr{page-break-inside:avoid;break-inside:avoid;}
+    .c{text-align:center;} .tt{font-size:10.5px;color:#222;vertical-align:middle;} .mp{font-weight:normal;font-size:8px;color:#444;margin-top:2px;}
+    .rekapjml{margin:10px 0 6px;font-size:11px;page-break-inside:avoid;}
+    .ttd{display:flex;justify-content:space-between;gap:20px;text-align:center;font-size:11px;page-break-inside:avoid;break-inside:avoid;} .ttd>div{flex:1;} .ttd .sp{height:50px;} .ttd .garis{border-top:1px solid #333;padding-top:2px;font-weight:bold;display:inline-block;min-width:160px;}
+    @media print{button{display:none;}}
+  </style></head><body>
+  <button onclick="window.print()" style="position:fixed;top:10px;right:10px;">Cetak</button>
+  ${halaman.join('')}</body></html>`);
+  win.document.close();
+}
 async function kpCetak(){
   const j = kp.jadwal; if(!j) return alert('Pilih jadwal ujian terlebih dahulu.');
   const dipilih = kp.siswa.filter(s=>s.pilih);

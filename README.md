@@ -312,3 +312,14 @@ Jalankan `migrasi-arsip-nilai.sql` sekali di Supabase SQL Editor (sudah dijalank
 - Setiap nilai ujian yang selesai/dinilai otomatis disalin ke tabel `arsip_nilai` oleh trigger database.
 - Salinan ini tidak ikut terhapus saat paket dihapus atau sesi siswa di-reset; hanya bisa dibaca dari aplikasi (menu **Arsip Nilai**).
 - Menghapus paket yang sudah punya hasil sekarang berarti **mengarsipkan** paket (nilai tetap utuh di Hasil Ujian, Laporan, Rapor).
+
+## Daftar Hadir Peserta Ujian (v28)
+Menu **Kartu Peserta Ujian** kini punya kartu **Daftar Hadir Peserta Ujian (cetak & tanda tangan)**. Yang tercetak hanya siswa
+yang dicentang dan memenuhi syarat kehadiran **atau** diizinkan Super Admin (tombol "Boleh Mengikuti"). Dua format: *Rekap* (1 daftar per kelas,
+kolom tanda tangan per hari ujian) dan *Per mata pelajaran* (1 daftar per mapel per kelas, tanda tangan selang-seling kiri/kanan).
+Siswa yang diizinkan Super Admin kini otomatis tercentang di tabel.
+
+## Nilai Essay Kolektif
+Di tab **Perlu Dinilai (Essay)**, tiap paket punya tombol **Nilai Kolektif (per soal)**. Guru menilai satu soal essay untuk semua siswa sekaligus,
+dengan tombol Penuh/0 per siswa, pengisian massal untuk yang kosong, dan "Simpan & Soal Berikutnya". Nilai dan status tiap siswa dihitung ulang
+otomatis; siswa yang semua essay-nya sudah terisi berubah menjadi "dinilai". Penilaian per siswa (tombol Nilai Essay) tetap tersedia.
