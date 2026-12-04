@@ -517,6 +517,7 @@ async function cekUjianJenis(){
       let aksi = '';
       if(d.status==='tersedia') aksi = `<button class="btn" style="width:100%;justify-content:center;margin-top:8px;" onclick="mulaiDariDaftar(${i})">Mulai ${escapeHtml(d.jenis)} ${escapeHtml(d.mapel)} (${d.durasi_menit} menit)</button>`;
       else if(d.status==='berlangsung') aksi = `<button class="btn" style="width:100%;justify-content:center;margin-top:8px;" onclick="mulaiDariDaftar(${i})">Lanjutkan ${escapeHtml(d.jenis)} ${escapeHtml(d.mapel)}</button>`;
+      else if(d.status==='terkunci_hadir') aksi = `<div style="margin-top:8px;padding:10px 12px;border-radius:10px;background:#FDECEA;color:#9B1C1C;font-size:14px;"><b>&#128274; Belum bisa mengikuti ujian ini.</b><br>${escapeHtml(d.pesan||'Kehadiranmu belum memenuhi syarat minimal. Hubungi guru atau wali kelas.')}</div>`;
       else if(d.status==='menunggu_nilai') aksi = '<div style="margin-top:6px;color:#7A5300;">Jawabanmu sudah dikumpulkan dan menunggu penilaian essay oleh guru.</div>';
       else aksi = `<div style="margin-top:6px;color:#1E6B3A;font-weight:600;">&#10003; Sudah dikerjakan${d.nilai!=null ? ` &bull; Nilai: ${String(Math.round(d.nilai*10)/10).replace('.',',')}` : ''}</div>`;
       return `<div class="card" style="margin-bottom:10px;"><strong>${escapeHtml(d.mapel)}</strong>${ket ? ` <span style="color:var(--ink-soft);">&mdash; ${escapeHtml(ket)}</span>` : ''}${aksi}</div>`;

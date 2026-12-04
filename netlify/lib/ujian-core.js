@@ -416,6 +416,91 @@ async function cekPesertaRemedial(nisn, paket) {
   return ok ? { ok: true } : { ok: false, pesan: 'Paket remedial ini bukan untukmu: nilaimu sudah tuntas, mata pelajarannya berbeda, atau kamu sudah mengerjakan paket ini.' };
 }
 
+// ---------------------------------------------------------------------------
+// SYARAT KEHADIRAN MINIMAL UNTUK MENGIKUTI UJIAN (jendela siswa)
+// Guru mengatur syaratnya di menu Kartu Peserta Ujian (tombol "Simpan syarat"); tersimpan di
+// jadwal_ujian.pengaturan.syarat_hadir = { aktif, min, awal, akhir }. Server mencocokkan paket ujian dengan
+// jadwal (jenis ujian + program + semester + tahun ajaran + kelas + jurusan), lalu menghitung persentase
+// kehadiran siswa dari absensi pada periode yang sama dengan yang dipakai di kartu peserta.
+// Aturan keamanan: bila data absensi tidak ada / tidak bisa dibaca, siswa TIDAK diblokir (sama dengan kartu).
+// Siswa yang sudah memulai ujian (sesi berlangsung) tidak diganggu di tengah jalan.
+// ---------------------------------------------------------------------------
+async function ambilAturanHadir() {
+  try {
+    const rows = await sb('jadwal_ujian?select=id,jenis_ujian,program,kelas,jurusan,semester,tahun_ajaran,pengaturan');
+    return (rows || []).filter((j) => j.pengaturan && j.pengaturan.syarat_hadir && j.pengaturan.syarat_hadir.aktif && Number(j.pengaturan.syarat_hadir.min) > 0);
+  } catch (e) { return []; }   // tabel jadwal belum ada: tidak ada syarat
+}
+function aturanCocok(j, paket, prof) {
+  if (j.jenis_ujian !== paket.jenis_ujian || j.program !== paket.program) return false;
+  const nt = pisahSmtTa(paket.semester, paket.tahun_ajaran);
+  if (nt.smt && j.semester && String(j.semester).toLowerCase() !== String(nt.smt).toLowerCase()) return false;
+  if (nt.ta && j.tahun_ajaran && String(j.tahun_ajaran) !== String(nt.ta)) return false;
+  if (j.kelas && j.kelas !== 'SEMUA' && prof.kelas && j.kelas !== prof.kelas) return false;
+  if (j.jurusan && prof.jurusan && j.jurusan !== prof.jurusan) return false;
+  return true;
+}
+// Mengembalikan { ok:true } atau { ok:false, pesan, persen, min }.
+// cache = { aturan:[...], persen: Map } opsional, dipakai bersama agar daftar banyak paket tidak mengulang perhitungan.
+async function cekSyaratKehadiran(nisn, paket, siswaInfo, cache) {
+  try {
+    if (!paket || paket.jenis_ujian === 'Remedial') return { ok: true };
+    cache = cache || {};
+    if (!cache.aturan) cache.aturan = await ambilAturanHadir();
+    if (!cache.persen) cache.persen = new Map();
+    if (!cache.aturan.length) return { ok: true };
+    let info = siswaInfo;
+    if (!info) {
+      const TABEL = process.env.TABEL_SISWA || 'students', K_NISN = process.env.KOLOM_NISN || 'nisn';
+      const r = await sb(`${TABEL}?${K_NISN}=eq.${encodeURIComponent(String(nisn).trim())}&select=kelas,program`);
+      info = r && r[0];
+    }
+    if (!info) return { ok: true };
+    const prof = profilKelasSiswa(info);
+    const cocok = cache.aturan.filter((j) => aturanCocok(j, paket, prof));
+    if (!cocok.length) return { ok: true };
+    for (const j of cocok) {
+      const sy = j.pengaturan.syarat_hadir, min = Number(sy.min);
+      const kunci = `${j.id}|${nisn}`;
+      let persen;
+      if (cache.persen.has(kunci)) persen = cache.persen.get(kunci);
+      else {
+        persen = null;
+        try {
+          let awal = sy.awal, akhir = sy.akhir;
+          const kemarin = kemarinWIB();
+          if (!akhir || akhir > kemarin) akhir = kemarin;    // hari ini belum punya catatan absensi
+          let mulaiAbs = null;
+          try { mulaiAbs = await sb('rpc/tanggal_mulai_absensi', { method: 'POST', body: '{}' }); } catch (e) { /* abaikan */ }
+          if (awal && mulaiAbs && mulaiAbs > awal) awal = mulaiAbs;
+          if (awal && awal <= akhir && prof.kelas && prof.program) {
+            const data = await sb('rpc/tarik_absensi_nilai', { method: 'POST', body: JSON.stringify({ p_start: awal, p_end: akhir, p_program: prof.program, p_kelas: prof.kelas }) });
+            const r = (data || []).find((x) => String(x.siswa_nisn) === String(nisn).trim());
+            if (r && r.persentase != null) persen = Number(r.persentase);
+          }
+        } catch (e) { persen = null; }   // gagal membaca absensi: jangan menghalangi siswa
+        cache.persen.set(kunci, persen);
+      }
+      if (persen != null && persen < min) {
+        // Super Admin boleh memberi izin khusus per siswa per jadwal (tabel izin_syarat_hadir, migrasi-v27).
+        const kIzin = `izin|${j.id}|${nisn}`;
+        if (!cache.persen.has(kIzin)) {
+          let ada = false;
+          try {
+            const r = await sb(`izin_syarat_hadir?jadwal_id=eq.${encodeURIComponent(j.id)}&siswa_nisn=eq.${encodeURIComponent(String(nisn).trim())}&select=siswa_nisn`);
+            ada = !!(r && r.length);
+          } catch (e) { ada = false; }
+          cache.persen.set(kIzin, ada);
+        }
+        if (cache.persen.get(kIzin)) continue;
+        const fm = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
+        return { ok: false, persen, min, pesan: `Kehadiranmu ${fm(persen)}% belum memenuhi syarat minimal ${fm(min)}% untuk mengikuti ${paket.jenis_ujian}. Silakan hubungi guru atau wali kelas.` };
+      }
+    }
+    return { ok: true };
+  } catch (e) { return { ok: true }; }
+}
+
 // Verifikasi NISN (+PIN) siswa, sama aturannya dengan mulai-ujian.
 async function verifikasiSiswa(nisn, pin, kolomTambahan) {
   const TABEL = process.env.TABEL_SISWA || 'students';
@@ -476,6 +561,7 @@ async function daftarUjianSiswa(nisn, siswa, jenis) {
   const sesiPaket = new Map((sesiRows || []).map((x) => [x.paket_ujian_id, x]));
 
   const hasil = [];
+  const cacheHadir = {};
   for (const p of paket) {
     const jur = jurPaket.get(p.id);
     if (jur && prof.jurusan && jur !== prof.jurusan) continue;   // paket khusus jurusan lain
@@ -487,13 +573,17 @@ async function daftarUjianSiswa(nisn, siswa, jenis) {
       jenis: jns, durasi_menit: p.durasi_menit || 90, semester: nt.smt, tahun_ajaran: nt.ta,
       status: 'tersedia', nilai: null, kode_akses: null,
     };
-    if (!sesi) { item.status = 'tersedia'; item.kode_akses = p.kode_akses; }
+    if (!sesi) {
+      const syarat = await cekSyaratKehadiran(nisn, { ...p, jenis_ujian: jns, program: prof.program }, siswa, cacheHadir);
+      if (!syarat.ok) { item.status = 'terkunci_hadir'; item.pesan = syarat.pesan; }
+      else { item.status = 'tersedia'; item.kode_akses = p.kode_akses; }
+    }
     else if (sesi.status === 'berlangsung') { item.status = 'berlangsung'; item.kode_akses = p.kode_akses; }
     else if (sesi.status === 'selesai') item.status = 'menunggu_nilai';
     else { item.status = 'selesai'; item.nilai = sesi.total_skor != null ? Number(sesi.total_skor) : null; }
     hasil.push(item);
   }
-  const urutan = { berlangsung: 0, tersedia: 1, menunggu_nilai: 2, selesai: 3 };
+  const urutan = { berlangsung: 0, tersedia: 1, terkunci_hadir: 2, menunggu_nilai: 3, selesai: 4 };
   hasil.sort((a, b) => (urutan[a.status] - urutan[b.status]) || a.mapel.localeCompare(b.mapel, 'id'));
   return { profil: prof, ujian: hasil };
 }
@@ -704,7 +794,7 @@ function ringkasSyarat(cfg, items) {
 }
 
 module.exports = {
-  daftarUjianSiswa,daftarRemedialSiswa, cekPesertaRemedial, verifikasiSiswa,
+  daftarUjianSiswa,daftarRemedialSiswa, cekPesertaRemedial, cekSyaratKehadiran, verifikasiSiswa,
   hitungSyaratRapor, bacaSyaratRapor, ambilSiswaAktif, sbSemua, potong, hitungKata, taSemesterBerjalan, profilKelasSiswa, pisahSmtTa,
   UUID, BATAS_PELANGGARAN, adaKonfigurasi, sb, pastikanLogin, hitungNilai, nilaiDanSimpanSesi,
   authAdmin, tentukanPeran, wajibLogin, wajibAdmin, wajibSuperAdmin, peranDari, adminLangsung, superLangsung, ipDari, hitungGagal, catatGagal,

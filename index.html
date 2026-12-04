@@ -1033,7 +1033,10 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
         <div class="grid3" style="margin-top:12px;">
           <div class="field"><label>Syarat kehadiran minimal (%)</label>
             <input type="number" id="kp-min" min="0" max="100" value="0" onchange="kpTerapkanSyarat()" />
-            <small class="muted">0 = semua siswa boleh dicetak. Siswa di bawah syarat tidak dicentang otomatis.</small></div>
+            <small class="muted">0 = semua siswa boleh dicetak. Siswa di bawah syarat tidak dicentang otomatis.</small>
+            <label style="display:flex;gap:6px;align-items:flex-start;margin:10px 0 0;font-size:13px;"><input type="checkbox" id="kp-kunci" style="width:auto;margin-top:3px;"> <span><b>Berlakukan juga di jendela siswa</b> &mdash; siswa di bawah syarat tidak bisa memulai ujian meskipun punya kode akses.</span></label>
+            <button class="btn outline" style="margin-top:8px;" onclick="kpSimpanSyarat()">&#128274; Simpan Syarat ke Jadwal</button>
+            <small class="muted" id="kp-syarat-info" style="display:block;margin-top:4px;"></small></div>
           <div class="field"><label>&nbsp;</label>
             <label style="display:inline-flex;gap:6px;align-items:center;margin:0;font-size:13px;"><input type="checkbox" id="kp-tampil-hadir" style="width:auto;"> Cantumkan persentase kehadiran di kartu</label></div>
           <div class="field"><label>&nbsp;</label>
@@ -1046,8 +1049,8 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
       </div>
       <div class="card" style="overflow-x:auto;">
         <table>
-          <thead><tr><th style="width:34px;"><input type="checkbox" id="kp-semua" checked style="width:auto;" onchange="kpPilihSemua(this.checked)"></th><th>No. Peserta</th><th>Nama</th><th>NISN</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>% Hadir</th><th>Status</th></tr></thead>
-          <tbody id="kp-body"><tr><td colspan="11" class="muted">Pilih jadwal ujian terlebih dahulu.</td></tr></tbody>
+          <thead><tr><th style="width:34px;"><input type="checkbox" id="kp-semua" checked style="width:auto;" onchange="kpPilihSemua(this.checked)"></th><th>No. Peserta</th><th>Nama</th><th>NISN</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>% Hadir</th><th>Status</th><th class="super-only hidden">Izin Ujian</th></tr></thead>
+          <tbody id="kp-body"><tr><td colspan="12" class="muted">Pilih jadwal ujian terlebih dahulu.</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -2440,13 +2443,23 @@ async function simpanSekolah(){
   await loadSekolah(); isiFormSekolah();
   document.getElementById('sk-status').textContent = 'Identitas sekolah tersimpan.';
 }
+let GAGAL_PERAN = '';
 async function tentukanPeranSaya(){
-  try{
-    const r = await panggilKelolaUser({ action:'saya' });
-    ADALAH_ADMIN = !!r.admin;
-    ADALAH_SUPER = !!r.superadmin;
-    if(r.dipromosikan) await supa.auth.refreshSession(); // supaya token baru memuat peran admin (dipakai kebijakan database)
-  }catch(e){ ADALAH_ADMIN = false; ADALAH_SUPER = false; console.warn('Gagal membaca peran:', e.message); }
+  GAGAL_PERAN = '';
+  for(let i=0;i<2;i++){ // coba sekali lagi bila gagal (mis. server baru bangun)
+    try{
+      const r = await panggilKelolaUser({ action:'saya' });
+      ADALAH_ADMIN = !!r.admin;
+      ADALAH_SUPER = !!r.superadmin;
+      GAGAL_PERAN = '';
+      if(r.dipromosikan) await supa.auth.refreshSession(); // supaya token baru memuat peran admin (dipakai kebijakan database)
+      break;
+    }catch(e){
+      ADALAH_ADMIN = false; ADALAH_SUPER = false; GAGAL_PERAN = e.message || 'tidak diketahui';
+      console.warn('Gagal membaca peran:', e.message);
+      if(i===0) await new Promise(r=>setTimeout(r,1200));
+    }
+  }
   document.querySelectorAll('.admin-only').forEach(el=>el.classList.toggle('hidden', !ADALAH_ADMIN));
   document.querySelectorAll('.super-only').forEach(el=>el.classList.toggle('hidden', !ADALAH_SUPER));
 }
@@ -2637,7 +2650,9 @@ async function boot(){
   await tentukanPeranSaya();
   if(MODE_LOGIN==='super' && !ADALAH_SUPER){
     try{ await supa.auth.signOut(); }catch(e){}
-    document.getElementById('login-error').textContent = 'Akun ini bukan Super Admin. Gunakan tab "Guru / Admin" atau akun Super Admin.';
+    document.getElementById('login-error').textContent = GAGAL_PERAN
+      ? 'Peran akun belum bisa diperiksa karena server gagal merespons: ' + GAGAL_PERAN + '. Ini masalah server/pengaturan, bukan akun Anda. Coba lagi beberapa saat, atau periksa Environment Variables di Vercel.'
+      : 'Akun ini bukan Super Admin. Gunakan tab "Guru / Admin" atau akun Super Admin.';
     return;
   }
   document.getElementById('login-screen').classList.add('hidden');
@@ -11101,6 +11116,8 @@ async function jdSimpan(){
   const f = jdBacaForm();
   const payload = { judul:jdJudul(), jenis_ujian:f.jenis, program:f.program, kelas:f.kelas, jurusan:f.jurusan || null, semester:f.smt, tahun_ajaran:f.ta,
     pengaturan:{ mulai:f.mulai, hari:f.hari, sesi:f.sesi, libur:[...f.libur], acak:f.acak }, baris:jd.baris, updated_at:new Date().toISOString() };
+  const lama = jd.id ? jdTersimpan.find(x=>x.id===jd.id) : null;   // jangan hilangkan syarat kehadiran yang sudah disimpan
+  if(lama && lama.pengaturan && lama.pengaturan.syarat_hadir) payload.pengaturan.syarat_hadir = lama.pengaturan.syarat_hadir;
   const r = jd.id ? await supa.from('jadwal_ujian').update(payload).eq('id', jd.id).select().single()
                   : await supa.from('jadwal_ujian').insert(payload).select().single();
   if(r.error) return alert('Gagal menyimpan jadwal: '+r.error.message+'\n\nBila tabel belum ada, jalankan migrasi-v26-jadwal-ujian-kartu.sql di Supabase SQL Editor.');
@@ -11176,37 +11193,91 @@ function jdExcel(){
 }
 
 // ---------- KARTU PESERTA UJIAN (data siswa & kehadiran dari absensi) ----------
-let kp = { jadwal:null, siswa:[] }, kpIdPilih = null, kpToken = 0;
+let kp = { jadwal:null, siswa:[], izin:new Map(), izinAda:true }, kpIdPilih = null, kpToken = 0;
 async function kpBuka(){
   await jdMuatTersimpan();
   const sel = jdEl('kp-jadwal'), prev = kpIdPilih || sel.value;
   sel.innerHTML = '<option value="">Pilih jadwal ujian...</option>' + jdTersimpan.map(j=>`<option value="${j.id}">${jdEsc(j.judul)}</option>`).join('');
   sel.value = jdTersimpan.some(j=>j.id===prev) ? prev : '';
   kpIdPilih = null;
-  if(!jdTersimpan.length) jdEl('kp-body').innerHTML = '<tr><td colspan="11" class="muted">Belum ada jadwal tersimpan. Buat dan simpan jadwal di menu Jadwal Ujian terlebih dahulu.</td></tr>';
+  if(!jdTersimpan.length) jdEl('kp-body').innerHTML = '<tr><td colspan="12" class="muted">Belum ada jadwal tersimpan. Buat dan simpan jadwal di menu Jadwal Ujian terlebih dahulu.</td></tr>';
   kpPilihJadwal();
 }
 function kpPilihJadwal(){
   const j = jdTersimpan.find(x=>x.id===jdEl('kp-jadwal').value) || null;
   kp.jadwal = j; kp.siswa = [];
-  if(!j){ if(jdTersimpan.length) jdEl('kp-body').innerHTML = '<tr><td colspan="11" class="muted">Pilih jadwal ujian terlebih dahulu.</td></tr>'; jdEl('kp-info').textContent = ''; return; }
+  if(!j){ if(jdTersimpan.length) jdEl('kp-body').innerHTML = '<tr><td colspan="12" class="muted">Pilih jadwal ujian terlebih dahulu.</td></tr>'; jdEl('kp-info').textContent = ''; return; }
   const rg = rentangDefaultAbsensi(j.tahun_ajaran, j.semester);
   const hariIni = jdIso(new Date());
   jdEl('kp-awal').value = rg.awal;
   jdEl('kp-akhir').value = rg.akhir < hariIni ? rg.akhir : hariIni;
+  const sy = (j.pengaturan && j.pengaturan.syarat_hadir) || null;
+  if(sy){
+    if(sy.awal) jdEl('kp-awal').value = sy.awal;
+    if(sy.akhir) jdEl('kp-akhir').value = sy.akhir;
+    jdEl('kp-min').value = Number(sy.min) || 0;
+    jdEl('kp-kunci').checked = !!sy.aktif;
+  } else { jdEl('kp-min').value = 0; jdEl('kp-kunci').checked = false; }
+  kpInfoSyarat();
   kpMuat();
+}
+// Izin khusus Super Admin (siswa di bawah syarat kehadiran tetap boleh ujian). Dibaca semua guru, diubah hanya Super Admin lewat server.
+async function kpMuatIzin(){
+  kp.izin = new Map(); kp.izinAda = true;
+  if(!kp.jadwal) return;
+  const { data, error } = await supa.from('izin_syarat_hadir').select('siswa_nisn, alasan').eq('jadwal_id', kp.jadwal.id);
+  if(error){ kp.izinAda = false; return; }
+  (data||[]).forEach(r=>kp.izin.set(String(r.siswa_nisn), r.alasan||''));
+}
+async function kpIzinkan(i, izinkan){
+  const s = kp.siswa[i]; if(!s || !kp.jadwal) return;
+  let alasan = '';
+  if(izinkan){
+    const a = prompt(`Izinkan ${s.nama} mengikuti ujian walaupun kehadirannya di bawah syarat?\n\nAlasan (boleh dikosongkan, mis. sakit dengan surat dokter):`, '');
+    if(a===null) return; alasan = a.trim();
+  } else if(!confirm(`Cabut izin ${s.nama}? Siswa ini kembali tidak bisa memulai ujian karena kehadirannya di bawah syarat.`)) return;
+  try{
+    await panggilKelolaUser({ action:'izin-hadir', jadwal_id:kp.jadwal.id, nisn:s.nisn, nama:s.nama, izinkan, alasan });
+    if(izinkan) kp.izin.set(String(s.nisn), alasan); else kp.izin.delete(String(s.nisn));
+    kpRender();
+  }catch(e){ alert('Gagal: '+e.message); }
+}
+function kpInfoSyarat(){
+  const el = jdEl('kp-syarat-info'); if(!el) return;
+  const sy = kp.jadwal && kp.jadwal.pengaturan && kp.jadwal.pengaturan.syarat_hadir;
+  el.textContent = sy && sy.aktif && Number(sy.min)>0
+    ? `Tersimpan: siswa dengan kehadiran di bawah ${sy.min}% (absensi ${sy.awal} s/d ${sy.akhir}) tidak bisa memulai ujian ${kp.jadwal.jenis_ujian} ${kp.jadwal.program}${kp.jadwal.kelas==='SEMUA' ? '' : ' kelas '+kp.jadwal.kelas}.`
+    : 'Belum ada syarat kehadiran yang diberlakukan di jendela siswa untuk jadwal ini.';
+}
+async function kpSimpanSyarat(){
+  const j = kp.jadwal; if(!j) return alert('Pilih jadwal ujian terlebih dahulu.');
+  const min = Number(jdEl('kp-min').value) || 0, kunci = jdEl('kp-kunci').checked;
+  const awal = jdEl('kp-awal').value, akhir = jdEl('kp-akhir').value;
+  if(min<0 || min>100) return alert('Syarat kehadiran harus antara 0 dan 100.');
+  if(kunci){
+    if(min<=0) return alert('Isi syarat kehadiran minimal lebih dari 0 dulu, atau hilangkan centang "Berlakukan juga di jendela siswa".');
+    if(!awal || !akhir || awal>akhir) return alert('Periode absensi belum valid. Isi "Absensi dari tanggal" dan "sampai tanggal".');
+    if(!confirm(`Berlakukan syarat kehadiran minimal ${min}% di jendela siswa?\n\nSiswa ${j.program}${j.kelas==='SEMUA' ? '' : ' kelas '+j.kelas} dengan kehadiran di bawah ${min}% (absensi ${awal} s/d ${akhir}) TIDAK akan bisa memulai ujian ${j.jenis_ujian}, meskipun punya kode akses.\nSiswa yang sudah mulai mengerjakan tidak terganggu.`)) return;
+  }
+  const pengaturan = { ...(j.pengaturan||{}), syarat_hadir:{ aktif:kunci && min>0, min, awal, akhir } };
+  const { error } = await supa.from('jadwal_ujian').update({ pengaturan, updated_at:new Date().toISOString() }).eq('id', j.id);
+  if(error) return alert('Gagal menyimpan syarat: '+error.message);
+  j.pengaturan = pengaturan;
+  const t = jdTersimpan.find(x=>x.id===j.id); if(t) t.pengaturan = pengaturan;
+  kpInfoSyarat(); kpTerapkanSyarat();
+  alert(kunci && min>0 ? `Tersimpan. Mulai sekarang siswa dengan kehadiran di bawah ${min}% tidak bisa memulai ujian.` : 'Tersimpan. Syarat kehadiran tidak diberlakukan di jendela siswa.');
 }
 function kpJurusan(kelas){ const m = String(kelas||'').match(/\b(IPA|IPS)\b/i); return m ? m[1].toUpperCase() : null; }
 async function kpMuat(){
   const j = kp.jadwal; if(!j) return;
   const token = ++kpToken;
   const tb = jdEl('kp-body'), info = jdEl('kp-info');
-  tb.innerHTML = '<tr><td colspan="11" class="muted">Memuat siswa dari absensi...</td></tr>'; info.textContent = '';
+  tb.innerHTML = '<tr><td colspan="12" class="muted">Memuat siswa dari absensi...</td></tr>'; info.textContent = '';
   const progEnum = j.program==='Paket C' ? 'PAKET_C' : 'PAKET_B';
   let res = await ambilSemuaBaris(()=>supa.from('students').select('id, nisn, nipd, nama, kelas, program, foto_url, status').eq('status','AKTIF').eq('program', progEnum).order('nama'));
   if(res.error) res = await ambilSemuaBaris(()=>supa.from('students').select('id, nisn, nama, kelas, program, status').eq('status','AKTIF').eq('program', progEnum).order('nama'));
   if(token!==kpToken) return;
-  if(res.error){ tb.innerHTML = `<tr><td colspan="11" class="muted">Gagal memuat siswa: ${jdEsc(res.error.message)}</td></tr>`; return; }
+  if(res.error){ tb.innerHTML = `<tr><td colspan="12" class="muted">Gagal memuat siswa: ${jdEsc(res.error.message)}</td></tr>`; return; }
   let daftar = (res.data||[]).filter(s=>{
     const rom = kelasSiswaKeRomawi(s.kelas);
     if(!rom || !JD_KELAS[j.program].includes(rom)) return false;
@@ -11235,6 +11306,8 @@ async function kpMuat(){
     return { ...s, jur:kpJurusan(s.kelas), abs:peta.get(s.nisn)||null, nomor:`${JD_KODE[j.jenis_ujian]||'UJ'}-${angka}-${String(cacah[angka]).padStart(3,'0')}`, pilih:true };
   });
   kpTerapkanSyarat(false);
+  await kpMuatIzin();
+  if(token!==kpToken) return;
   kpRender();
   info.textContent = `${kp.siswa.length} siswa aktif ${j.program}${j.kelas==='SEMUA' ? '' : ' kelas '+j.kelas}.` + (pesanAbs ? ' '+pesanAbs : '');
 }
@@ -11245,15 +11318,18 @@ function kpTerapkanSyarat(render){
 }
 function kpRender(){
   const tb = jdEl('kp-body'), min = Number(jdEl('kp-min').value) || 0;
-  if(!kp.siswa.length){ tb.innerHTML = '<tr><td colspan="11" class="muted">Tidak ada siswa aktif yang cocok dengan jadwal ini (cek Program dan Kelas siswa di aplikasi absensi).</td></tr>'; return; }
+  if(!kp.siswa.length){ tb.innerHTML = '<tr><td colspan="12" class="muted">Tidak ada siswa aktif yang cocok dengan jadwal ini (cek Program dan Kelas siswa di aplikasi absensi).</td></tr>'; return; }
   tb.innerHTML = kp.siswa.map((s,i)=>{
     const a = s.abs, bawah = min>0 && a && a.persentase!=null && Number(a.persentase) < min;
+    const syaratAktif = !!(kp.jadwal && kp.jadwal.pengaturan && kp.jadwal.pengaturan.syarat_hadir && kp.jadwal.pengaturan.syarat_hadir.aktif);
+    const diizinkan = kp.izin.has(String(s.nisn));
     return `<tr${bawah?' style="background:#FFF1F0;"':''}>
       <td><input type="checkbox" ${s.pilih?'checked':''} style="width:auto;" onchange="kpPilih(${i},this.checked)"></td>
       <td>${jdEsc(s.nomor)}</td><td>${jdEsc(s.nama)}</td><td>${jdEsc(s.nisn||'-')}</td><td>${jdEsc(s.kelas)}</td>
       <td>${a ? a.hadir+(a.terlambat||0) : '-'}</td><td>${a ? a.sakit : '-'}</td><td>${a ? a.izin : '-'}</td><td>${a ? a.alpa : '-'}</td>
       <td>${a && a.persentase!=null ? fmtN(a.persentase)+'%' : '-'}</td>
-      <td>${!a ? '<span class="muted">Belum ada data absensi</span>' : bawah ? '<span style="color:var(--red);font-weight:600;">Di bawah syarat</span>' : 'Memenuhi'}</td></tr>`;
+      <td>${!a ? '<span class="muted">Belum ada data absensi</span>' : bawah ? (diizinkan ? '<span style="color:#1F5A25;font-weight:600;">Di bawah syarat &mdash; diizinkan Super Admin</span>'+(kp.izin.get(String(s.nisn)) ? '<br><small class="muted">'+jdEsc(kp.izin.get(String(s.nisn)))+'</small>' : '') : '<span style="color:var(--red);font-weight:600;">Di bawah syarat</span>') : 'Memenuhi'}</td>
+      <td class="super-only ${ADALAH_SUPER?'':'hidden'}">${!kp.izinAda ? '<small class="muted">Jalankan migrasi-v27</small>' : (bawah && syaratAktif && !diizinkan) ? `<button class="btn gold" style="padding:4px 10px;font-size:12px;" onclick="kpIzinkan(${i},true)">Boleh Mengikuti</button>` : diizinkan ? `<button class="btn outline" style="padding:4px 10px;font-size:12px;" onclick="kpIzinkan(${i},false)">Cabut Izin</button>` : ''}</td></tr>`;
   }).join('');
   const n = kp.siswa.filter(s=>s.pilih).length;
   jdEl('kp-semua').checked = n===kp.siswa.length;

@@ -8,7 +8,7 @@
 //   Peran: guru < admin < superadmin. Super Admin otomatis juga admin.
 
 const {
-  adaKonfigurasi, wajibLogin, tentukanPeran, authAdmin, peranDari, adminLangsung, superLangsung,
+  adaKonfigurasi, wajibLogin, tentukanPeran, authAdmin, peranDari, adminLangsung, superLangsung, sb,
 } = require('../lib/ujian-core');
 
 const resp = (statusCode, obj) => ({ statusCode, body: JSON.stringify(obj) });
@@ -37,6 +37,31 @@ exports.handler = async function (event) {
     const jumlahSuper = (users) => users.filter((u) => superLangsung(u)).length;
     const normPeran = (r) => (r === 'superadmin' ? 'superadmin' : r === 'admin' ? 'admin' : 'guru');
     const peranUser = (u) => (superLangsung(u) ? 'superadmin' : adminLangsung(u) ? 'admin' : 'guru');
+
+    // Izin khusus Super Admin: siswa di bawah syarat kehadiran tetap boleh mengikuti ujian (tabel izin_syarat_hadir, migrasi-v27).
+    if (action === 'izin-hadir-daftar' || action === 'izin-hadir') {
+      const idJ = String(body.jadwal_id || '');
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idJ)) return resp(400, { error: 'Jadwal tidak valid' });
+      const pesanTabel = (e) => /izin_syarat_hadir/i.test(e.message || '') ? 'Tabel izin_syarat_hadir belum ada. Jalankan migrasi-v27-izin-syarat-hadir.sql di Supabase SQL Editor.' : e.message;
+      try {
+        if (action === 'izin-hadir-daftar') {
+          const rows = await sb(`izin_syarat_hadir?jadwal_id=eq.${idJ}&select=siswa_nisn,siswa_nama,alasan,diberikan_oleh,created_at`);
+          return resp(200, { izin: rows || [] });
+        }
+        const nisn = String(body.nisn || '').trim();
+        if (!nisn) return resp(400, { error: 'NISN wajib diisi' });
+        if (body.izinkan === false) {
+          await sb(`izin_syarat_hadir?jadwal_id=eq.${idJ}&siswa_nisn=eq.${encodeURIComponent(nisn)}`, { method: 'DELETE' });
+          return resp(200, { ok: true, izinkan: false });
+        }
+        await sb('izin_syarat_hadir?on_conflict=jadwal_id,siswa_nisn', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify({ jadwal_id: idJ, siswa_nisn: nisn, siswa_nama: String(body.nama || '').slice(0, 200) || null, alasan: String(body.alasan || '').slice(0, 300) || null, diberikan_oleh: pemanggil.email || null }),
+        });
+        return resp(200, { ok: true, izinkan: true });
+      } catch (e) { return resp(500, { error: pesanTabel(e) }); }
+    }
 
     if (action === 'list') {
       const users = (await semuaUser()).map((u) => ({
