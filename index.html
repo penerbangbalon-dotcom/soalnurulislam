@@ -2246,10 +2246,10 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
     </div>
     <div class="field"><label class="chk"><input type="checkbox" id="ai-remedial"> Simpan sebagai soal <b>Khusus Remedial</b> (untuk Paket Remedial)</label></div>
     <div id="ai-cptp-wrap">
-      <div class="field"><label>Capaian Pembelajaran (CP) — soal dibuat mengacu CP/TP yang dipilih, dan tersimpan terkait CP/TP itu</label>
-        <select id="ai-cp" onchange="isiTpAi()"></select>
+      <div class="field"><label>Capaian Pembelajaran (CP) — boleh pilih lebih dari satu. Soal dibuat mengacu CP/TP yang dicentang, dan tersimpan terkait CP/TP itu</label>
         <p class="muted hidden" id="ai-cp-kosong" style="margin:4px 0 0;">Mapel ini belum punya CP. Buat dulu di menu <b>CP &amp; TP per Mapel</b>.</p>
-        <div id="ai-tp-wrap" class="hidden" style="margin-top:6px;max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:var(--radius);padding:6px 10px;"></div>
+        <div id="ai-cp-list" class="hidden" style="max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:var(--radius);padding:2px 10px;"></div>
+        <div class="muted" id="ai-cp-ringkas" style="margin-top:4px;"></div>
       </div>
     </div>
     <div class="field"><label id="ai-topik-label">Topik / Materi</label><input type="text" id="ai-topik" placeholder="Contoh: Pecahan, Sistem Pencernaan, Teks Deskripsi" /></div>
@@ -4484,20 +4484,31 @@ function isiCpAi(cpPilih, tpPilih){
   const mid = cpEl('ai-mapel').value;
   const cps = (cpTpTersedia && mid) ? cpUntukMapel(mid).sort(urutKode) : [];
   wrap.classList.toggle('hidden', !cpTpTersedia);
-  const sel = cpEl('ai-cp');
-  sel.innerHTML = '<option value="">— Tanpa CP (pakai Topik saja) —</option>' + cps.map(c=>`<option value="${c.id}">${escapeHtml(c.kode||'CP')}${c.elemen?' — '+escapeHtml(c.elemen):''}: ${escapeHtml(potong(c.deskripsi,70))}</option>`).join('');
-  sel.value = (cpPilih && cps.some(c=>c.id===cpPilih)) ? cpPilih : '';
+  const pilihCp = Array.isArray(cpPilih) ? cpPilih : (cpPilih ? [cpPilih] : []);
+  const box = cpEl('ai-cp-list');
+  box.classList.toggle('hidden', !cps.length);
+  box.innerHTML = cps.map(c=>{
+    const aktif = pilihCp.includes(c.id);
+    const tps = tpUntukCp(c.id).sort(urutKode);
+    const tpHtml = tps.length
+      ? `<div class="muted" style="margin-bottom:2px;">Soal dibagi rata ke TP yang dicentang:</div>` + tps.map(t=>
+          `<label class="checkline" style="padding:3px 0;border:0;"><input type="checkbox" class="ai-tp-cek" data-cp="${c.id}" value="${t.id}" ${(!tpPilih || !tpPilih.length || tpPilih.includes(t.id))?'checked':''}><span><b>${escapeHtml(t.kode||'TP')}</b> ${escapeHtml(t.deskripsi)}</span></label>`).join('')
+      : `<div class="muted">CP ini belum punya TP — soal mengacu CP secara umum.</div>`;
+    return `<div class="ai-cp-blok" style="padding:4px 0;border-bottom:1px dashed var(--line);">
+      <label class="checkline" style="padding:4px 0;border:0;"><input type="checkbox" class="ai-cp-cek" value="${c.id}" ${aktif?'checked':''} onchange="aiCpBerubah()"><span><b>${escapeHtml(c.kode||'CP')}</b>${c.elemen?' — '+escapeHtml(c.elemen):''}: ${escapeHtml(potong(c.deskripsi,110))}</span></label>
+      <div class="ai-tp-box ${aktif?'':'hidden'}" data-cp="${c.id}" style="margin:0 0 4px 26px;max-height:170px;overflow:auto;">${tpHtml}</div>
+    </div>`;
+  }).join('');
   cpEl('ai-cp-kosong').classList.toggle('hidden', cps.length>0 || !mid);
-  isiTpAi(tpPilih);
+  aiCpBerubah();
 }
-function isiTpAi(tpPilih){
-  const cid = cpEl('ai-cp').value;
-  const tps = cid ? tpUntukCp(cid).sort(urutKode) : [];
-  const box = cpEl('ai-tp-wrap');
-  box.classList.toggle('hidden', !tps.length);
-  box.innerHTML = tps.length ? `<div class="muted" style="margin-bottom:4px;">Soal akan dibagi rata ke TP yang dicentang:</div>` + tps.map(t=>
-    `<label class="checkline" style="padding:4px 0;"><input type="checkbox" class="ai-tp-cek" value="${t.id}" ${(!tpPilih || !tpPilih.length || tpPilih.includes(t.id))?'checked':''}><span><b>${escapeHtml(t.kode||'TP')}</b> ${escapeHtml(t.deskripsi)}</span></label>`).join('') : '';
-  cpEl('ai-topik-label').textContent = cid ? 'Topik / Materi (opsional — CP sudah menjadi acuan)' : 'Topik / Materi';
+// Tampilkan daftar TP hanya untuk CP yang dicentang, dan perbarui ringkasan
+function aiCpBerubah(){
+  const dipilih = Array.from(document.querySelectorAll('.ai-cp-cek:checked')).map(x=>x.value);
+  document.querySelectorAll('#ai-cp-list .ai-tp-box').forEach(b=>b.classList.toggle('hidden', !dipilih.includes(b.dataset.cp)));
+  const rg = cpEl('ai-cp-ringkas');
+  if(rg) rg.textContent = dipilih.length ? `${dipilih.length} CP dipilih.` + (dipilih.length>1 ? ' Soal akan dibagi rata ke semua CP/TP yang dicentang.' : '') : '';
+  cpEl('ai-topik-label').textContent = dipilih.length ? 'Topik / Materi (opsional — CP sudah menjadi acuan)' : 'Topik / Materi';
 }
 function bukaGenerateSoalDariCp(cpId, tpId){
   const c = cpDari(cpId); if(!c) return;
@@ -4505,15 +4516,33 @@ function bukaGenerateSoalDariCp(cpId, tpId){
   cpEl('ai-mapel').value = c.mapel_id; syncAiProgramKelas();
   isiCpAi(cpId, tpId ? [tpId] : []);
 }
-// Cocokkan kode TP dari AI ke id TP (soal diberi tautan TP yang diukurnya)
-function tpIdUntukSoal(s, ctx){
-  if(!ctx || !ctx.tpIds || !ctx.tpIds.length) return null;
-  const kode = String(s.tp_kode||'').trim().toLowerCase();
-  if(kode){
-    const t = ctx.tpIds.map(tpDari).find(x=>x && String(x.kode||'').trim().toLowerCase()===kode);
-    if(t) return t.id;
+// Kode TP yang dikirim ke AI. Bila memilih >1 CP, kode diawali kode CP ("CP-1/1.1") supaya tidak bentrok antar CP.
+function refTpAi(t, multiCp){
+  const k = t.kode || 'TP';
+  if(!multiCp) return k;
+  const c = cpDari(t.cp_id);
+  return `${(c && c.kode) || 'CP'}/${k}`;
+}
+// Cocokkan tp_kode / cp_kode dari AI ke id CP & TP (soal diberi tautan CP/TP yang diukurnya)
+function cpTpIdUntukSoal(s, ctx){
+  const kosong = { cp_id:null, tp_id:null };
+  if(!ctx || !ctx.cpIds || !ctx.cpIds.length) return kosong;
+  const norm = x => String(x||'').trim().toLowerCase();
+  const multi = ctx.cpIds.length > 1;
+  const tpObjs = (ctx.tpIds||[]).map(tpDari).filter(Boolean);
+  const kodeTp = norm(s.tp_kode);
+  if(kodeTp){
+    let t = tpObjs.find(x=>norm(refTpAi(x, multi))===kodeTp);
+    if(!t){ const calon = tpObjs.filter(x=>norm(x.kode)===kodeTp); if(calon.length===1) t = calon[0]; }  // AI hanya menulis kode TP tanpa kode CP
+    if(t) return { cp_id:t.cp_id, tp_id:t.id };
   }
-  return ctx.tpIds.length===1 ? ctx.tpIds[0] : null;
+  let cid = null;
+  const kodeCp = norm(s.cp_kode);
+  if(kodeCp){ const c = ctx.cpIds.map(cpDari).find(x=>x && norm(x.kode)===kodeCp); if(c) cid = c.id; }
+  if(!cid && !multi) cid = ctx.cpIds[0];
+  if(!cid) return kosong;
+  const tpCp = tpObjs.filter(x=>x.cp_id===cid);
+  return { cp_id:cid, tp_id: tpCp.length===1 ? tpCp[0].id : null };
 }
 // Filter CP pada pemilihan soal di Buat Paket Ujian
 function isiFilterCpPaket(mapelId, semuaSoal){
@@ -4831,7 +4860,7 @@ async function prosesBatchAI(daftar, info){
       try{
         const data = await panggilBatchAI({
           mapel: info.mapel, program: info.program, topik: info.topik, tingkat_kesulitan: info.tingkat,
-          komposisi: b.komposisi, cp: info.cp || undefined, tp: (info.tp && info.tp.length) ? info.tp : undefined,
+          komposisi: b.komposisi, cp: (info.cps && info.cps[0]) || undefined, cps: (info.cps && info.cps.length) ? info.cps : undefined, tp: (info.tp && info.tp.length) ? info.tp : undefined,
           hindari: draftSoalAI.map(s=>s.pertanyaan).slice(-40),
           bagian: { ke: b.idx, dari: b.total },
         });
@@ -4865,11 +4894,13 @@ async function generateAI(){
   const mapelId = document.getElementById('ai-mapel').value;
   const mapelObj = currentMapelList.find(m=>m.id===mapelId);
   if(!mapelObj) return alert('Pilih mata pelajaran dulu');
-  const cpObj = (cpTpTersedia && document.getElementById('ai-cp').value) ? cpDari(document.getElementById('ai-cp').value) : null;
-  const tpIds = cpObj ? Array.from(document.querySelectorAll('.ai-tp-cek:checked')).map(x=>x.value) : [];
+  const cpIds = cpTpTersedia ? Array.from(document.querySelectorAll('.ai-cp-cek:checked')).map(x=>x.value) : [];
+  const cpObjs = cpIds.map(cpDari).filter(Boolean);
+  const multiCp = cpObjs.length > 1;
+  const tpIds = Array.from(document.querySelectorAll('.ai-tp-cek:checked')).filter(x=>cpIds.includes(x.dataset.cp)).map(x=>x.value);
   const topikIn = document.getElementById('ai-topik').value.trim();
-  if(!topikIn && !cpObj) return alert('Isi topik/materi, atau pilih Capaian Pembelajaran (CP).');
-  const topik = topikIn || cpObj.elemen || cpObj.kode || 'CP';
+  if(!topikIn && !cpObjs.length) return alert('Isi topik/materi, atau pilih minimal satu Capaian Pembelajaran (CP).');
+  const topik = topikIn || [...new Set(cpObjs.map(c=>c.elemen || c.kode || 'CP'))].join(' + ').slice(0,120);
   const komposisi = ambilKomposisiAI();
   if(!komposisi.length) return alert('Pilih minimal satu jenis soal (centang) dan isi jumlahnya');
   const totalSoal = komposisi.reduce((a,k)=>a+k.jumlah, 0);
@@ -4879,9 +4910,9 @@ async function generateAI(){
   draftSoalAI = []; batchAIGagal = []; providerAIDipakai = new Set();
   document.getElementById('ai-hasil').innerHTML = '';
   ctxGenerateAI = { mapelId, mapel: mapelObj.nama, program: document.getElementById('ai-program').value, topik, tingkat: document.getElementById('ai-tingkat').value,
-    cpId: cpObj ? cpObj.id : null, tpIds,
-    cp: cpObj ? { kode:cpObj.kode, elemen:cpObj.elemen, deskripsi:cpObj.deskripsi, fase:faseMapel(mapelObj) } : null,
-    tp: tpIds.map(tpDari).filter(Boolean).map(t=>({ kode:t.kode, deskripsi:t.deskripsi })) };
+    cpId: cpObjs[0] ? cpObjs[0].id : null, cpIds: cpObjs.map(c=>c.id), tpIds,
+    cps: cpObjs.map(c=>({ kode:c.kode, elemen:c.elemen, deskripsi:c.deskripsi, fase:faseMapel(mapelObj) })),
+    tp: tpIds.map(tpDari).filter(Boolean).map(t=>({ kode:refTpAi(t, multiCp), cp_kode:(cpDari(t.cp_id)||{}).kode||'', deskripsi:t.deskripsi })) };
   await prosesBatchAI(batches, ctxGenerateAI);
 }
 let ctxGenerateAI = null;
@@ -4894,7 +4925,7 @@ function renderDraftAI(){
   draftSoalAI = draftSoalAI.map((x,i)=>({x,i})).sort((a,b)=>((URUT_JENIS[a.x.jenis]??9)-(URUT_JENIS[b.x.jenis]??9)) || (a.i-b.i)).map(o=>o.x);
   wrap.innerHTML = draftSoalAI.map((s,i)=>`
     <div class="card" style="margin-top:14px;">
-      <span class="muted" style="font-size:12px;">${labelJenis(s.jenis)}</span>${s.tp_kode?` <span class="badge manual">TP ${escapeHtml(s.tp_kode)}</span>`:''}
+      <span class="muted" style="font-size:12px;">${labelJenis(s.jenis)}</span>${s.tp_kode?` <span class="badge manual">TP ${escapeHtml(s.tp_kode)}</span>`:(s.cp_kode?` <span class="badge manual">${escapeHtml(s.cp_kode)}</span>`:'')}
       <strong><span class="num-tag">${i+1}</span>${escapeHtml(s.pertanyaan)}</strong>
       ${s.jenis==='pilihan_ganda' ? `
         <div class="muted" style="margin-top:8px;">
@@ -4917,7 +4948,7 @@ async function simpanDraftAI(lanjutPaket){
     kunci_jawaban: s.kunci_jawaban || '',
     poin: 1,
     sumber: 'ai',
-    ...(ctxGenerateAI && ctxGenerateAI.cpId ? { cp_id: ctxGenerateAI.cpId, tp_id: tpIdUntukSoal(s, ctxGenerateAI) } : {}),
+    ...(() => { const r = cpTpIdUntukSoal(s, ctxGenerateAI); return r.cp_id ? r : {}; })(),
     ...(document.getElementById('ai-remedial') && document.getElementById('ai-remedial').checked ? { khusus_remedial: true } : {}),
   }));
   // Mode "Simpan & Buat Paket Ujian": ambil id soal yang baru tersimpan supaya bisa langsung dicentang di formulir paket.

@@ -103,6 +103,7 @@ async function panggilGemini(k, promptText, totalSoal, ms, ekstra) {
           opsi_d: { type: 'STRING' }, opsi_e: { type: 'STRING' },
           kunci_jawaban: { type: 'STRING' },
           tp_kode: { type: 'STRING' },
+          cp_kode: { type: 'STRING' },
         },
         required: ['pertanyaan', 'jenis', 'kunci_jawaban'],
       },
@@ -197,6 +198,7 @@ function bersihkanSoal(arr, tingkatDefault) {
         opsi_e: pg ? s.opsi_e || null : null,
         kunci_jawaban: kunci,
         tp_kode: s.tp_kode ? String(s.tp_kode).trim().slice(0, 40) : null,
+        cp_kode: s.cp_kode ? String(s.cp_kode).trim().slice(0, 40) : null,
       };
     })
     // Pilihan ganda tanpa minimal 2 opsi tidak berguna
@@ -370,11 +372,19 @@ exports.handler = async function (event) {
   } = body;
 
   // Soal berbasis Capaian Pembelajaran: cp = {kode, elemen, deskripsi, fase}, tp = [{kode, deskripsi}]
-  const cp = body.cp && typeof body.cp === 'object' && String(body.cp.deskripsi || '').trim() ? body.cp : null;
+  // Bisa lebih dari satu CP: body.cps = [{kode, elemen, deskripsi, fase}], tp = [{kode, cp_kode, deskripsi}].
+  // body.cp (satu CP) tetap diterima agar kompatibel dengan versi lama.
+  const cpDaftar = (Array.isArray(body.cps) && body.cps.length ? body.cps : body.cp ? [body.cp] : [])
+    .filter((c) => c && typeof c === 'object' && String(c.deskripsi || '').trim())
+    .slice(0, 10);
+  const cp = cpDaftar[0] || null;
   const tpDipilih = cp && Array.isArray(body.tp)
-    ? body.tp.filter((t) => t && String(t.deskripsi || '').trim()).slice(0, 15)
+    ? body.tp.filter((t) => t && String(t.deskripsi || '').trim()).slice(0, 40)
     : [];
-  const topik = String(topikInput || '').trim() || (cp ? (cp.elemen || String(cp.deskripsi).slice(0, 120)) : '');
+  const topik = String(topikInput || '').trim() ||
+    (cpDaftar.length === 1
+      ? (cp.elemen || String(cp.deskripsi).slice(0, 120))
+      : cpDaftar.map((c) => c.elemen || c.kode || String(c.deskripsi).slice(0, 40)).join(' + ').slice(0, 200));
 
   if (!mapel || !topik) {
     return { statusCode: 400, body: JSON.stringify({ error: 'Mapel dan topik (atau CP) wajib diisi' }) };
@@ -428,7 +438,18 @@ exports.handler = async function (event) {
 
   // Blok tambahan bila soal dibuat berdasarkan CP/TP yang dipilih guru
   let blokCp = '';
-  if (cp) {
+  if (cpDaftar.length > 1) {
+    const kodeCp = (c) => String(c.kode || 'CP').trim();
+    blokCp = `\nSoal dibuat berdasarkan ${cpDaftar.length} Capaian Pembelajaran (CP)${cp.fase ? ` Fase ${cp.fase}` : ''} berikut:` +
+      cpDaftar.map((c) => {
+        const tps = tpDipilih.filter((t) => String(t.cp_kode || '').trim() === kodeCp(c));
+        return `\n\nCP [${kodeCp(c)}]${c.elemen ? ` — elemen ${c.elemen}` : ''}: ${String(c.deskripsi).slice(0, 800)}` +
+          (tps.length
+            ? `\nTP untuk CP ini:\n${tps.map((t) => `- [${t.kode || 'TP'}] ${String(t.deskripsi).slice(0, 300)}`).join('\n')}`
+            : `\n(Tidak ada TP khusus yang dipilih untuk CP ini; ukur CP-nya secara umum.)`);
+      }).join('');
+    blokCp += `\n\nBagi rata jumlah soal ke seluruh CP di atas (dan ke seluruh TP di dalam tiap CP). Setiap soal HARUS mengukur tepat satu TP, atau CP-nya bila CP itu tidak punya TP terpilih. Isi field "cp_kode" dengan kode CP yang diukur soal itu, dan field "tp_kode" dengan kode TP-nya (kosongkan bila tidak ada TP), keduanya persis seperti tertulis di dalam kurung siku (tanpa kurung). Sesuaikan kata kerja operasional dengan bentuk soalnya.`;
+  } else if (cp) {
     blokCp = `\nCapaian Pembelajaran (CP)${cp.fase ? ` Fase ${cp.fase}` : ''}${cp.elemen ? ` — elemen ${cp.elemen}` : ''}: ${String(cp.deskripsi).slice(0, 1200)}`;
     if (tpDipilih.length) {
       blokCp += `\nTujuan Pembelajaran (TP) yang harus diukur:\n${tpDipilih.map((t) => `- [${t.kode || 'TP'}] ${String(t.deskripsi).slice(0, 400)}`).join('\n')}`;
@@ -452,7 +473,7 @@ Susun urutan soal dalam satu lembar: kelompokkan per jenis (semua pilihan ganda 
   const promptGemini = `${promptDasar}\nBalas HANYA dengan JSON array sesuai skema yang diberikan, tanpa teks tambahan apa pun.`;
   const promptOpenAI = `${promptDasar}
 Balas HANYA dengan satu JSON object berbentuk:
-{"soal":[{"pertanyaan":"...","jenis":"pilihan_ganda|isian_singkat|essay","tingkat_kesulitan":"${tingkat_kesulitan}","opsi_a":"","opsi_b":"","opsi_c":"","opsi_d":"","opsi_e":"","kunci_jawaban":"","tp_kode":""}]}
+{"soal":[{"pertanyaan":"...","jenis":"pilihan_ganda|isian_singkat|essay","tingkat_kesulitan":"${tingkat_kesulitan}","opsi_a":"","opsi_b":"","opsi_c":"","opsi_d":"","opsi_e":"","kunci_jawaban":"","tp_kode":"","cp_kode":""}]}
 Tanpa teks tambahan, tanpa markdown/code fence.`;
 
   // ---------- Jalankan rantai cadangan ----------
