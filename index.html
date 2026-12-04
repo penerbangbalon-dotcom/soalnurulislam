@@ -1037,8 +1037,13 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
             <label style="display:flex;gap:6px;align-items:flex-start;margin:10px 0 0;font-size:13px;"><input type="checkbox" id="kp-kunci" style="width:auto;margin-top:3px;"> <span><b>Berlakukan juga di jendela siswa</b> &mdash; siswa di bawah syarat tidak bisa memulai ujian meskipun punya kode akses.</span></label>
             <button class="btn outline" style="margin-top:8px;" onclick="kpSimpanSyarat()">&#128274; Simpan Syarat ke Jadwal</button>
             <small class="muted" id="kp-syarat-info" style="display:block;margin-top:4px;"></small></div>
-          <div class="field"><label>&nbsp;</label>
-            <label style="display:inline-flex;gap:6px;align-items:center;margin:0;font-size:13px;"><input type="checkbox" id="kp-tampil-hadir" style="width:auto;"> Cantumkan persentase kehadiran di kartu</label></div>
+          <div class="field"><label>Ukuran kartu (A4)</label>
+            <select id="kp-ukuran">
+              <option value="besar">Standar &mdash; 2 kolom (&plusmn;8 kartu/halaman)</option>
+              <option value="kecil" selected>Kecil &mdash; 3 kolom (&plusmn;15 kartu/halaman)</option>
+              <option value="mini">Sangat kecil &mdash; 4 kolom (&plusmn;24 kartu/halaman)</option>
+            </select>
+            <label style="display:inline-flex;gap:6px;align-items:center;margin:8px 0 0;font-size:13px;"><input type="checkbox" id="kp-tampil-hadir" style="width:auto;"> Cantumkan persentase kehadiran di kartu</label></div>
           <div class="field"><label>&nbsp;</label>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="btn outline" onclick="kpMuat()">&#8635; Muat Ulang Siswa &amp; Absensi</button>
@@ -11343,6 +11348,8 @@ async function kpCetak(){
   const baris = jdBarisUrut(j.baris);
   const ttdKepala = await ambilTtd('kepala_pkbm', '');
   const tampilHadir = jdEl('kp-tampil-hadir').checked;
+  const uk = jdEl('kp-ukuran') ? jdEl('kp-ukuran').value : 'besar', kecil = uk !== 'besar';
+  const selTgl = r => kecil ? `${jdNamaHari(r.tanggal).slice(0,3)}, ${jdParse(r.tanggal).toLocaleDateString('id-ID', { day:'numeric', month:'short' })}` : `${jdNamaHari(r.tanggal)}, ${jdTglPanjang(r.tanggal)}`;
   const judulKartu = { 'UTS':'KARTU PESERTA UJIAN TENGAH SEMESTER', 'UAS':'KARTU PESERTA UJIAN AKHIR SEMESTER', 'Ulangan Harian':'KARTU PESERTA ULANGAN HARIAN' }[j.jenis_ujian] || 'KARTU PESERTA UJIAN';
   const kartu = dipilih.map(s=>{
     const rom = kelasSiswaKeRomawi(s.kelas);
@@ -11354,7 +11361,7 @@ async function kpCetak(){
     const a = s.abs;
     const foto = s.foto_url ? `<img src="${jdEsc(s.foto_url)}" alt="" onerror="this.style.display='none'">` : '';
     return `<div class="kartu">
-      <div class="kop"><img src="${jdEsc(logoSekolah())}" alt=""><div><div class="t1">${jdEsc(judulKartu)}</div><div class="t2">${jdEsc(SEKOLAH.nama_aplikasi||'')}</div><div class="t2">Semester ${jdEsc(j.semester||'')} &bull; Tahun Ajaran ${jdEsc(j.tahun_ajaran||'')}</div></div></div>
+      <div class="kop"><img src="${jdEsc(logoSekolah())}" alt=""><div><div class="t1">${jdEsc(judulKartu)}</div><div class="t2">${jdEsc(SEKOLAH.nama_aplikasi||'')}</div><div class="t2">Semester ${jdEsc(j.semester||'')} &bull; TA ${jdEsc(j.tahun_ajaran||'')}</div></div></div>
       <div class="isi">
         <div class="foto">${foto}<span>FOTO<br>3x4</span></div>
         <table class="info">
@@ -11365,8 +11372,8 @@ async function kpCetak(){
           ${tampilHadir ? `<tr><td>Kehadiran</td><td>: ${a && a.persentase!=null ? fmtN(a.persentase)+'%' : 'belum ada data'}</td></tr>` : ''}
         </table>
       </div>
-      <table class="jad"><thead><tr><th>Hari / Tanggal</th><th>Jam</th><th>Mata Pelajaran</th></tr></thead><tbody>
-        ${jadwalSiswa.map(r=>`<tr><td>${jdEsc(jdNamaHari(r.tanggal))}, ${jdEsc(jdTglPanjang(r.tanggal))}</td><td>${jdEsc(r.jam)}</td><td>${jdEsc(r.mapel)}${r.ket ? ' ('+jdEsc(r.ket)+')' : ''}</td></tr>`).join('') || '<tr><td colspan="3">Belum ada jadwal.</td></tr>'}
+      <table class="jad"><thead><tr><th>${kecil ? 'Tanggal' : 'Hari / Tanggal'}</th><th>Jam</th><th>${kecil ? 'Mapel' : 'Mata Pelajaran'}</th></tr></thead><tbody>
+        ${jadwalSiswa.map(r=>`<tr><td>${jdEsc(selTgl(r))}</td><td>${jdEsc(r.jam)}</td><td>${jdEsc(r.mapel)}${r.ket ? ' ('+jdEsc(r.ket)+')' : ''}</td></tr>`).join('') || '<tr><td colspan="3">Belum ada jadwal.</td></tr>'}
       </tbody></table>
       <div class="ttd"><div>Peserta,<div class="sp"></div>${jdEsc(s.nama)}</div><div>${tglTtd()}<br>${blokTtd(SEKOLAH.jabatan_kepala||'Kepala', ttdKepala)}</div></div>
     </div>`;
@@ -11386,8 +11393,26 @@ async function kpCetak(){
     table.jad{width:100%;border-collapse:collapse;font-size:9.5px;} table.jad th,table.jad td{border:1px solid #555;padding:2px 4px;} table.jad th{background:#eee;}
     .ttd{display:flex;justify-content:space-between;gap:8px;font-size:9.5px;margin-top:6px;text-align:center;} .ttd>div{flex:1;} .ttd .sp{height:34px;}
     .ttd .garis{border-top:1px solid #333;padding-top:2px;font-weight:bold;}
+    /* Ukuran kecil: 3 kolom */
+    .u-kecil .grid{grid-template-columns:repeat(3,1fr);gap:5px;}
+    .u-kecil .kartu{border-width:1px;border-radius:4px;padding:4px 5px;font-size:7.5px;}
+    .u-kecil .kop{gap:4px;padding-bottom:3px;margin-bottom:3px;border-bottom-width:1.5px;} .u-kecil .kop img{width:22px;height:22px;}
+    .u-kecil .t1{font-size:7.5px;} .u-kecil .t2{font-size:6.5px;}
+    .u-kecil .isi{gap:4px;margin-bottom:3px;} .u-kecil .foto{width:34px;height:44px;font-size:6px;}
+    .u-kecil table.info{font-size:7.5px;} .u-kecil table.info td:first-child{width:36px;}
+    .u-kecil table.jad{font-size:6.8px;} .u-kecil table.jad th,.u-kecil table.jad td{padding:1px 2px;}
+    .u-kecil .ttd{font-size:6.5px;margin-top:3px;gap:4px;} .u-kecil .ttd .sp{height:16px;}
+    /* Ukuran sangat kecil: 4 kolom */
+    .u-mini .grid{grid-template-columns:repeat(4,1fr);gap:4px;}
+    .u-mini .kartu{border-width:1px;border-radius:3px;padding:3px 4px;font-size:6px;}
+    .u-mini .kop{gap:3px;padding-bottom:2px;margin-bottom:2px;border-bottom-width:1px;} .u-mini .kop img{width:17px;height:17px;}
+    .u-mini .t1{font-size:6px;} .u-mini .t2{font-size:5.2px;}
+    .u-mini .isi{gap:3px;margin-bottom:2px;} .u-mini .foto{width:26px;height:34px;font-size:5px;}
+    .u-mini table.info{font-size:6px;} .u-mini table.info td:first-child{width:28px;}
+    .u-mini table.jad{font-size:5.4px;} .u-mini table.jad th,.u-mini table.jad td{padding:0.5px 1.5px;}
+    .u-mini .ttd{font-size:5.2px;margin-top:2px;gap:3px;} .u-mini .ttd .sp{height:12px;}
     @media print{button{display:none;}}
-  </style></head><body>
+  </style></head><body class="u-${uk}">
   <button onclick="window.print()" style="position:fixed;top:10px;right:10px;">Cetak</button>
   <div class="grid">${kartu}</div></body></html>`);
   win.document.close();
