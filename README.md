@@ -314,10 +314,9 @@ Jalankan `migrasi-arsip-nilai.sql` sekali di Supabase SQL Editor (sudah dijalank
 - Menghapus paket yang sudah punya hasil sekarang berarti **mengarsipkan** paket (nilai tetap utuh di Hasil Ujian, Laporan, Rapor).
 
 ## Daftar Hadir Peserta Ujian (v28)
-Menu **Kartu Peserta Ujian** kini punya kartu **Daftar Hadir Peserta Ujian (cetak & tanda tangan)**. Yang tercetak hanya siswa
-yang dicentang dan memenuhi syarat kehadiran **atau** diizinkan Super Admin (tombol "Boleh Mengikuti"). Dua format: *Rekap* (1 daftar per kelas,
-kolom tanda tangan per hari ujian) dan *Per mata pelajaran* (1 daftar per mapel per kelas, tanda tangan selang-seling kiri/kanan).
-Siswa yang diizinkan Super Admin kini otomatis tercentang di tabel.
+Menu **Kartu Peserta Ujian** punya kotak **Daftar Hadir Peserta Ujian (cetak & tanda tangan)**. Yang tercetak hanya siswa yang dicentang dan memenuhi
+syarat kehadiran **atau** diizinkan Super Admin (tombol "Boleh Mengikuti"). Daftar digabung per tingkat kelas (7, 8, 9, 10, 11, 12; tanpa pemisahan A/B/jurusan),
+satu daftar per hari ujian sesuai jadwal, kolom mata pelajaran dikosongkan untuk diketik manual. Siswa yang diizinkan Super Admin kini otomatis tercentang di tabel.
 
 ## Nilai Essay Kolektif
 Di tab **Perlu Dinilai (Essay)**, tiap paket punya tombol **Nilai Kolektif (per soal)**. Guru menilai satu soal essay untuk semua siswa sekaligus,

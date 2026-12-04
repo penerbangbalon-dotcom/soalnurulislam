@@ -1055,13 +1055,9 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
       <div class="card">
         <h3 style="margin:0 0 4px;">Daftar Hadir Peserta Ujian (cetak &amp; tanda tangan)</h3>
         <p class="muted" style="margin:0 0 10px;">Hanya memuat siswa yang <b>dicentang</b> pada tabel di bawah dan <b>memenuhi syarat kehadiran</b> atau <b>diizinkan Super Admin</b>.
-          Siswa di bawah syarat yang belum diizinkan otomatis tidak ikut tercetak. Daftar dibuat per kelas/rombel, urut abjad.</p>
+          Daftar digabung per tingkat kelas (mis. Kelas 7 tanpa pemisahan A/B, Kelas 10&ndash;12 tanpa pemisahan jurusan), urut abjad,
+          satu daftar untuk tiap hari ujian. Mata pelajaran dikosongkan agar bisa diketik manual.</p>
         <div class="grid3">
-          <div class="field"><label>Format daftar</label>
-            <select id="kp-dh-mode">
-              <option value="rekap">Rekap &mdash; 1 daftar per kelas, kolom tanda tangan per hari ujian</option>
-              <option value="sesi">Per mata pelajaran &mdash; 1 daftar per mapel per kelas</option>
-            </select></div>
           <div class="field"><label>Ruang ujian (opsional)</label><input type="text" id="kp-dh-ruang" placeholder="mis. Ruang 1" /></div>
           <div class="field"><label>&nbsp;</label>
             <button class="btn gold" onclick="kpCetakHadir()">&#128424; Cetak Daftar Hadir</button>
@@ -11525,50 +11521,34 @@ async function kpCetakHadir(){
   const daftar = kpLayakHadir();
   const info = jdEl('kp-dh-info');
   if(!daftar.length){ info.textContent = ''; return alert('Tidak ada siswa yang memenuhi syarat / diizinkan dan dicentang.'); }
-  const mode = jdEl('kp-dh-mode').value, ruang = (jdEl('kp-dh-ruang').value||'').trim();
+  const ruang = (jdEl('kp-dh-ruang').value||'').trim();
   const baris = jdBarisUrut(j.baris);
   const ttdKepala = await ambilTtd('kepala_pkbm', '');
   const judul = { 'UTS':'DAFTAR HADIR PESERTA UJIAN TENGAH SEMESTER', 'UAS':'DAFTAR HADIR PESERTA UJIAN AKHIR SEMESTER', 'Ulangan Harian':'DAFTAR HADIR PESERTA ULANGAN HARIAN' }[j.jenis_ujian] || 'DAFTAR HADIR PESERTA UJIAN';
-  const tglPendek = iso => jdParse(iso).toLocaleDateString('id-ID', { day:'numeric', month:'short' });
-  // kelompokkan per kelas/rombel
+  // gabung per tingkat kelas (7, 8, 9, 10, 11, 12): tanpa pemisahan A/B maupun jurusan
   const grup = new Map();
-  daftar.forEach(s=>{ const k = String(s.kelas||'-'); if(!grup.has(k)) grup.set(k, []); grup.get(k).push(s); });
-  const kelasUrut = [...grup.keys()].sort((a,b)=>a.localeCompare(b,'id',{ numeric:true }));
-  const kop = (rombel, tambahan) => `<div class="kop"><img src="${jdEsc(logoSekolah())}" alt=""><div><div class="t1">${jdEsc(judul)}</div><div class="t2">${jdEsc(SEKOLAH.nama_lembaga||SEKOLAH.nama_aplikasi||'')}</div><div class="t2">Semester ${jdEsc(j.semester||'')} &bull; Tahun Ajaran ${jdEsc(j.tahun_ajaran||'')}</div></div></div>
-    <table class="meta"><tr><td>Kelas</td><td>: <b>${jdEsc(rombel)}</b> (${jdEsc(j.program)})</td>${ruang ? `<td>Ruang</td><td>: ${jdEsc(ruang)}</td>` : '<td></td><td></td>'}</tr>${tambahan}</table>`;
-  const foot = (n) => `<div class="rekapjml">Jumlah peserta: <b>${n}</b> &nbsp;&bull;&nbsp; Hadir: ......... &nbsp;&bull;&nbsp; Tidak hadir: .........</div>
-    <div class="ttd"><div>Pengawas,<div class="sp"></div><div class="garis">(...........................)</div></div><div>${tglTtd()}<br>${blokTtd(SEKOLAH.jabatan_kepala||'Kepala', ttdKepala)}</div></div>`;
+  daftar.forEach(s=>{ const k = (String(s.kelas||'').match(/^\d+/)||['-'])[0]; if(!grup.has(k)) grup.set(k, []); grup.get(k).push(s); });
+  const tingkat = [...grup.keys()].sort((a,b)=>Number(a)-Number(b));
+  const titik = '..............................................';
   const halaman = [];
-  kelasUrut.forEach(kelas=>{
-    const sis = grup.get(kelas).slice().sort((a,b)=>String(a.nama).localeCompare(String(b.nama),'id'));
-    const rom = kelasSiswaKeRomawi(kelas), jur = kpJurusan(kelas);
-    const sesi = baris.filter(r=>{
-      if(r.jurusan && jur && r.jurusan!==jur) return false;
+  tingkat.forEach(angka=>{
+    const sis = grup.get(angka).slice().sort((a,b)=>String(a.nama).localeCompare(String(b.nama),'id'));
+    const rom = kelasSiswaKeRomawi(angka);
+    const tgl = [...new Set(baris.filter(r=>{
       const ks = String(r.kelas||'').split(',').map(x=>x.trim()).filter(Boolean);
-      return !ks.length || !rom || ks.includes(rom);
+      return r.tanggal && (!ks.length || !rom || ks.includes(rom));
+    }).map(r=>r.tanggal))].sort();
+    (tgl.length ? tgl : ['']).forEach(d=>{
+      const rows = sis.map((s,i)=>`<tr><td class="c">${i+1}</td><td>${jdEsc(s.nama)}</td><td class="c">${jdEsc(s.nisn||'-')}</td><td class="tt"><span style="float:${i%2?'right':'left'};">${i+1}. ..........</span></td><td></td></tr>`).join('');
+      halaman.push(`<section class="hal"><div class="kop"><img src="${jdEsc(logoSekolah())}" alt=""><div><div class="t1">${jdEsc(judul)}</div><div class="t2">${jdEsc(SEKOLAH.nama_lembaga||SEKOLAH.nama_aplikasi||'')}</div><div class="t2">Semester ${jdEsc(j.semester||'')} &bull; Tahun Ajaran ${jdEsc(j.tahun_ajaran||'')}</div></div></div>
+        <table class="meta"><tr><td>Kelas</td><td>: <b>${jdEsc(angka)}</b> (${jdEsc(j.program)})</td><td>Hari / Tanggal</td><td>: ${d ? jdEsc(jdNamaHari(d))+', '+jdEsc(jdTglPanjang(d)) : titik}</td></tr>
+        <tr><td>Mata Pelajaran</td><td>: ${titik}</td><td>Ruang</td><td>: ${ruang ? jdEsc(ruang) : '.............'}</td></tr></table>
+        <table class="dh"><thead><tr><th style="width:28px;">No</th><th>Nama Peserta</th><th style="width:88px;">NISN</th><th style="width:150px;">Tanda Tangan</th><th style="width:70px;">Ket.</th></tr></thead><tbody>${rows}</tbody></table>
+        <div class="rekapjml">Jumlah peserta: <b>${sis.length}</b> &nbsp;&bull;&nbsp; Hadir: ......... &nbsp;&bull;&nbsp; Tidak hadir: .........</div>
+        <div class="ttd"><div>Pengawas,<div class="sp"></div><div class="garis">(...........................)</div></div><div>${tglTtd()}<br>${blokTtd(SEKOLAH.jabatan_kepala||'Kepala', ttdKepala)}</div></div></section>`);
     });
-    if(mode==='sesi'){
-      const daftarSesi = sesi.length ? sesi : [null];
-      daftarSesi.forEach(r=>{
-        const tambah = r ? `<tr><td>Mata Pelajaran</td><td>: <b>${jdEsc(r.mapel)}</b>${r.ket?' ('+jdEsc(r.ket)+')':''}</td><td>Hari / Tanggal</td><td>: ${jdEsc(jdNamaHari(r.tanggal))}, ${jdEsc(jdTglPanjang(r.tanggal))}</td></tr><tr><td></td><td></td><td>Jam</td><td>: ${jdEsc(r.jam)}</td></tr>`
-          : `<tr><td>Mata Pelajaran</td><td>: ..............................</td><td>Hari / Tanggal</td><td>: ..............................</td></tr>`;
-        const rows = sis.map((s,i)=>`<tr><td class="c">${i+1}</td><td>${jdEsc(s.nama)}</td><td class="c">${jdEsc(s.nisn||'-')}</td><td class="tt"><span style="float:${i%2?'right':'left'};">${i+1}. ..........</span></td><td></td></tr>`).join('');
-        halaman.push(`<section class="hal">${kop(kelas, tambah)}<table class="dh"><thead><tr><th style="width:28px;">No</th><th>Nama Peserta</th><th style="width:88px;">NISN</th><th style="width:150px;">Tanda Tangan</th><th style="width:70px;">Ket.</th></tr></thead><tbody>${rows}</tbody></table>${foot(sis.length)}</section>`);
-      });
-    } else {
-      // rekap: satu kolom tanda tangan per hari ujian (maks 5 hari per lembar)
-      const tgl = [...new Set(sesi.map(r=>r.tanggal).filter(Boolean))].sort();
-      const hari = tgl.length ? tgl.map(d=>({ d, mapel: sesi.filter(r=>r.tanggal===d).map(r=>r.mapel).join(', ') })) : [1,2,3,4].map(()=>({ d:'', mapel:'' }));
-      for(let k=0; k<hari.length; k+=5){
-        const bagian = hari.slice(k, k+5), lebar = Math.floor(62/bagian.length);
-        const kepala = bagian.map(h=>`<th style="width:${lebar}%;">${h.d ? `${jdEsc(jdNamaHari(h.d))}<br>${jdEsc(tglPendek(h.d))}<div class="mp">${jdEsc(h.mapel)}</div>` : 'Hari / Tgl<br>........'}</th>`).join('');
-        const rows = sis.map((s,i)=>`<tr><td class="c">${i+1}</td><td>${jdEsc(s.nama)}</td><td class="c">${jdEsc(s.nisn||'-')}</td>${bagian.map(()=>'<td></td>').join('')}</tr>`).join('');
-        const sambung = hari.length>5 ? `<tr><td>Bagian</td><td>: ${Math.floor(k/5)+1} dari ${Math.ceil(hari.length/5)}</td><td></td><td></td></tr>` : '';
-        halaman.push(`<section class="hal">${kop(kelas, sambung)}<table class="dh"><thead><tr><th style="width:28px;">No</th><th>Nama Peserta</th><th style="width:84px;">NISN</th>${kepala}</tr></thead><tbody>${rows}</tbody></table>${foot(sis.length)}</section>`);
-      }
-    }
   });
-  info.textContent = `${daftar.length} siswa dari ${kelasUrut.length} kelas dicetak (${kp.siswa.length-daftar.length} siswa tidak ikut: tidak dicentang / di bawah syarat dan belum diizinkan).`;
+  info.textContent = `${daftar.length} siswa, ${tingkat.length} tingkat kelas, ${halaman.length} daftar dicetak (${kp.siswa.length-daftar.length} siswa tidak ikut: tidak dicentang / di bawah syarat dan belum diizinkan).`;
   const win = window.open('', '_blank');
   if(!win) return alert('Pop-up diblokir browser. Izinkan pop-up untuk situs ini lalu coba lagi.');
   win.document.write(`<html><head><title>Daftar Hadir - ${jdEsc(j.judul)}</title><style>
@@ -11577,10 +11557,10 @@ async function kpCetakHadir(){
     .hal{page-break-after:always;} .hal:last-child{page-break-after:auto;}
     .kop{display:flex;align-items:center;gap:10px;border-bottom:2px double #000;padding-bottom:6px;margin-bottom:8px;}
     .kop img{width:44px;height:44px;object-fit:contain;} .t1{font-weight:bold;font-size:14px;} .t2{font-size:11px;color:#333;}
-    table.meta{font-size:11px;margin-bottom:8px;width:100%;} table.meta td{padding:1px 4px 1px 0;vertical-align:top;} table.meta td:nth-child(odd){width:96px;white-space:nowrap;}
+    table.meta{font-size:11px;margin-bottom:8px;width:100%;} table.meta td{padding:2px 4px 2px 0;vertical-align:top;} table.meta td:nth-child(odd){width:96px;white-space:nowrap;}
     table.dh{width:100%;border-collapse:collapse;} table.dh th,table.dh td{border:1px solid #333;padding:0 5px;height:26px;} table.dh th{background:#eee;height:auto;padding:4px 5px;font-size:10.5px;}
     table.dh thead{display:table-header-group;} table.dh tr{page-break-inside:avoid;break-inside:avoid;}
-    .c{text-align:center;} .tt{font-size:10.5px;color:#222;vertical-align:middle;} .mp{font-weight:normal;font-size:8px;color:#444;margin-top:2px;}
+    .c{text-align:center;} .tt{font-size:10.5px;color:#222;vertical-align:middle;}
     .rekapjml{margin:10px 0 6px;font-size:11px;page-break-inside:avoid;}
     .ttd{display:flex;justify-content:space-between;gap:20px;text-align:center;font-size:11px;page-break-inside:avoid;break-inside:avoid;} .ttd>div{flex:1;} .ttd .sp{height:50px;} .ttd .garis{border-top:1px solid #333;padding-top:2px;font-weight:bold;display:inline-block;min-width:160px;}
     @media print{button{display:none;}}
