@@ -2252,7 +2252,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
         <div class="muted" id="ai-cp-ringkas" style="margin-top:4px;"></div>
       </div>
     </div>
-    <div class="field"><label id="ai-topik-label">Topik / Materi</label><input type="text" id="ai-topik" placeholder="Contoh: Pecahan, Sistem Pencernaan, Teks Deskripsi" /></div>
+    <div class="field"><label id="ai-topik-label">Topik / Materi</label><textarea id="ai-topik" rows="2" placeholder="Contoh: Pecahan, Sistem Pencernaan, Teks Deskripsi" style="resize:vertical;overflow-y:auto;" oninput="tinggiOtomatis(this)" onfocus="tinggiOtomatis(this)"></textarea></div>
     <div class="field"><label>Jenis Soal (bisa pilih lebih dari satu, digabung dalam 1 lembar)</label>
       <div class="jenis-komposisi">
         <div class="jenis-row">
@@ -4478,6 +4478,11 @@ function isiTpModalSoal(tpId){
   sel.innerHTML = '<option value="">— Seluruh CP (tanpa TP tertentu) —</option>' + tps.map(t=>`<option value="${t.id}">${escapeHtml(t.kode||'TP')} ${escapeHtml(potong(t.deskripsi,70))}</option>`).join('');
   sel.value = (tpId && tps.some(t=>t.id===tpId)) ? tpId : '';
 }
+// Kotak teks bertambah tinggi mengikuti isi
+function tinggiOtomatis(el){
+  el.style.height = 'auto';
+  el.style.height = (el.scrollHeight + el.offsetHeight - el.clientHeight) + 'px';
+}
 // Modal Generate Soal dengan AI
 function isiCpAi(cpPilih, tpPilih){
   const wrap = cpEl('ai-cptp-wrap'); if(!wrap) return;
@@ -4778,6 +4783,7 @@ function openGenerateAI(){
   batchAIGagal = [];
   syncAiProgramKelas();
   updateTotalAI();
+  tinggiOtomatis(document.getElementById('ai-topik'));
 }
 function syncAiProgramKelas(){
   const mapelId = document.getElementById('ai-mapel').value;
