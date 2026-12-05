@@ -984,11 +984,23 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
           <div class="field"><label>Tanggal libur yang dilewati (opsional)</label>
             <textarea id="jd-libur" rows="3" placeholder="Pisahkan dengan koma atau baris baru, mis. 2026-12-25, 2026-12-31"></textarea></div>
         </div>
+        <label class="checkline" style="margin:12px 0 0;border:0;padding:0;"><input type="checkbox" id="jd-paralel"><span>Hemat hari: mapel yang kelasnya berbeda boleh diujikan pada jam yang sama (selama tidak ada kelas yang bentrok)</span></label>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
           <button class="btn gold" onclick="jdGenerate()">&#9889; Generate Jadwal Otomatis</button>
           <button class="btn outline" onclick="jdBaru()">Jadwal Baru / Kosongkan</button>
         </div>
         <p class="muted" id="jd-info-kandidat" style="margin:10px 0 0;"></p>
+      </div>
+      <div class="card" id="jd-impor-card">
+        <h3 style="margin-top:0;">Atau impor jadwal dari file</h3>
+        <p class="muted" style="margin:0 0 10px;">Sudah punya jadwal di <b>Excel</b>, <b>Word (.docx)</b>, atau berupa <b>foto / screenshot / PDF</b>? Unggah saja. Sistem membacanya dan mengisi tabel jadwal di bawah (tanggal, jam, mapel, dan kelas tiap mapel).
+          Hasilnya ditampilkan dulu untuk dicek sebelum dipakai. Jadwal dari Excel/Word yang berbentuk tabel dengan judul kolom jelas dibaca langsung, selebihnya dibaca dengan AI.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input type="file" id="jd-impor-file" accept=".xlsx,.xls,.csv,.docx,.jpg,.jpeg,.png,.webp,.pdf,image/*" onchange="jdImporPilih(this)" style="max-width:340px;">
+          <button class="btn outline" onclick="jdUnduhTemplate()" title="Contoh format Excel yang paling mudah dibaca">&#11015; Unduh Template Excel</button>
+        </div>
+        <p class="muted" id="jd-impor-status" style="margin:8px 0 0;"></p>
+        <div id="jd-impor-hasil" class="hidden" style="margin-top:10px;"></div>
       </div>
       <div class="card" style="overflow-x:auto;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
@@ -1001,7 +1013,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
           </div>
         </div>
         <table>
-          <thead><tr><th>No</th><th>Tanggal</th><th>Hari</th><th>Jam</th><th>Mata Pelajaran</th><th>Kelas</th><th>Keterangan</th><th></th></tr></thead>
+          <thead><tr><th>No</th><th>Tanggal</th><th>Hari</th><th>Jam</th><th>Mata Pelajaran</th><th>Kelas yang ujian</th><th>Keterangan</th><th></th></tr></thead>
           <tbody id="jd-body"><tr><td colspan="8" class="muted">Belum ada jadwal.</td></tr></tbody>
         </table>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;">
@@ -11189,7 +11201,7 @@ function jdBacaForm(){
     else libur.add(t);
   });
   return { jenis:jdEl('jd-jenis').value, program:jdEl('jd-program').value, kelas:jdEl('jd-kelas').value, jurusan:jdEl('jd-jurusan').value,
-    smt:jdEl('jd-smt').value, ta:jdEl('jd-ta').value, mulai:jdEl('jd-mulai').value, acak:!!jdEl('jd-acak').value, hari, sesi, libur };
+    smt:jdEl('jd-smt').value, ta:jdEl('jd-ta').value, mulai:jdEl('jd-mulai').value, acak:!!jdEl('jd-acak').value, paralel:!!(jdEl('jd-paralel')||{}).checked, hari, sesi, libur };
 }
 function jdJudul(){
   const f = jdBacaForm();
@@ -11217,6 +11229,17 @@ function jdMapelKandidat(){
   return hasil;
 }
 function jdLabelKelas(e, f){ return f.kelas==='SEMUA' ? e.kelasList.join(', ') : f.kelas; }
+// Daftar slot (tanggal + jam) berurutan: hanya hari yang dipilih, melewati tanggal libur
+function jdBuatSlot(f, n){
+  const slots = [], d = jdParse(f.mulai); let idx = 0, jaga = 0;
+  while(slots.length<n && jaga++<4000){
+    if(f.hari.includes(d.getDay()) && !f.libur.has(jdIso(d))){
+      slots.push({ tanggal:jdIso(d), jam:f.sesi[idx] });
+      idx++; if(idx>=f.sesi.length){ idx = 0; d.setDate(d.getDate()+1); }
+    } else { d.setDate(d.getDate()+1); idx = 0; }
+  }
+  return slots;
+}
 function jdGenerate(){
   const f = jdBacaForm();
   if(!f.mulai) return alert('Isi tanggal mulai ujian.');
@@ -11226,14 +11249,21 @@ function jdGenerate(){
   if(jd.baris.length && !confirm('Jadwal yang sedang tampil akan diganti dengan hasil generate. Lanjutkan?')) return;
   const urut = kand.slice();
   if(f.acak) for(let i=urut.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [urut[i],urut[j]] = [urut[j],urut[i]]; }
-  const d = jdParse(f.mulai); let idx = 0, jaga = 0; const baris = [];
-  for(const k of urut){
-    while(jaga++ < 2000){
-      if(f.hari.includes(d.getDay()) && !f.libur.has(jdIso(d))) break;
-      d.setDate(d.getDate()+1); idx = 0;
-    }
-    baris.push({ tanggal:jdIso(d), jam:f.sesi[idx], mapel:k.nama, mapel_id:k.mapel_id, kelas:jdLabelKelas(k, f), jurusan:k.jurusan, ket:'' });
-    idx++; if(idx>=f.sesi.length){ idx = 0; d.setDate(d.getDate()+1); }
+  const slots = jdBuatSlot(f, urut.length), semua = JD_KELAS[f.program];
+  const buatBaris = (k, sl)=>({ tanggal:sl.tanggal, jam:sl.jam, mapel:k.nama, mapel_id:k.mapel_id, kelas:jdLabelKelas(k, f), jurusan:k.jurusan, ket:'' });
+  let baris = [];
+  if(!f.paralel){
+    urut.forEach((k,i)=>{ if(slots[i]) baris.push(buatBaris(k, slots[i])); });
+  } else {
+    // mapel ditaruh di slot paling awal yang kelasnya (dan jurusannya) tidak bentrok dengan mapel lain di slot itu
+    const isi = slots.map(()=>[]);
+    urut.forEach(k=>{
+      const set = jdKelasSet(jdLabelKelas(k, f), semua);
+      let pos = isi.findIndex(arr=>arr.every(x=>![...x.set].some(c=>set.has(c)) || (x.jur && k.jurusan && x.jur!==k.jurusan)));
+      if(pos<0) pos = isi.length-1;
+      isi[pos].push({ set, jur:k.jurusan, k });
+    });
+    isi.forEach((arr,i)=>arr.forEach(x=>baris.push(buatBaris(x.k, slots[i]))));
   }
   jd.baris = baris;
   jdRender();
@@ -11247,7 +11277,8 @@ function jdBaru(){
 function jdRender(){
   if(!jdEl('jd-body')) return;
   const b = jd.baris, f = jdBacaForm();
-  jdEl('jd-jumlah').textContent = b.length ? `(${b.length} mata pelajaran${jd.id ? ', tersimpan' : ', belum disimpan'})` : '';
+  const bentrok = jdBentrok(b, JD_KELAS[f.program]), nBentrok = Object.keys(bentrok).length;
+  jdEl('jd-jumlah').textContent = b.length ? `(${b.length} mata pelajaran${jd.id ? ', tersimpan' : ', belum disimpan'}${nBentrok ? ', '+nBentrok+' baris bentrok' : ''})` : '';
   const kand = jdMapelKandidat();
   jdEl('jd-info-kandidat').textContent = `Mapel yang akan dijadwalkan untuk pilihan ini: ${kand.length} mata pelajaran${kand.length ? ' ('+kand.map(k=>k.nama).join(', ')+')' : ''}.`;
   jdEl('jd-body').innerHTML = b.length ? b.map((r,i)=>`<tr>
@@ -11256,7 +11287,7 @@ function jdRender(){
     <td>${jdEsc(jdNamaHari(r.tanggal))}</td>
     <td><input type="text" value="${jdEsc(r.jam)}" style="min-width:110px;" onchange="jdUbah(${i},'jam',this.value)"></td>
     <td><input type="text" value="${jdEsc(r.mapel)}" style="min-width:170px;" onchange="jdUbah(${i},'mapel',this.value)"></td>
-    <td>${jdEsc(r.kelas||'')}</td>
+    <td>${jdKelasCell(i, r, f, bentrok[i])}</td>
     <td><input type="text" value="${jdEsc(r.ket)}" placeholder="mis. Ruang 1" style="min-width:110px;" onchange="jdUbah(${i},'ket',this.value)"></td>
     <td style="white-space:nowrap;">
       <button class="btn outline" style="padding:3px 8px;" title="Tukar mapel dengan baris di atas" onclick="jdTukar(${i},-1)">&uarr;</button>
@@ -11302,6 +11333,315 @@ function jdTambahMapel(){
   jd.baris.push({ tanggal:slot.tanggal, jam:slot.jam, mapel:nama, mapel_id:mapelId, kelas, jurusan:jur, ket:'' });
   jdRender();
 }
+// ---------- Kelas per mata pelajaran & deteksi bentrok ----------
+// r.kelas disimpan sebagai teks "X, XI" (kosong = semua kelas pada program ini). Kartu Peserta & Daftar Hadir sudah membaca format ini.
+function jdKelasSet(str, semua){
+  const t = String(str||'').split(',').map(x=>x.trim()).filter(Boolean);
+  const s = new Set(t.filter(x=>semua.includes(x)));
+  return s.size ? s : new Set(semua);
+}
+function jdKelasCell(i, r, f, bentrok){
+  const semua = JD_KELAS[f.program], aktif = jdKelasSet(r.kelas, semua);
+  const chips = semua.map(k=>`<label style="display:inline-flex;gap:3px;align-items:center;margin:0 8px 0 0;font-size:13px;white-space:nowrap;cursor:pointer;"><input type="checkbox" style="width:auto;" ${aktif.has(k)?'checked':''} onchange="jdUbahKelas(${i},'${k}',this.checked)"> ${k}</label>`).join('');
+  const peringatan = bentrok && bentrok.length ? `<div style="color:#b3261e;font-size:12px;margin-top:2px;">&#9888; Bentrok dengan ${jdEsc(bentrok.join('; '))}</div>` : '';
+  return `<div style="min-width:150px;">${chips}</div>${peringatan}`;
+}
+function jdUbahKelas(i, k, cek){
+  const r = jd.baris[i]; if(!r) return;
+  const semua = JD_KELAS[jdEl('jd-program').value], s = jdKelasSet(r.kelas, semua);
+  if(cek) s.add(k); else s.delete(k);
+  if(!s.size){ alert('Minimal satu kelas harus dipilih untuk tiap mata pelajaran.'); jdRender(); return; }
+  r.kelas = semua.filter(x=>s.has(x)).join(', ');
+  jdRender();
+}
+// Dua baris bentrok bila tanggal & jam sama, ada kelas yang sama, dan jurusannya tidak saling berbeda
+function jdBentrok(b, semua){
+  const hasil = {};
+  for(let i=0;i<b.length;i++) for(let j=i+1;j<b.length;j++){
+    const a = b[i], c = b[j];
+    if(!a.tanggal || a.tanggal!==c.tanggal) continue;
+    const ja = String(a.jam||'').trim();
+    if(!ja || ja!==String(c.jam||'').trim()) continue;
+    if(a.jurusan && c.jurusan && a.jurusan!==c.jurusan) continue;
+    const sc = jdKelasSet(c.kelas, semua), irisan = [...jdKelasSet(a.kelas, semua)].filter(k=>sc.has(k));
+    if(!irisan.length) continue;
+    (hasil[i] = hasil[i]||[]).push(`no. ${j+1} (kelas ${irisan.join(', ')})`);
+    (hasil[j] = hasil[j]||[]).push(`no. ${i+1} (kelas ${irisan.join(', ')})`);
+  }
+  return hasil;
+}
+
+// ---------- Impor jadwal dari Excel / Word / foto / PDF ----------
+let jdImpor = { baris:[], sumber:'', teks:'', gambar:null, lokal:false, dilewati:0 };
+const JD_BULAN = { januari:1, jan:1, februari:2, feb:2, pebruari:2, maret:3, mar:3, april:4, apr:4, mei:5, juni:6, jun:6, juli:7, jul:7, agustus:8, agu:8, agt:8, agus:8, september:9, sep:9, sept:9, oktober:10, okt:10, november:11, nov:11, nopember:11, desember:12, des:12 };
+const jdDua = n => String(n).padStart(2,'0');
+const jdIsoAngka = (y,m,d) => { y=+y; m=+m; d=+d; return (y>=2000 && m>=1 && m<=12 && d>=1 && d<=31) ? `${y}-${jdDua(m)}-${jdDua(d)}` : ''; };
+function jdTahunForm(){ const t = String(jdEl('jd-mulai').value||'').slice(0,4); return /^\d{4}$/.test(t) ? t : String(new Date().getFullYear()); }
+function jdTglFleksibel(v, tahun){
+  if(v==null || v==='') return '';
+  if(v instanceof Date && !isNaN(v)) return jdIso(v);
+  if(typeof v==='number'){   // nomor seri tanggal Excel
+    if(v>20000 && v<80000){ const d = new Date(Math.round((v-25569)*86400000)); return jdIsoAngka(d.getUTCFullYear(), d.getUTCMonth()+1, d.getUTCDate()); }
+    return '';
+  }
+  const t = String(v).trim().toLowerCase();
+  let m = t.match(/(\d{4})-(\d{1,2})-(\d{1,2})/); if(m) return jdIsoAngka(m[1], m[2], m[3]);
+  m = t.match(/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{2,4})/);
+  if(m){ let y = +m[3]; if(y<100) y += 2000; return jdIsoAngka(y, m[2], m[1]); }
+  m = t.match(/(\d{1,2})\s+([a-z]+)\.?(?:\s+(\d{4}))?/);
+  if(m && JD_BULAN[m[2]]) return jdIsoAngka(m[3]||tahun, JD_BULAN[m[2]], m[1]);
+  return '';
+}
+function jdJamFleksibel(v){
+  if(typeof v==='number' && v>0 && v<1){ const mnt = Math.round(v*1440); return `${jdDua(Math.floor(mnt/60))}.${jdDua(mnt%60)}`; }
+  return String(v==null ? '' : v).trim();
+}
+// Baca tabel (array of array) bila judul kolomnya jelas: harus ada kolom Mata Pelajaran dan Tanggal/Hari
+function jdParseAoa(aoa){
+  const norm = s=>String(s==null?'':s).toLowerCase().replace(/\s+/g,' ').trim();
+  let h = -1, kol = null;
+  for(let i=0;i<Math.min(aoa.length,25);i++){
+    const row = (aoa[i]||[]).map(norm);
+    const iMapel = row.findIndex(c=>/^(mata pelajaran|mapel|pelajaran|nama mapel|nama mata pelajaran)/.test(c));
+    if(iMapel<0) continue;
+    const cari = re=>row.findIndex(c=>re.test(c));
+    const k = { mapel:iMapel, tgl:cari(/^(tanggal|tgl|hari\s*\/\s*tanggal|hari,\s*tanggal)/), hari:cari(/^hari/), jam:cari(/^(jam|waktu|pukul|sesi)/), kelas:cari(/^kelas/), ket:cari(/^(ket|ruang|catatan)/) };
+    if(k.tgl<0 && k.hari<0) continue;
+    h = i; kol = k; break;
+  }
+  if(h<0) return [];
+  const tahun = jdTahunForm(), hasil = [];
+  let tglAtas = '', hariAtas = '';
+  const sel = (r, i)=> i>=0 ? r[i] : '';
+  for(let i=h+1;i<aoa.length;i++){
+    const r = aoa[i] || [];
+    const mapel = String(sel(r, kol.mapel)==null ? '' : sel(r, kol.mapel)).trim();
+    const rawTgl = kol.tgl>=0 ? sel(r, kol.tgl) : '', rawHari = kol.hari>=0 ? sel(r, kol.hari) : '';
+    let tgl = jdTglFleksibel(rawTgl, tahun) || (kol.tgl<0 ? jdTglFleksibel(rawHari, tahun) : '');
+    let hari = String(rawHari==null ? '' : rawHari).trim();
+    if(tgl){ tglAtas = tgl; hariAtas = hari; }
+    else if(!rawTgl && !rawHari && (mapel)){ tgl = tglAtas; hari = hariAtas; }   // sel tanggal digabung -> ikut baris di atasnya
+    if(!mapel || /^(istirahat|jumlah|no\.?$)/i.test(mapel)) continue;
+    hasil.push({ tanggal:tgl, hari, jam:jdJamFleksibel(sel(r, kol.jam)), mapel, kelasRaw:String(sel(r, kol.kelas)==null ? '' : sel(r, kol.kelas)).trim(), ket:String(sel(r, kol.ket)==null ? '' : sel(r, kol.ket)).trim() });
+  }
+  return hasil;
+}
+function jdKelasDariTeks(raw, semua){
+  const t = String(raw==null ? '' : raw).toUpperCase();
+  if(!t.trim() || /SEMUA|SELURUH|ALL/.test(t)) return { daftar:semua.slice(), luar:false };
+  const peta = { '7':'VII', '8':'VIII', '9':'IX', '10':'X', '11':'XI', '12':'XII' };
+  let ids = (t.match(/\b(?:XII|XI|VIII|VII|IX|X|12|11|10|9|8|7)\b/g) || []).map(x=>peta[x]||x);
+  if(ids.length===2 && /(-|–|—|S\.?\s?D\.?|SAMPAI|HINGGA)/.test(t) && !/[,&\/]|\bDAN\b/.test(t)){
+    const a = JD_URUT_KELAS.indexOf(ids[0]), z = JD_URUT_KELAS.indexOf(ids[1]);
+    if(a>=0 && z>=a) ids = JD_URUT_KELAS.slice(a, z+1);
+  }
+  ids = [...new Set(ids)];
+  if(!ids.length) return { daftar:semua.slice(), luar:false };
+  const dalam = semua.filter(k=>ids.includes(k));
+  return { daftar:dalam, luar:dalam.length===0 };
+}
+function jdCocokMapel(nama, program){
+  const n = s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  const t = n(nama); if(!t) return null;
+  const daftar = currentMapelList.filter(m=>m.program===program && m.nama && !m.tidak_diujikan);
+  let m = daftar.find(x=>n(x.nama)===t);
+  if(!m && t.length>=5) m = daftar.find(x=>{ const a = n(x.nama); return a.length>=5 && (a.includes(t) || t.includes(a)); });
+  return m || null;
+}
+function jdNormImpor(rows){
+  const f = jdBacaForm(), semua = JD_KELAS[f.program], tahun = jdTahunForm();
+  let dilewati = 0; const hasil = [];
+  rows.forEach(r=>{
+    const mapel = String(r.mapel||'').trim();
+    if(!mapel || /^istirahat/i.test(mapel)) return;
+    const k = jdKelasDariTeks(r.kelasRaw, semua);
+    if(k.luar){ dilewati++; return; }
+    const m = jdCocokMapel(mapel, f.program);
+    const tgl = /^\d{4}-\d{2}-\d{2}$/.test(String(r.tanggal||'')) ? r.tanggal : jdTglFleksibel(r.tanggal, tahun);
+    hasil.push({ tanggal:tgl, jam:String(r.jam||'').trim(), mapel:m ? m.nama : mapel, mapel_id:m ? m.id : null, kelas:k.daftar.join(', '),
+      jurusan:m ? (m.jurusan||null) : null, ket:String(r.ket||'').trim(), baru:!m, asli:mapel });
+  });
+  return { hasil, dilewati };
+}
+function jdBase64(file){
+  return new Promise((ok,no)=>{ const fr = new FileReader(); fr.onload = ()=>ok(String(fr.result).split(',')[1]||''); fr.onerror = ()=>no(new Error('File tidak bisa dibaca.')); fr.readAsDataURL(file); });
+}
+async function jdKompresGambar(file){
+  const url = URL.createObjectURL(file);
+  try{
+    const img = await new Promise((ok,no)=>{ const i = new Image(); i.onload = ()=>ok(i); i.onerror = ()=>no(new Error('Gambar tidak bisa dibuka. Pakai JPG, PNG, atau WebP.')); i.src = url; });
+    let w = img.naturalWidth, h = img.naturalHeight; const sk = Math.min(1, 1800/Math.max(w,h)); w = Math.round(w*sk); h = Math.round(h*sk);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0,0,w,h); g.drawImage(img,0,0,w,h);
+    return { mime:'image/jpeg', data:c.toDataURL('image/jpeg', 0.85).split(',')[1] };
+  } finally { URL.revokeObjectURL(url); }
+}
+function jdMuatScript(src, sudahAda){
+  return new Promise((ok,no)=>{
+    if(sudahAda()) return ok();
+    const sc = document.createElement('script'); sc.src = src; sc.onload = ()=>ok();
+    sc.onerror = ()=>no(new Error('Gagal memuat pustaka pembaca Word. Cek koneksi internet, atau simpan jadwalnya sebagai Excel/foto.'));
+    document.head.appendChild(sc);
+  });
+}
+// .docx = file zip; tabel dibaca dari word/document.xml (gabungan sel baris/kolom ikut ditangani)
+async function jdBacaDocx(file){
+  await jdMuatScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', ()=>window.JSZip);
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const berkas = zip.file('word/document.xml');
+  if(!berkas) throw new Error('File Word tidak valid. Pastikan formatnya .docx (bukan .doc lama).');
+  const doc = new DOMParser().parseFromString(await berkas.async('string'), 'application/xml');
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const anak = (el, nama)=>Array.from(el.childNodes).filter(n=>n.localName===nama);
+  const teksDari = el=>Array.from(el.getElementsByTagNameNS(W,'p')).map(p=>Array.from(p.getElementsByTagNameNS(W,'t')).map(t=>t.textContent).join('')).join(' ').replace(/\s+/g,' ').trim();
+  const nilai = (el, nama)=>el.getAttributeNS(W, nama) || el.getAttribute('w:'+nama);
+  const tabel = Array.from(doc.getElementsByTagNameNS(W,'tbl')).map(tbl=>{
+    const aoa = [], atas = [];
+    anak(tbl,'tr').forEach(tr=>{
+      const baris = []; let kol = 0;
+      anak(tr,'tc').forEach(tc=>{
+        const pr = anak(tc,'tcPr')[0]; let span = 1, lanjut = false;
+        if(pr){
+          const gs = anak(pr,'gridSpan')[0]; if(gs) span = parseInt(nilai(gs,'val'),10) || 1;
+          const vm = anak(pr,'vMerge')[0]; if(vm) lanjut = nilai(vm,'val')!=='restart';
+        }
+        const t = lanjut ? (atas[kol]||'') : teksDari(tc);
+        atas[kol] = t;
+        for(let q=0;q<span;q++) baris.push(q===0 ? t : '');
+        kol += span;
+      });
+      aoa.push(baris);
+    });
+    return aoa;
+  });
+  const body = doc.getElementsByTagNameNS(W,'body')[0];
+  const paragraf = body ? anak(body,'p').map(teksDari).filter(Boolean) : [];
+  const teks = [paragraf.join('\n'), ...tabel.map(a=>a.map(r=>r.join('\t')).join('\n'))].filter(Boolean).join('\n\n');
+  return { tabel, teks };
+}
+async function jdBacaDenganAI(){
+  const f = jdBacaForm();
+  const data = await panggilBatchAI({ mode:'impor_jadwal', program:f.program, kelas_tersedia:JD_KELAS[f.program], tahun:jdTahunForm(),
+    teks:jdImpor.teks || undefined, gambar:jdImpor.gambar || undefined,
+    mapel:[...new Set(currentMapelList.filter(m=>m.program===f.program && m.nama).map(m=>m.nama))].slice(0,60) });
+  return (data.baris||[]).map(r=>({ tanggal:r.tanggal||'', hari:r.hari||'', jam:r.jam||'', mapel:r.mapel, kelasRaw:r.kelas||'', ket:r.keterangan||'' }));
+}
+async function jdImporPilih(inp){
+  const file = inp.files && inp.files[0]; if(!file) return;
+  const st = jdEl('jd-impor-status'), hasil = jdEl('jd-impor-hasil');
+  hasil.classList.add('hidden'); hasil.innerHTML = '';
+  st.style.color = ''; st.textContent = 'Membaca file...';
+  const nama = file.name.toLowerCase();
+  try{
+    if(!currentMapelList.length) await loadMapelList();
+    let rows = [], teks = '', gambar = null, sumber = '';
+    if(/\.(xlsx|xls|csv)$/.test(nama)){
+      sumber = 'Excel';
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type:'array' });
+      wb.SheetNames.forEach(sn=>{ rows.push(...jdParseAoa(XLSX.utils.sheet_to_json(wb.Sheets[sn], { header:1, raw:true, defval:'' }))); });
+      if(!rows.length){   // bentuk bebas: kirim isinya sebagai teks ke AI (tanggal dipaksa berformat YYYY-MM-DD)
+        const wb2 = XLSX.read(buf, { type:'array', cellDates:true });
+        teks = wb2.SheetNames.map(sn=>XLSX.utils.sheet_to_csv(wb2.Sheets[sn], { FS:'\t', dateNF:'yyyy-mm-dd', blankrows:false })).filter(t=>t.trim()).join('\n\n');
+      }
+    } else if(/\.docx$/.test(nama)){
+      sumber = 'Word';
+      const d = await jdBacaDocx(file);
+      d.tabel.forEach(aoa=>{ rows.push(...jdParseAoa(aoa)); });
+      teks = d.teks;
+    } else if(/\.pdf$/.test(nama)){
+      sumber = 'PDF';
+      if(file.size>3*1024*1024) throw new Error('PDF terlalu besar (maksimal 3 MB). Kecilkan PDF-nya atau unggah foto/screenshot halamannya.');
+      gambar = { mime:'application/pdf', data:await jdBase64(file) };
+    } else if(/\.(jpe?g|png|webp)$/.test(nama) || String(file.type).startsWith('image/')){
+      sumber = 'Foto';
+      gambar = await jdKompresGambar(file);
+    } else throw new Error('Format file belum didukung. Pakai Excel (.xlsx, .xls, .csv), Word (.docx), foto (.jpg, .png, .webp), atau PDF.');
+    jdImpor = { baris:[], sumber, teks, gambar, lokal:rows.length>0, dilewati:0 };
+    if(!rows.length){
+      if(!gambar && !String(teks).trim()) throw new Error('File kosong, atau isinya tidak terbaca.');
+      st.textContent = `Membaca jadwal dari ${sumber} dengan AI... (sekitar 10-30 detik)`;
+      rows = await jdBacaDenganAI();
+    }
+    jdTampilImpor(rows);
+  }catch(e){
+    st.style.color = '#b3261e';
+    st.textContent = e.message || String(e);
+  } finally { inp.value = ''; }
+}
+async function jdImporUlangAI(){
+  const st = jdEl('jd-impor-status'); st.style.color = ''; st.textContent = 'Membaca ulang dengan AI... (sekitar 10-30 detik)';
+  try{
+    if(!jdImpor.gambar && !String(jdImpor.teks||'').trim()) throw new Error('Isi file asli tidak tersimpan. Unggah ulang filenya.');
+    jdTampilImpor(await jdBacaDenganAI());
+  }catch(e){ st.style.color = '#b3261e'; st.textContent = e.message || String(e); }
+}
+function jdTampilImpor(rows){
+  const st = jdEl('jd-impor-status'), box = jdEl('jd-impor-hasil');
+  const { hasil, dilewati } = jdNormImpor(rows);
+  jdImpor.baris = hasil; jdImpor.dilewati = dilewati;
+  if(!hasil.length){
+    st.style.color = '#b3261e';
+    st.textContent = dilewati ? `Semua ${dilewati} baris di file bukan untuk kelas ${jdEl('jd-program').value}. Ganti Program di langkah 1 lalu impor lagi.` : 'Tidak ada jadwal yang bisa dibaca dari file ini.';
+    box.classList.add('hidden'); return;
+  }
+  const f = jdBacaForm(), tanpaTgl = hasil.filter(r=>!r.tanggal).length, baru = hasil.filter(r=>r.baru).length;
+  st.style.color = '';
+  st.textContent = `Terbaca ${hasil.length} baris dari ${jdImpor.sumber}${jdImpor.lokal ? ' (dibaca langsung dari tabel)' : ' (dibaca AI)'}. Periksa dulu, lalu pilih cara memakainya.`;
+  const catatan = [
+    tanpaTgl ? `${tanpaTgl} baris belum ada tanggalnya (isi sendiri di tabel jadwal setelah dipakai).` : '',
+    baru ? `${baru} mapel belum ada di menu Mata Pelajaran (tetap dipakai sesuai tulisan di file).` : '',
+    dilewati ? `${dilewati} baris dilewati karena kelasnya bukan ${f.program}.` : '',
+  ].filter(Boolean);
+  box.innerHTML = `
+    ${catatan.length ? `<div class="muted" style="margin-bottom:6px;">&#9888; ${catatan.map(jdEsc).join('<br>&#9888; ')}</div>` : ''}
+    <div style="overflow-x:auto;max-height:320px;overflow-y:auto;border:1px solid var(--line);border-radius:var(--radius);">
+      <table><thead><tr><th>No</th><th>Hari / Tanggal</th><th>Jam</th><th>Mata Pelajaran</th><th>Kelas</th><th>Keterangan</th></tr></thead><tbody>
+      ${hasil.map((r,i)=>`<tr><td>${i+1}</td><td>${r.tanggal ? jdEsc(jdNamaHari(r.tanggal)+', '+jdTglPanjang(r.tanggal)) : '<span style="color:#b3261e;">(kosong)</span>'}</td><td>${jdEsc(r.jam||'-')}</td>
+        <td>${jdEsc(r.mapel)}${r.baru ? ' <span class="badge draft" title="Belum ada di menu Mata Pelajaran">baru</span>' : (r.asli && r.asli.toLowerCase()!==r.mapel.toLowerCase() ? ` <span class="muted" title="Ditulis di file: ${jdEsc(r.asli)}">(disamakan)</span>` : '')}</td>
+        <td>${jdEsc(r.kelas)}</td><td>${jdEsc(r.ket)}</td></tr>`).join('')}
+      </tbody></table>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+      <button class="btn gold" onclick="jdTerapkanImpor('ganti')">Ganti jadwal dengan hasil ini</button>
+      <button class="btn outline" onclick="jdTerapkanImpor('tambah')">Tambahkan ke jadwal yang ada</button>
+      ${jdImpor.lokal && (jdImpor.teks || jdImpor.gambar) ? '' : ''}
+      ${jdImpor.lokal ? '<button class="btn outline" onclick="jdImporUlangAI()" title="Pakai bila hasil baca langsung dari tabel kurang tepat">Baca ulang dengan AI</button>' : ''}
+      <button class="btn outline" onclick="jdBatalImpor()">Batal</button>
+    </div>`;
+  box.classList.remove('hidden');
+}
+function jdBatalImpor(){
+  jdImpor = { baris:[], sumber:'', teks:'', gambar:null, lokal:false, dilewati:0 };
+  jdEl('jd-impor-hasil').classList.add('hidden'); jdEl('jd-impor-hasil').innerHTML = ''; jdEl('jd-impor-status').textContent = '';
+}
+function jdTerapkanImpor(mode){
+  const b = jdImpor.baris; if(!b.length) return;
+  const salin = b.map(r=>({ tanggal:r.tanggal, jam:r.jam, mapel:r.mapel, mapel_id:r.mapel_id, kelas:r.kelas, jurusan:r.jurusan, ket:r.ket }));
+  if(mode==='ganti'){
+    if(jd.baris.length && !confirm('Jadwal yang sedang tampil akan diganti dengan hasil impor. Lanjutkan?')) return;
+    jd.baris = salin;
+    const tgl = salin.map(r=>r.tanggal).filter(Boolean).sort(); if(tgl.length) jdEl('jd-mulai').value = tgl[0];
+  } else jd.baris.push(...salin);
+  const n = salin.length;
+  jdBatalImpor(); jdRender();
+  jdEl('jd-impor-status').textContent = `${n} mata pelajaran dimasukkan ke tabel jadwal di bawah. Cek tanggal, jam, dan kelasnya, lalu klik Simpan.`;
+  const tb = jdEl('jd-body'); if(tb) tb.scrollIntoView({ behavior:'smooth', block:'center' });
+}
+function jdUnduhTemplate(){
+  const aoa = [['No','Hari','Tanggal','Jam','Mata Pelajaran','Kelas','Keterangan'],
+    [1,'Senin','7 Desember 2026','07.30 - 09.30','Pendidikan Agama Islam','X, XI, XII','Ruang 1'],
+    [2,'Senin','7 Desember 2026','10.00 - 12.00','Bahasa Indonesia','X, XI',''],
+    [3,'Selasa','8 Desember 2026','07.30 - 09.30','Matematika','XII','']];
+  const info = [['Petunjuk pengisian'],
+    ['Tanggal: boleh 7 Desember 2026, 07/12/2026, atau 2026-12-07. Hari boleh dikosongkan.'],
+    ['Kelas: tulis kelas yang mengikuti mapel itu, mis. X, XI atau 10 & 11. Kosongkan bila semua kelas.'],
+    ['Satu baris = satu mata pelajaran. Mapel berbeda untuk kelas berbeda pada jam yang sama = baris terpisah.'],
+    ['Judul kolom jangan diubah agar dibaca langsung tanpa AI.']];
+  const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{wch:5},{wch:10},{wch:20},{wch:16},{wch:34},{wch:14},{wch:22}];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Jadwal Ujian'); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(info), 'Petunjuk');
+  XLSX.writeFile(wb, 'template-jadwal-ujian.xlsx');
+}
 async function jdMuatTersimpan(){
   const { data, error } = await supa.from('jadwal_ujian').select('*').order('updated_at', { ascending:false });
   jdTabelAda = !error;
@@ -11333,6 +11673,7 @@ function jdBuka2(id){
   if(Array.isArray(p.libur)) jdEl('jd-libur').value = p.libur.join(', ');
   if(Array.isArray(p.hari)) document.querySelectorAll('.jd-hari').forEach(x=>{ x.checked = p.hari.includes(parseInt(x.value,10)); });
   jdEl('jd-acak').value = p.acak ? '1' : '';
+  if(jdEl('jd-paralel')) jdEl('jd-paralel').checked = !!p.paralel;
   jd = { id:j.id, baris:(j.baris||[]).map(r=>({ ...r })) };
   jdRender(); jdMuatTersimpan();
   window.scrollTo({ top:0, behavior:'smooth' });
@@ -11342,7 +11683,7 @@ async function jdSimpan(){
   if(jd.baris.some(r=>!r.mapel || !String(r.mapel).trim())) return alert('Ada baris yang nama mapelnya kosong.');
   const f = jdBacaForm();
   const payload = { judul:jdJudul(), jenis_ujian:f.jenis, program:f.program, kelas:f.kelas, jurusan:f.jurusan || null, semester:f.smt, tahun_ajaran:f.ta,
-    pengaturan:{ mulai:f.mulai, hari:f.hari, sesi:f.sesi, libur:[...f.libur], acak:f.acak }, baris:jd.baris, updated_at:new Date().toISOString() };
+    pengaturan:{ mulai:f.mulai, hari:f.hari, sesi:f.sesi, libur:[...f.libur], acak:f.acak, paralel:f.paralel }, baris:jd.baris, updated_at:new Date().toISOString() };
   const lama = jd.id ? jdTersimpan.find(x=>x.id===jd.id) : null;   // jangan hilangkan syarat kehadiran yang sudah disimpan
   if(lama && lama.pengaturan && lama.pengaturan.syarat_hadir) payload.pengaturan.syarat_hadir = lama.pengaturan.syarat_hadir;
   const r = jd.id ? await supa.from('jadwal_ujian').update(payload).eq('id', jd.id).select().single()
@@ -11375,7 +11716,7 @@ async function jdCetak(){
   if(!jd.baris.length) return alert('Belum ada jadwal untuk dicetak.');
   const f = jdBacaForm(), baris = jdBarisUrut(jd.baris);
   const ttdKepala = await ambilTtd('kepala_pkbm', '');
-  const tampilKelas = f.kelas==='SEMUA' && baris.some(r=>r.kelas);
+  const tampilKelas = baris.some(r=>r.kelas) && (f.kelas==='SEMUA' || new Set(baris.map(r=>r.kelas||'')).size>1);
   const hitung = {}; baris.forEach(r=>{ hitung[r.tanggal] = (hitung[r.tanggal]||0)+1; });
   const lihat = new Set();
   const isi = baris.map(r=>{

@@ -88,7 +88,7 @@ async function fetchDenganTimeout(url, opts, ms) {
 // ---------- Panggilan per jenis provider ----------
 async function panggilGemini(k, promptText, totalSoal, ms, ekstra) {
   const generationConfig = {
-    temperature: 0.7,
+    temperature: (ekstra && ekstra.temperature != null) ? ekstra.temperature : 0.7,
     maxOutputTokens: (ekstra && ekstra.tokens) || Math.min(32768, Math.max(2048, totalSoal * 380 + 1000)),
     responseMimeType: 'application/json',
     responseSchema: {
@@ -119,7 +119,10 @@ async function panggilGemini(k, promptText, totalSoal, ms, ekstra) {
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': k.apiKey },
-      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: promptText }] }], generationConfig }),
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: promptText }, ...((ekstra && ekstra.gambar) ? [{ inlineData: { mimeType: ekstra.gambar.mime, data: ekstra.gambar.data } }] : [])] }],
+        generationConfig,
+      }),
     },
     ms
   );
@@ -132,10 +135,10 @@ async function panggilOpenAICompat(k, promptText, totalSoal, ms, ekstra) {
   const body = {
     model: k.model,
     messages: [
-      { role: 'system', content: 'Kamu asisten pembuat soal ujian. Balas HANYA dengan JSON valid, tanpa teks lain.' },
+      { role: 'system', content: (ekstra && ekstra.sistem) || 'Kamu asisten pembuat soal ujian. Balas HANYA dengan JSON valid, tanpa teks lain.' },
       { role: 'user', content: promptText },
     ],
-    temperature: 0.7,
+    temperature: (ekstra && ekstra.temperature != null) ? ekstra.temperature : 0.7,
     max_tokens: (ekstra && ekstra.tokens)
       ? Math.min(k.konteksKecil ? 6000 : 8000, ekstra.tokens)
       : Math.min(k.konteksKecil ? 6000 : 8000, Math.max(1500, totalSoal * 380 + 800)),
@@ -332,6 +335,108 @@ Beri "kode" TP berformat nomor urut (mis. 1.1, 1.2).${catatan ? `\nCakupan/mater
   return { statusCode: 503, body: JSON.stringify({ error: `Semua penyedia AI gagal/sibuk. Tunggu sebentar lalu coba lagi.${detail ? `\n\nDetail:\n${detail}` : ''}`, percobaan: log }) };
 }
 
+
+// =====================================================================
+// MODE IMPOR JADWAL: membaca jadwal ujian dari teks (hasil baca Excel/Word) atau foto/PDF.
+//   mode 'impor_jadwal' -> { program, kelas_tersedia:['X','XI','XII'], tahun, mapel?:[nama...], teks? , gambar?:{mime,data(base64)} }
+//   => { baris:[{ tanggal:'YYYY-MM-DD'|'', hari, jam, mapel, kelas:'X, XI'|'SEMUA', keterangan }] }
+// Foto/PDF hanya bisa dibaca oleh model Gemini (butuh GEMINI_API_KEY); teks bisa oleh provider mana pun.
+// =====================================================================
+const SKEMA_JADWAL = {
+  type: 'ARRAY',
+  items: {
+    type: 'OBJECT',
+    properties: {
+      tanggal: { type: 'STRING' }, hari: { type: 'STRING' }, jam: { type: 'STRING' },
+      mapel: { type: 'STRING' }, kelas: { type: 'STRING' }, keterangan: { type: 'STRING' },
+    },
+    required: ['mapel'],
+  },
+};
+
+function bersihkanJadwal(arr) {
+  return (arr || [])
+    .filter((r) => r && String(r.mapel || '').trim())
+    .map((r) => {
+      const tgl = String(r.tanggal || '').trim();
+      return {
+        tanggal: /^\d{4}-\d{2}-\d{2}$/.test(tgl) ? tgl : '',
+        hari: String(r.hari || '').trim().slice(0, 20),
+        jam: String(r.jam || '').trim().slice(0, 40),
+        mapel: String(r.mapel).trim().slice(0, 120),
+        kelas: String(r.kelas || '').trim().slice(0, 60),
+        keterangan: String(r.keterangan || '').trim().slice(0, 120),
+      };
+    })
+    .slice(0, 200);
+}
+
+async function handleImporJadwal(body, kandidat) {
+  const teks = String(body.teks || '').slice(0, 14000);
+  const g = body.gambar && typeof body.gambar === 'object' && body.gambar.data ? body.gambar : null;
+  if (!teks.trim() && !g) return { statusCode: 400, body: JSON.stringify({ error: 'Tidak ada isi jadwal yang dikirim.' }) };
+  if (g) {
+    if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(String(g.mime || ''))) return { statusCode: 400, body: JSON.stringify({ error: 'Format gambar tidak didukung (pakai JPG/PNG/WebP atau PDF).' }) };
+    if (String(g.data).length > 4200000) return { statusCode: 413, body: JSON.stringify({ error: 'Ukuran file terlalu besar. Kecilkan foto/PDF lalu coba lagi.' }) };
+  }
+  const program = String(body.program || '').trim().slice(0, 20);
+  const kelasTersedia = (Array.isArray(body.kelas_tersedia) ? body.kelas_tersedia : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 6);
+  const tahun = /^\d{4}$/.test(String(body.tahun || '')) ? String(body.tahun) : String(new Date().getFullYear());
+  const mapelDikenal = (Array.isArray(body.mapel) ? body.mapel : []).map((x) => String(x || '').trim().slice(0, 80)).filter(Boolean).slice(0, 60);
+
+  const aturan = `Kamu membaca JADWAL UJIAN sebuah sekolah/PKBM di Indonesia${program ? ` (${program})` : ''} dan mengubahnya menjadi data terstruktur.
+Ambil setiap mata pelajaran yang diujikan sebagai satu baris dengan field:
+- tanggal: format YYYY-MM-DD. Bila tahun tidak tertulis, pakai tahun ${tahun}. Bila hanya hari yang tertulis tanpa tanggal, kosongkan tanggal.
+- hari: nama hari (Senin, Selasa, ...) bila ada.
+- jam: persis seperti tertulis (mis. "07.30 - 09.30"). Kosongkan bila tidak ada.
+- mapel: nama mata pelajaran persis seperti tertulis.
+- kelas: kelas yang mengikuti mapel itu, angka Romawi dipisah koma (mis. "X, XI")${kelasTersedia.length ? `; kelas yang mungkin: ${kelasTersedia.join(', ')}` : ''}. Angka biasa diubah ke Romawi (10=X, 11=XI, 12=XII, 7=VII, 8=VIII, 9=IX). Bila jadwal berlaku untuk semua kelas atau kelas tidak disebut, isi "SEMUA".
+- keterangan: ruang/catatan lain bila ada, selain itu kosongkan.
+Aturan penting:
+- Bila jadwal berbentuk matriks (kolom per kelas, atau satu sel berisi beberapa mapel untuk kelas berbeda pada jam yang sama), buat baris TERPISAH untuk tiap mapel beserta kelasnya masing-masing.
+- Bila sel tanggal digabung untuk beberapa baris, ulangi tanggal itu pada tiap baris.
+- Abaikan judul, tanda tangan, istirahat, dan teks yang bukan jadwal. Jangan mengarang data yang tidak ada.${mapelDikenal.length ? `\n- Nama mapel yang dikenal di sistem (gunakan penulisan ini bila jelas sama): ${mapelDikenal.join('; ')}.` : ''}`;
+  const sumber = g ? 'Jadwal ada pada lampiran (foto/PDF).' : `Isi jadwal (hasil baca file, kolom dipisah tab):\n${teks}`;
+  const promptGemini = `${aturan}\n\n${sumber}\n\nBalas HANYA dengan JSON array sesuai skema yang diberikan.`;
+  const promptOpenAI = `${aturan}\n\n${sumber}\n\nBalas HANYA dengan satu JSON object berbentuk:\n{"baris":[{"tanggal":"","hari":"","jam":"","mapel":"","kelas":"SEMUA","keterangan":""}]}\nTanpa teks tambahan, tanpa markdown/code fence.`;
+
+  const pakai = g ? kandidat.filter((k) => k.jenis === 'gemini') : kandidat;
+  if (!pakai.length) return { statusCode: 500, body: JSON.stringify({ error: 'Membaca foto/PDF membutuhkan GEMINI_API_KEY di Environment Variables. Atau unggah jadwal dalam bentuk Excel/Word.' }) };
+
+  const mulai = Date.now();
+  const sisaWaktu = () => BUDGET_MS - (Date.now() - mulai);
+  const log = [];
+  const providerKeyBermasalah = new Set();
+  for (const k of pakai) {
+    if (providerKeyBermasalah.has(k.provider)) { log.push({ provider: k.provider, model: k.model, hasil: 'dilewati (API key ditolak)' }); continue; }
+    let percobaan = 0;
+    while (percobaan < 2) {
+      percobaan++;
+      const sisa = sisaWaktu();
+      if (sisa < 3000) { log.push({ provider: k.provider, model: k.model, hasil: 'dilewati (waktu habis)' }); break; }
+      try {
+        const ekstra = { schema: SKEMA_JADWAL, tokens: 6000, temperature: 0.1, gambar: g || undefined, sistem: 'Kamu asisten yang mengekstrak jadwal ujian dari dokumen. Balas HANYA dengan JSON valid, tanpa teks lain.' };
+        const raw = k.jenis === 'gemini'
+          ? await panggilGemini(k, promptGemini, 0, Math.min(sisa - 500, 22000), ekstra)
+          : await panggilOpenAICompat(k, promptOpenAI, 0, Math.min(sisa - 500, 22000), ekstra);
+        const hasil = bersihkanJadwal(ekstrakArray(raw));
+        if (!hasil.length) throw new ErrorAI(422, 'AI tidak menemukan jadwal di file ini');
+        log.push({ provider: k.provider, model: k.model, hasil: 'berhasil' });
+        return { statusCode: 200, body: JSON.stringify({ baris: hasil, provider: k.provider, model: k.model, percobaan: log }) };
+      } catch (err) {
+        const status = err.status || 0;
+        const kat = err instanceof SyntaxError || /JSON|Struktur/.test(err.message) ? 'lainnya' : kategoriError(status, err.message);
+        log.push({ provider: k.provider, model: k.model, hasil: `gagal (${status || 'error'}): ${String(err.message).slice(0, 120)}` });
+        if (status === 401 || status === 403 || /api.?key|unauthori[sz]ed|permission.?denied|invalid.?key|authentication/i.test(err.message || '')) providerKeyBermasalah.add(k.provider);
+        if (kat === 'sementara' && percobaan < 2 && sisaWaktu() > 5000) { await new Promise((r) => setTimeout(r, 800)); continue; }
+        break;
+      }
+    }
+  }
+  const detail = log.filter((l) => !/^dilewati/.test(l.hasil)).map((l) => `• ${l.provider}/${l.model}: ${l.hasil}`).join('\n');
+  return { statusCode: 503, body: JSON.stringify({ error: `Semua penyedia AI gagal/sibuk atau jadwal tidak terbaca. Coba lagi sebentar lagi.${detail ? `\n\nDetail:\n${detail}` : ''}`, percobaan: log }) };
+}
+
 const { adaKonfigurasi, wajibLogin } = require('../lib/ujian-core');
 
 exports.handler = async function (event) {
@@ -360,6 +465,9 @@ exports.handler = async function (event) {
     return { statusCode: 400, body: JSON.stringify({ error: 'Body tidak valid' }) };
   }
 
+  if (body.mode === 'impor_jadwal') {
+    return await handleImporJadwal(body, kandidat);
+  }
   if (body.mode === 'cp_tp' || body.mode === 'tp') {
     return await handleCpTp(body, kandidat);
   }
