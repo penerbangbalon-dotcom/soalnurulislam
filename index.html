@@ -748,7 +748,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
       </div>
       <div class="card" style="overflow-x:auto;">
         <table>
-          <thead><tr><th>Judul</th><th>Jenis</th><th>Kelas</th><th>Status</th><th>Kode Akses</th><th></th></tr></thead>
+          <thead><tr><th>Judul</th><th>Jenis</th><th>Kelas</th><th>Jumlah Soal</th><th>Status</th><th>Kode Akses</th><th></th></tr></thead>
           <tbody id="daftar-paket-body"></tbody>
         </table>
         <div id="daftar-more" class="hidden" style="text-align:center;margin-top:10px;"><button class="btn outline" onclick="daftarLagi()">Tampilkan lagi</button></div>
@@ -2252,7 +2252,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
         <div class="muted" id="ai-cp-ringkas" style="margin-top:4px;"></div>
       </div>
     </div>
-    <div class="field"><label id="ai-topik-label">Topik / Materi</label><textarea id="ai-topik" rows="2" placeholder="Contoh: Pecahan, Sistem Pencernaan, Teks Deskripsi" style="resize:vertical;overflow-y:auto;" oninput="tinggiOtomatis(this)" onfocus="tinggiOtomatis(this)"></textarea></div>
+    <div class="field"><label id="ai-topik-label">Topik / Materi</label><input type="text" id="ai-topik" placeholder="Contoh: Pecahan, Sistem Pencernaan, Teks Deskripsi" /></div>
     <div class="field"><label>Jenis Soal (bisa pilih lebih dari satu, digabung dalam 1 lembar)</label>
       <div class="jenis-komposisi">
         <div class="jenis-row">
@@ -2276,7 +2276,6 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
     <div class="toolbar">
       <button class="btn gold" id="ai-generate-btn" onclick="generateAI()">Generate</button>
       <button class="btn outline hidden" id="ai-retry-btn" onclick="ulangiBatchAIGagal()">Ulangi yang gagal</button>
-      <button class="btn outline" onclick="batalGenerateAI()">Batal</button>
       <span class="muted" id="ai-status"></span>
     </div>
     <div id="ai-hasil"></div>
@@ -4479,11 +4478,6 @@ function isiTpModalSoal(tpId){
   sel.innerHTML = '<option value="">— Seluruh CP (tanpa TP tertentu) —</option>' + tps.map(t=>`<option value="${t.id}">${escapeHtml(t.kode||'TP')} ${escapeHtml(potong(t.deskripsi,70))}</option>`).join('');
   sel.value = (tpId && tps.some(t=>t.id===tpId)) ? tpId : '';
 }
-// Kotak teks bertambah tinggi mengikuti isi
-function tinggiOtomatis(el){
-  el.style.height = 'auto';
-  el.style.height = (el.scrollHeight + el.offsetHeight - el.clientHeight) + 'px';
-}
 // Modal Generate Soal dengan AI
 function isiCpAi(cpPilih, tpPilih){
   const wrap = cpEl('ai-cptp-wrap'); if(!wrap) return;
@@ -4784,7 +4778,6 @@ function openGenerateAI(){
   batchAIGagal = [];
   syncAiProgramKelas();
   updateTotalAI();
-  tinggiOtomatis(document.getElementById('ai-topik'));
 }
 function syncAiProgramKelas(){
   const mapelId = document.getElementById('ai-mapel').value;
@@ -4852,22 +4845,7 @@ async function panggilBatchAI(payload){
   if(!res.ok) throw new Error(data.error || 'Gagal generate');
   return data;
 }
-// Nomor sesi: bertambah saat Batal, sehingga proses generate yang lama berhenti
-let sesiAI = 0;
-function batalGenerateAI(){
-  const adaDraft = document.getElementById('ai-hasil').innerHTML.trim() !== '';
-  if((sedangGenerateAI || adaDraft) && !confirm('Batalkan? Draft soal yang belum disimpan akan hilang.')) return;
-  sesiAI++;
-  sedangGenerateAI = false;
-  draftSoalAI = []; batchAIGagal = [];
-  document.getElementById('ai-hasil').innerHTML = '';
-  document.getElementById('ai-status').textContent = '';
-  document.getElementById('ai-retry-btn').classList.add('hidden');
-  document.getElementById('ai-generate-btn').disabled = false;
-  closeModal('modal-ai');
-}
 async function prosesBatchAI(daftar, info){
-  const sesi = sesiAI;
   const btn = document.getElementById('ai-generate-btn');
   const btnUlang = document.getElementById('ai-retry-btn');
   const status = document.getElementById('ai-status');
@@ -4886,21 +4864,17 @@ async function prosesBatchAI(daftar, info){
           hindari: draftSoalAI.map(s=>s.pertanyaan).slice(-40),
           bagian: { ke: b.idx, dari: b.total },
         });
-        if(sesi !== sesiAI) return;
         draftSoalAI.push(...(data.soal||[]).map(s=>({ ...s, mapel_id: info.mapelId })));
         if(data.provider) providerAIDipakai.add(data.provider);
         berhasil = true;
         renderDraftAI();
       }catch(e){
-        if(sesi !== sesiAI) return;
         lastErr = e.message;
         if(coba < 2) await new Promise(r=>setTimeout(r, 2500)); // beri jeda sebelum coba lagi
       }
     }
-    if(sesi !== sesiAI) return;
     if(!berhasil) gagalBaru.push(b);
     if(i < daftar.length-1) await new Promise(r=>setTimeout(r, 500));
-    if(sesi !== sesiAI) return;
   }
   batchAIGagal = gagalBaru;
   const asal = providerAIDipakai.size ? ` (via ${[...providerAIDipakai].join(', ')})` : '';
@@ -5627,6 +5601,27 @@ async function bukaBuatPaketRemedial(program, kelas, mapel, komp, ta, smt){
 // ---------- DAFTAR & CETAK ----------
 // ---------- DAFTAR & CETAK: pencarian, filter, urutan ----------
 var daftarPaketData = [], daftarStatus = '', daftarBatas = 50, daftarTimer = null;
+var daftarJmlSoal = new Map();   // paket_ujian_id -> { total, pilihan_ganda, isian_singkat, essay }
+// Hitung jumlah soal tiap paket (total + rincian per jenis). Gagal membaca tidak boleh merusak daftar.
+async function muatJmlSoalPaket(){
+  daftarJmlSoal = new Map();
+  try{
+    const { data, error } = await ambilSemuaBaris(()=>supa.from('paket_soal').select('paket_ujian_id, bank_soal(jenis)').order('id'));
+    if(error) return;
+    (data||[]).forEach(r=>{
+      const c = daftarJmlSoal.get(r.paket_ujian_id) || { total:0, pilihan_ganda:0, isian_singkat:0, essay:0 };
+      c.total++;
+      const j = r.bank_soal && r.bank_soal.jenis;
+      if(j && j in c) c[j]++;
+      daftarJmlSoal.set(r.paket_ujian_id, c);
+    });
+  }catch(e){ /* biarkan kosong */ }
+}
+function jmlSoalPaketHtml(id){
+  const c = daftarJmlSoal.get(id) || { total:0, pilihan_ganda:0, isian_singkat:0, essay:0 };
+  const rinci = [ c.pilihan_ganda ? `PG ${c.pilihan_ganda}` : '', c.isian_singkat ? `Isian ${c.isian_singkat}` : '', c.essay ? `Essay ${c.essay}` : '' ].filter(Boolean).join(' · ');
+  return `<b${c.total ? '' : ' style="color:#b3261e;"'}>${c.total} soal</b>${rinci ? `<br><span class="muted">${rinci}</span>` : ''}`;
+}
 const DAFTAR_HALAMAN = 50;
 const DEF_CARI_PAKET = {
   umum: p=>{ const n = normSmtTa(p); return [p.judul, p.mata_pelajaran?.nama, jenisPaketTeks(p), p.jenis_ujian, p.kelas, p.program, n.smt, n.ta, statusPaketTeks(p), p.status==='siap'?'online aktif':'', p.kode_akses]; },
@@ -5659,6 +5654,7 @@ async function loadDaftarPaket(){
   const body = document.getElementById('daftar-paket-body');
   if(error){ body.innerHTML = error.message; return; }
   daftarPaketData = data || [];
+  await muatJmlSoalPaket();
   isiOpsiTaDaftar();
   renderDaftarPaket(false);
 }
@@ -5706,7 +5702,7 @@ function renderDaftarPaket(reset){
   const more = document.getElementById('daftar-more');
   if(!data.length){
     more.classList.add('hidden');
-    body.innerHTML = `<tr><td colspan="6" class="muted">${adaFilter?'Tidak ada paket yang cocok. <a href="#" onclick="resetDaftarPaket();return false;">Hapus semua filter</a>':'Belum ada paket ujian.'}</td></tr>`; return;
+    body.innerHTML = `<tr><td colspan="7" class="muted">${adaFilter?'Tidak ada paket yang cocok. <a href="#" onclick="resetDaftarPaket();return false;">Hapus semua filter</a>':'Belum ada paket ujian.'}</td></tr>`; return;
   }
   const tampil = data.slice(0, daftarBatas);
   more.classList.toggle('hidden', data.length<=daftarBatas);
@@ -5719,6 +5715,7 @@ function renderDaftarPaket(reset){
       <td>${s(p.judul)}<br><span class="muted">${s(p.mata_pelajaran?.nama||'')}</span></td>
       <td>${s(jenisPaketTeks(p))}</td>
       <td>${s(p.kelas||'-')} / ${s(p.program||'-')}${periode?`<br><span class="muted">${s(periode)}</span>`:''}</td>
+      <td>${jmlSoalPaketHtml(p.id)}</td>
       <td><span class="badge ${p.status==='siap'?'siap':'draft'}">${s(statusPaketTeks(p))}</span></td>
       <td><code class="salin" title="Klik untuk menyalin kode" data-k="${escapeHtml(p.kode_akses||'')}" onclick="salinKodeAkses(this)">${s(p.kode_akses||'')}</code></td>
       <td>${p.diarsipkan ? `
