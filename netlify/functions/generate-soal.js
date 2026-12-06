@@ -437,6 +437,126 @@ Aturan penting:
   return { statusCode: 503, body: JSON.stringify({ error: `Semua penyedia AI gagal/sibuk atau jadwal tidak terbaca. Coba lagi sebentar lagi.${detail ? `\n\nDetail:\n${detail}` : ''}`, percobaan: log }) };
 }
 
+
+// =====================================================================
+// MODE IMPOR SOAL: mengubah soal yang SUDAH ADA (Word/PDF/Excel bentuk bebas/foto) menjadi format Bank Soal.
+//   mode 'impor_soal' -> { mapel, program, teks? , gambar?:{mime,data}, kunci_dokumen?, tebak_kunci?, bagian? }
+//   => { soal:[{ nomor, jenis, pertanyaan, opsi_a..opsi_e, kunci_jawaban, pembahasan }], dilewati }
+// Ini EKSTRAKSI, bukan membuat soal baru: isi soal tidak boleh diubah.
+// =====================================================================
+const SKEMA_IMPOR_SOAL = {
+  type: 'ARRAY',
+  items: {
+    type: 'OBJECT',
+    properties: {
+      nomor: { type: 'STRING' },
+      jenis: { type: 'STRING', enum: JENIS_VALID },
+      pertanyaan: { type: 'STRING' },
+      opsi_a: { type: 'STRING' }, opsi_b: { type: 'STRING' }, opsi_c: { type: 'STRING' },
+      opsi_d: { type: 'STRING' }, opsi_e: { type: 'STRING' },
+      kunci_jawaban: { type: 'STRING' },
+      pembahasan: { type: 'STRING' },
+    },
+    required: ['pertanyaan', 'jenis'],
+  },
+};
+
+function bersihkanImporSoal(arr) {
+  let dilewati = 0;
+  const soal = [];
+  (arr || []).forEach((s) => {
+    if (!s || !String(s.pertanyaan || '').trim() || !JENIS_VALID.includes(s.jenis)) { dilewati++; return; }
+    const pg = s.jenis === 'pilihan_ganda';
+    const opsi = (k) => {
+      if (!pg || s['opsi_' + k] == null) return null;
+      const t = String(s['opsi_' + k]).trim().replace(new RegExp('^\\(?' + k + '[\\.\\)]\\s+', 'i'), '');
+      return t || null;
+    };
+    if (pg && (!opsi('a') || !opsi('b'))) { dilewati++; return; }
+    let kunci = String(s.kunci_jawaban == null ? '' : s.kunci_jawaban).trim();
+    if (pg) { const m = kunci.match(/^\(?([A-Ea-e])\b/); kunci = m ? m[1].toUpperCase() : ''; }
+    soal.push({
+      nomor: String(s.nomor == null ? '' : s.nomor).trim().slice(0, 10),
+      jenis: s.jenis,
+      pertanyaan: String(s.pertanyaan).trim(),
+      opsi_a: opsi('a'), opsi_b: opsi('b'), opsi_c: opsi('c'), opsi_d: opsi('d'), opsi_e: opsi('e'),
+      kunci_jawaban: kunci,
+      pembahasan: s.pembahasan && String(s.pembahasan).trim() ? String(s.pembahasan).trim() : null,
+    });
+  });
+  return { soal: soal.slice(0, 80), dilewati };
+}
+
+async function handleImporSoal(body, kandidat) {
+  const teks = String(body.teks || '').slice(0, 16000);
+  const kunciDok = String(body.kunci_dokumen || '').slice(0, 6000);
+  const g = body.gambar && typeof body.gambar === 'object' && body.gambar.data ? body.gambar : null;
+  if (!teks.trim() && !g) return { statusCode: 400, body: JSON.stringify({ error: 'Tidak ada isi soal yang dikirim.' }) };
+  if (g) {
+    if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(String(g.mime || ''))) return { statusCode: 400, body: JSON.stringify({ error: 'Format gambar tidak didukung (pakai JPG/PNG/WebP atau PDF).' }) };
+    if (String(g.data).length > 4300000) return { statusCode: 413, body: JSON.stringify({ error: 'Ukuran file terlalu besar. Kecilkan foto/PDF lalu coba lagi.' }) };
+  }
+  const mapel = String(body.mapel || '').trim().slice(0, 100);
+  const program = String(body.program || '').trim().slice(0, 40);
+  const tebak = body.tebak_kunci === true;
+  const bagian = String(body.bagian || '').trim().slice(0, 30);
+
+  const aturan = `Kamu membantu guru memindahkan SOAL UJIAN YANG SUDAH ADA ke format bank soal${mapel ? ` untuk mata pelajaran ${mapel}` : ''}${program ? ` (${program})` : ''}. Ini EKSTRAKSI, bukan membuat soal baru.${bagian ? ` Ini bagian ${bagian} dari dokumen.` : ''}
+Aturan:
+- Ambil SETIAP soal yang ada, urut seperti di dokumen. JANGAN mengubah isi, makna, angka, atau bahasa soal. Perbaiki hanya salah ketik/OCR yang jelas. Jangan menambah soal baru.
+- jenis: "pilihan_ganda" bila ada pilihan jawaban (A-E); "isian_singkat" bila soal berupa isian/titik-titik dengan jawaban pendek; "essay" bila soal uraian.
+- pilihan_ganda: isi opsi_a sampai opsi_e (opsi_e boleh kosong) TANPA huruf/nomor awalan seperti "A." atau "b)". kunci_jawaban berupa SATU HURUF (A-E).
+- isian_singkat: kunci_jawaban berisi jawaban benar; jika ada beberapa jawaban yang sama-sama benar pisahkan dengan tanda "|".
+- essay: kunci_jawaban berisi pedoman/jawaban bila ada di dokumen, jika tidak ada kosongkan.
+- Kunci jawaban: ${kunciDok ? 'gunakan KUNCI JAWABAN DOKUMEN di bawah, cocokkan berdasarkan nomor soal.' : 'ambil dari dokumen bila tertulis (mis. tabel kunci, tanda jawaban benar, atau teks tebal/bergaris bawah pada pilihan yang benar).'} ${tebak ? 'Bila kunci tidak tertulis sama sekali, tentukan jawaban yang paling tepat dengan hati-hati.' : 'Bila kunci tidak tertulis, KOSONGKAN kunci_jawaban (jangan menebak).'}
+- pembahasan: isi hanya bila dokumen memuatnya, selain itu kosongkan.
+- nomor: nomor soal seperti tertulis di dokumen (angka saja).
+- Bila beberapa soal merujuk pada satu teks bacaan/wacana/tabel/data yang sama, sertakan teks itu di awal pertanyaan setiap soal yang merujuknya, supaya setiap soal berdiri sendiri.
+- Rumus/simbol matematika dan sains ditulis dengan LaTeX di antara tanda $ (mis. $\\frac{1}{2}$, $x^2$). Teks yang sudah berformat $...$ biarkan.
+- Penanda "[gambar]" berarti ada gambar/diagram pada dokumen asli yang tidak ikut terbaca: pertahankan penanda itu pada pertanyaan agar guru menambahkan gambarnya. Pada foto/PDF, bila soal memerlukan gambar, tulis "[gambar: deskripsi singkat]" di akhir pertanyaan.
+- Abaikan judul, identitas sekolah, petunjuk umum pengerjaan, header/footer, dan nomor halaman. Bila bagian ini tidak berisi soal, kembalikan daftar kosong.
+- Awalan "▪"/"•" hanya penanda daftar bernomor otomatis; bukan bagian isi.`;
+  const sumber = g ? 'Soal ada pada lampiran (foto/PDF).' : `Isi dokumen:\n${teks}`;
+  const kunciBlok = kunciDok ? `\n\nKUNCI JAWABAN DOKUMEN:\n${kunciDok}` : '';
+  const promptGemini = `${aturan}\n\n${sumber}${kunciBlok}\n\nBalas HANYA dengan JSON array sesuai skema yang diberikan.`;
+  const promptOpenAI = `${aturan}\n\n${sumber}${kunciBlok}\n\nBalas HANYA dengan satu JSON object berbentuk:\n{"soal":[{"nomor":"1","jenis":"pilihan_ganda","pertanyaan":"","opsi_a":"","opsi_b":"","opsi_c":"","opsi_d":"","opsi_e":"","kunci_jawaban":"","pembahasan":""}]}\nTanpa teks tambahan, tanpa markdown/code fence.`;
+
+  const pakai = g ? kandidat.filter((k) => k.jenis === 'gemini') : kandidat;
+  if (!pakai.length) return { statusCode: 500, body: JSON.stringify({ error: 'Membaca foto/PDF membutuhkan GEMINI_API_KEY di Environment Variables. Atau unggah soal dalam bentuk Word/Excel.' }) };
+
+  const mulai = Date.now();
+  const sisaWaktu = () => BUDGET_MS - (Date.now() - mulai);
+  const log = [];
+  const providerKeyBermasalah = new Set();
+  for (const k of pakai) {
+    if (providerKeyBermasalah.has(k.provider)) { log.push({ provider: k.provider, model: k.model, hasil: 'dilewati (API key ditolak)' }); continue; }
+    let percobaan = 0;
+    while (percobaan < 2) {
+      percobaan++;
+      const sisa = sisaWaktu();
+      if (sisa < 3000) { log.push({ provider: k.provider, model: k.model, hasil: 'dilewati (waktu habis)' }); break; }
+      try {
+        const ekstra = { schema: SKEMA_IMPOR_SOAL, tokens: 9000, temperature: 0.1, gambar: g || undefined, sistem: 'Kamu asisten yang memindahkan soal ujian dari dokumen ke format terstruktur tanpa mengubah isinya. Balas HANYA dengan JSON valid, tanpa teks lain.' };
+        const raw = k.jenis === 'gemini'
+          ? await panggilGemini(k, promptGemini, 0, Math.min(sisa - 500, 22000), ekstra)
+          : await panggilOpenAICompat(k, promptOpenAI, 0, Math.min(sisa - 500, 22000), ekstra);
+        const hasil = bersihkanImporSoal(ekstrakArray(raw));
+        log.push({ provider: k.provider, model: k.model, hasil: 'berhasil' });
+        return { statusCode: 200, body: JSON.stringify({ soal: hasil.soal, dilewati: hasil.dilewati, provider: k.provider, model: k.model, percobaan: log }) };
+      } catch (err) {
+        const status = err.status || 0;
+        const kat = err instanceof SyntaxError || /JSON|Struktur/.test(err.message) ? 'lainnya' : kategoriError(status, err.message);
+        log.push({ provider: k.provider, model: k.model, hasil: `gagal (${status || 'error'}): ${String(err.message).slice(0, 120)}` });
+        if (status === 401 || status === 403 || /api.?key|unauthori[sz]ed|permission.?denied|invalid.?key|authentication/i.test(err.message || '')) providerKeyBermasalah.add(k.provider);
+        if (kat === 'sementara' && percobaan < 2 && sisaWaktu() > 5000) { await new Promise((r) => setTimeout(r, 800)); continue; }
+        break;
+      }
+    }
+  }
+  const detail = log.filter((l) => !/^dilewati/.test(l.hasil)).map((l) => `• ${l.provider}/${l.model}: ${l.hasil}`).join('\n');
+  return { statusCode: 503, body: JSON.stringify({ error: `Semua penyedia AI gagal/sibuk. Tunggu sebentar lalu coba lagi.${detail ? `\n\nDetail:\n${detail}` : ''}`, percobaan: log }) };
+}
+
 const { adaKonfigurasi, wajibLogin } = require('../lib/ujian-core');
 
 exports.handler = async function (event) {
@@ -465,6 +585,9 @@ exports.handler = async function (event) {
     return { statusCode: 400, body: JSON.stringify({ error: 'Body tidak valid' }) };
   }
 
+  if (body.mode === 'impor_soal') {
+    return await handleImporSoal(body, kandidat);
+  }
   if (body.mode === 'impor_jadwal') {
     return await handleImporJadwal(body, kandidat);
   }

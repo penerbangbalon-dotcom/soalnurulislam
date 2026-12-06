@@ -617,6 +617,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
         <input type="text" id="filter-cari" placeholder="Cari pertanyaan / topik / mapel..." style="max-width:240px;" oninput="onCariSoalInput()" />
         <button class="btn outline" onclick="openTambahSoal()">+ Tambah Soal Manual</button>
         <button class="btn outline" onclick="document.getElementById('file-import').click()">Import Excel/CSV</button>
+        <button class="btn gold" onclick="bukaImporSoal()" title="Pindahkan soal yang sudah Anda buat (Word, PDF, Excel bentuk bebas, atau foto) ke format Bank Soal">&#128229; Impor dari Word / PDF / Foto</button>
         <button class="btn outline" onclick="unduhTemplateSoal()">Unduh Template</button>
         <button class="btn outline" onclick="eksporBankSoal()" title="Unduh soal sesuai filter saat ini sebagai file Excel (bisa diimpor ulang)">Ekspor Bank Soal</button>
         <button class="btn outline" onclick="cekDuplikatBank()" title="Cari soal dengan isi yang persis sama">Cek Soal Ganda</button>
@@ -2294,6 +2295,30 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
   </div>
 </div>
 
+<!-- MODAL: Impor Soal dari File -->
+<div class="modal-bg hidden" id="modal-impor-soal">
+  <div class="modal" style="max-width:920px;">
+    <h2>&#128229; Impor Soal dari File</h2>
+    <p class="muted">Sudah punya soal dalam bentuk <b>Word (.docx)</b>, <b>PDF</b>, <b>Excel</b> dengan susunan sendiri, atau <b>foto/screenshot (JPG/PNG)</b>? Unggah saja. Sistem memindahkan soalnya ke format Bank Soal <b>tanpa mengubah isinya</b>, lalu menampilkannya dulu agar bisa diperiksa dan diperbaiki sebelum disimpan.
+      Excel yang memakai template aplikasi (sheet Pilihan Ganda / Isian Singkat / Essay) dibaca langsung tanpa AI.</p>
+    <div class="grid2">
+      <div class="field"><label>Mata Pelajaran tujuan</label><select id="is-mapel"></select></div>
+      <div class="field"><label>Tingkat kesulitan (untuk semua soal)</label>
+        <select id="is-tingkat"><option value="sangat_mudah">Sangat Mudah</option><option value="mudah">Mudah</option><option value="sedang" selected>Sedang</option><option value="sulit">Sulit</option></select></div>
+    </div>
+    <div class="field"><label>Topik / materi (opsional)</label><input type="text" id="is-topik" placeholder="mis. Perubahan Lingkungan" /></div>
+    <div class="field"><label class="chk"><input type="checkbox" id="is-tebak"> Bila file tidak memuat kunci jawaban, biarkan AI menentukannya (<b>wajib diperiksa guru</b>). Bila tidak dicentang, kunci dikosongkan untuk Anda isi.</label></div>
+    <div class="field"><label>File soal (boleh pilih beberapa file sekaligus)</label>
+      <input type="file" id="is-file" multiple accept=".xlsx,.xls,.csv,.docx,.pdf,.jpg,.jpeg,.png,.webp,image/*" /></div>
+    <div class="toolbar">
+      <button class="btn gold" id="is-baca-btn" onclick="imporSoalBaca()">Baca Soal</button>
+      <button class="btn outline" onclick="tutupImporSoal()">Tutup</button>
+      <span class="muted" id="is-status"></span>
+    </div>
+    <div id="is-hasil"></div>
+  </div>
+</div>
+
 <!-- MODAL: CP & TP -->
 <div class="modal-bg hidden" id="modal-cp">
   <div class="modal" style="max-width:640px;">
@@ -3299,7 +3324,8 @@ async function loadMapelList(){
   await muatCacheCpTp();     // CP & TP (v17); aman bila migrasi belum dijalankan
   // filter-mapel (Bank Soal) dibangun terpisah lewat terapkanFilterMapelDropdown(),
   // supaya tetap menghormati filter Jenjang/Kelas yang sedang aktif.
-  ['pk-mapel','ts-mapel','ai-mapel'].forEach(id=>{
+  ['pk-mapel','ts-mapel','ai-mapel','is-mapel'].forEach(id=>{
+    if(!document.getElementById(id)) return;
     document.getElementById(id).innerHTML =
       currentMapelList.map(m=>`<option value="${m.id}">${labelMapel(m)}</option>`).join('');
   });
@@ -4779,6 +4805,341 @@ function tautCpTpImpor(mapelId, r, galat){
   if(!cp){ galat.n++; return {}; }
   if(tpK && !tp){ tp = tpUntukCp(cp.id).find(t=>String(t.kode||'').trim().toLowerCase()===tpK) || null; if(!tp) galat.n++; }
   return { cp_id: cp.id, tp_id: tp ? tp.id : null };
+}
+
+// ---------- IMPOR SOAL dari Word / PDF / Excel bebas / foto ----------
+// Soal yang sudah ada dipindahkan ke format Bank Soal (tanpa mengubah isi), ditampilkan dulu sebagai draf yang bisa diedit.
+let imporSoalDraft = [], imporSoalGagal = [], imporSoalBusy = false, imporSoalInfo = { dilewati:0, galatFile:[] };
+const isEl = id=>document.getElementById(id);
+function bukaImporSoal(){
+  isEl('modal-impor-soal').classList.remove('hidden');
+  const fm = isEl('filter-mapel') && isEl('filter-mapel').value;
+  if(fm && !imporSoalDraft.length) isEl('is-mapel').value = fm;
+  isEl('is-status').textContent = '';
+  imporSoalRender();
+}
+function tutupImporSoal(){
+  if(imporSoalBusy) return alert('Tunggu sampai proses membaca selesai.');
+  if(imporSoalDraft.length && !confirm(`Ada ${imporSoalDraft.length} soal hasil baca yang belum disimpan. Tutup dan buang?`)) return;
+  imporSoalDraft = []; imporSoalGagal = []; imporSoalInfo = { dilewati:0, galatFile:[] };
+  isEl('is-hasil').innerHTML = ''; isEl('is-status').textContent = '';
+  closeModal('modal-impor-soal');
+}
+// --- membaca .docx: urutan isi dipertahankan, penomoran otomatis Word dipulihkan, rumus (OMML) diubah ke LaTeX ---
+function isOmml(el){
+  const kid = (e, ln)=>Array.from(e.childNodes).find(n=>n.localName===ln);
+  const isi = e=>e ? Array.from(e.childNodes).filter(n=>n.nodeType===1).map(isOmml).join('') : '';
+  switch(el.localName){
+    case 't': return el.textContent;
+    case 'f': return `\\frac{${isi(kid(el,'num'))}}{${isi(kid(el,'den'))}}`;
+    case 'sSup': return `${isi(kid(el,'e'))}^{${isi(kid(el,'sup'))}}`;
+    case 'sSub': return `${isi(kid(el,'e'))}_{${isi(kid(el,'sub'))}}`;
+    case 'sSubSup': return `${isi(kid(el,'e'))}_{${isi(kid(el,'sub'))}}^{${isi(kid(el,'sup'))}}`;
+    case 'rad': { const dg = isi(kid(el,'deg')); return dg ? `\\sqrt[${dg}]{${isi(kid(el,'e'))}}` : `\\sqrt{${isi(kid(el,'e'))}}`; }
+    case 'd': return '(' + Array.from(el.childNodes).filter(n=>n.localName==='e').map(isi).join(', ') + ')';
+    default: return isi(el);
+  }
+}
+function isRomawi(n){ const t=[[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']]; let r=''; t.forEach(([v,x])=>{ while(n>=v){ r+=x; n-=v; } }); return r; }
+function isFmtAngka(n, fmt){
+  if(fmt==='lowerLetter') return String.fromCharCode(97 + (n-1)%26);
+  if(fmt==='upperLetter') return String.fromCharCode(65 + (n-1)%26);
+  if(fmt==='lowerRoman') return isRomawi(n).toLowerCase();
+  if(fmt==='upperRoman') return isRomawi(n);
+  return String(n);
+}
+async function isBacaDocx(file){
+  await jdMuatScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', ()=>window.JSZip);
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const berkas = zip.file('word/document.xml');
+  if(!berkas) throw new Error('File Word tidak valid. Pastikan formatnya .docx (bukan .doc lama; simpan ulang sebagai .docx).');
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const parse = t=>new DOMParser().parseFromString(t,'application/xml');
+  const att = (el,n)=>el.getAttributeNS(W,n) || el.getAttribute('w:'+n) || '';
+  const anak = (el,ln)=>Array.from(el.childNodes).filter(n=>n.localName===ln);
+  const doc = parse(await berkas.async('string'));
+  // definisi penomoran otomatis
+  const lv = {}, peta = {}, nb = zip.file('word/numbering.xml');
+  if(nb){
+    const nx = parse(await nb.async('string'));
+    Array.from(nx.getElementsByTagNameNS(W,'abstractNum')).forEach(a=>{
+      const m = {};
+      anak(a,'lvl').forEach(l=>{
+        const g = n=>{ const e = anak(l,n)[0]; return e ? att(e,'val') : ''; };
+        m[att(l,'ilvl')] = { fmt:g('numFmt')||'decimal', start:parseInt(g('start'),10)||1, text:g('lvlText') };
+      });
+      lv[att(a,'abstractNumId')] = m;
+    });
+    Array.from(nx.getElementsByTagNameNS(W,'num')).forEach(n=>{ const ab = anak(n,'abstractNumId')[0]; peta[att(n,'numId')] = ab ? att(ab,'val') : ''; });
+  }
+  const st = {};
+  const label = p=>{
+    const pr = anak(p,'pPr')[0], np = pr ? anak(pr,'numPr')[0] : null; if(!np) return '';
+    const il = anak(np,'ilvl')[0], ni = anak(np,'numId')[0];
+    const numId = ni ? att(ni,'val') : '', ilvl = il ? (parseInt(att(il,'val'),10)||0) : 0;
+    if(!numId || numId==='0') return '';
+    const def = lv[peta[numId]] || {};
+    const d = def[ilvl] || { fmt:'decimal', start:1, text:`%${ilvl+1}.` };
+    if(d.fmt==='bullet') return '▪';
+    const c = (st[numId] = st[numId] || []);
+    c[ilvl] = (c[ilvl]==null ? d.start-1 : c[ilvl]) + 1;
+    for(let k=ilvl+1;k<10;k++) c[k] = null;
+    return (d.text || `%${ilvl+1}.`).replace(/%(\d)/g,(m,k)=>{ const li = +k-1, dd = def[li] || { fmt:'decimal', start:1 }; return isFmtAngka(c[li]==null ? dd.start : c[li], dd.fmt); });
+  };
+  const walk = el=>{
+    let t = '';
+    for(const n of el.childNodes){
+      if(n.nodeType!==1) continue;
+      const ln = n.localName;
+      if(ln==='t') t += n.textContent;
+      else if(ln==='tab' || ln==='br' || ln==='cr') t += ' ';
+      else if(ln==='oMath') t += ` $${isOmml(n)}$ `;
+      else if(ln==='drawing' || ln==='pict' || ln==='object') t += ' [gambar] ';
+      else t += walk(n);
+    }
+    return t;
+  };
+  const teksPara = p=>{ const lb = label(p), t = walk(p).replace(/\s+/g,' ').trim(); return (lb||t) ? ((lb ? lb+' ' : '') + t).trim() : ''; };
+  const baris = [];
+  const proses = el=>{
+    for(const n of el.childNodes){
+      if(n.nodeType!==1) continue;
+      if(n.localName==='p'){ const t = teksPara(n); if(t) baris.push(t); }
+      else if(n.localName==='tbl'){
+        anak(n,'tr').forEach(tr=>{
+          const sel = anak(tr,'tc').map(tc=>anak(tc,'p').map(teksPara).filter(Boolean).join(' '));
+          if(sel.some(Boolean)) baris.push(sel.join(' | '));
+        });
+      } else if(n.localName==='sdt'){ const c = anak(n,'sdtContent')[0]; if(c) proses(c); }
+    }
+  };
+  const body = doc.getElementsByTagNameNS(W,'body')[0]; if(body) proses(body);
+  return baris.join('\n');
+}
+// --- memecah teks panjang jadi beberapa bagian; bagian "kunci jawaban" di akhir dokumen dipisah & dikirim bersama tiap bagian ---
+function isPecahTeks(teks){
+  const baris = String(teks||'').split('\n');
+  let iK = -1;
+  for(let i=Math.floor(baris.length*0.3); i<baris.length; i++){
+    if(/^\s*(kunci\s+jawaban|kunci\s+pg|kunci\b|jawaban\s+(pilihan|soal)|answer\s+key)/i.test(baris[i])){ iK = i; break; }
+  }
+  let kunci = '', isi = baris;
+  if(iK>=0){
+    const ekor = baris.slice(iK).filter(l=>l.trim());
+    const pendek = ekor.filter(l=>l.trim().length<=40).length / Math.max(1, ekor.length);
+    if(pendek>=0.6){ kunci = baris.slice(iK).join('\n').slice(0,5000); isi = baris.slice(0,iK); }   // hanya bila isinya memang daftar kunci (baris-baris pendek)
+  }
+  const bagian = []; let cur = [], len = 0;
+  const awalSoal = l=>/^\s*\d{1,3}\s*[\.\)]\s+\S/.test(l);
+  isi.forEach(l=>{
+    if((len>5500 && awalSoal(l)) || len>9000){ bagian.push(cur.join('\n')); cur = []; len = 0; }
+    cur.push(l); len += l.length+1;
+  });
+  if(cur.join('').trim()) bagian.push(cur.join('\n'));
+  return { bagian, kunci };
+}
+function isB64(bytes){ let s = ''; const k = 0x8000; for(let i=0;i<bytes.length;i+=k) s += String.fromCharCode.apply(null, bytes.subarray(i,i+k)); return btoa(s); }
+// PDF dipecah per 3 halaman supaya setiap permintaan kecil dan cepat
+async function isPecahPdf(file){
+  const buf = await file.arrayBuffer();
+  let PDFLib = null;
+  try{ await jdMuatScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js', ()=>window.PDFLib); PDFLib = window.PDFLib; }catch(e){ PDFLib = null; }
+  if(PDFLib){
+    let src = null;
+    try{ src = await PDFLib.PDFDocument.load(buf, { ignoreEncryption:true }); }catch(e){ src = null; }
+    if(src){
+      const n = src.getPageCount(), per = 3, out = [];
+      for(let a=0;a<n;a+=per){
+        const dst = await PDFLib.PDFDocument.create();
+        const idx = Array.from({ length:Math.min(per, n-a) }, (_,k)=>a+k);
+        (await dst.copyPages(src, idx)).forEach(pg=>dst.addPage(pg));
+        const bytes = await dst.save();
+        if(bytes.length > 3*1024*1024) throw new Error(`Halaman ${a+1}-${a+idx.length} pada ${file.name} terlalu besar (banyak gambar). Kecilkan ukuran PDF-nya.`);
+        out.push({ label:`${file.name} hal. ${a+1}-${a+idx.length}`, payload:{ gambar:{ mime:'application/pdf', data:isB64(bytes) } } });
+      }
+      return out;
+    }
+  }
+  if(file.size<=3*1024*1024) return [{ label:file.name, payload:{ gambar:{ mime:'application/pdf', data:isB64(new Uint8Array(buf)) } } }];
+  throw new Error(`${file.name}: PDF terlalu besar untuk dibaca sekaligus dan tidak bisa dipecah otomatis. Kecilkan PDF atau pecah per beberapa halaman.`);
+}
+// Excel dengan susunan template aplikasi: dibaca langsung (tanpa AI)
+function isBacaTemplateExcel(wb){
+  const out = []; let ada = false;
+  wb.SheetNames.forEach(sn=>{
+    if(/petunjuk|instruksi|panduan/i.test(sn)) return;
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { defval:'' });
+    if(!rows.length || !('pertanyaan' in rows[0])) return;
+    ada = true;
+    const jsheet = SHEET_JENIS_MAP[sn.trim()] || null;
+    rows.filter(r=>String(r.pertanyaan||'').trim()).forEach(r=>{
+      const v = String(r.jenis||'').toLowerCase();
+      const jenis = (v.includes('ganda')||v==='pg') ? 'pilihan_ganda' : (v.includes('essay')||v.includes('uraian')) ? 'essay' : (v.includes('isian')||v.includes('singkat')) ? 'isian_singkat' : jsheet;
+      if(!jenis) return;
+      const pg = jenis==='pilihan_ganda', o = k=>pg && r['opsi_'+k]!=null && String(r['opsi_'+k]).trim() ? String(r['opsi_'+k]).trim() : null;
+      const tk = String(r.tingkat_kesulitan||'').toLowerCase();
+      out.push({ jenis, pertanyaan:String(r.pertanyaan).trim(), opsi_a:o('a'), opsi_b:o('b'), opsi_c:o('c'), opsi_d:o('d'), opsi_e:o('e'),
+        kunci_jawaban:String(r.kunci_jawaban||'').trim(), pembahasan:String(r.pembahasan||'').trim()||null, poin:parseFloat(r.poin)||1,
+        topik:String(r.topik||'').trim(), tingkat:['sangat_mudah','mudah','sedang','sulit'].includes(tk) ? tk : '' });
+    });
+  });
+  return ada ? out : null;
+}
+const isNorm = t=>String(t||'').toLowerCase().replace(/\s+/g,' ').trim();
+function isTambah(list){
+  const ada = new Set(imporSoalDraft.map(x=>isNorm(x.pertanyaan)));
+  let ganda = 0;
+  list.forEach(x=>{ const k = isNorm(x.pertanyaan); if(!k) return; if(ada.has(k)){ ganda++; return; } ada.add(k); imporSoalDraft.push(x); });
+  return ganda;
+}
+async function isSiapkan(file){
+  const nama = file.name.toLowerCase();
+  if(/\.(xlsx|xls|csv)$/.test(nama)){
+    const wb = XLSX.read(await file.arrayBuffer(), { type:'array', cellDates:true });
+    const langsung = isBacaTemplateExcel(wb);
+    if(langsung) return { langsung };
+    const teks = wb.SheetNames.filter(sn=>!/petunjuk|instruksi|panduan/i.test(sn)).map(sn=>XLSX.utils.sheet_to_csv(wb.Sheets[sn], { FS:'\t', dateNF:'yyyy-mm-dd', blankrows:false })).filter(t=>t.trim()).join('\n');
+    if(!teks.trim()) throw new Error(`${file.name}: file kosong.`);
+    return { bagian: isBagianTeks(file.name, teks) };
+  }
+  if(/\.docx$/.test(nama)){
+    const teks = await isBacaDocx(file);
+    if(!teks.trim()) throw new Error(`${file.name}: tidak ada teks yang terbaca (mungkin isinya berupa gambar; unggah sebagai foto/PDF).`);
+    return { bagian: isBagianTeks(file.name, teks) };
+  }
+  if(/\.pdf$/.test(nama)) return { bagian: await isPecahPdf(file) };
+  if(/\.(jpe?g|png|webp)$/.test(nama) || String(file.type).startsWith('image/')) return { bagian:[{ label:file.name, payload:{ gambar:await jdKompresGambar(file) } }] };
+  throw new Error(`${file.name}: format belum didukung. Pakai Word (.docx), PDF, Excel, atau foto (JPG/PNG/WebP).`);
+}
+function isBagianTeks(nama, teks){
+  const { bagian, kunci } = isPecahTeks(teks);
+  return bagian.map((t,i)=>({ label: bagian.length>1 ? `${nama} (bagian ${i+1}/${bagian.length})` : nama, payload:{ teks:t, kunci_dokumen:kunci || undefined } }));
+}
+async function imporSoalBaca(){
+  if(imporSoalBusy) return;
+  const inp = isEl('is-file'), files = Array.from(inp.files||[]);
+  if(!files.length) return alert('Pilih file soal dulu.');
+  if(!isEl('is-mapel').value) return alert('Pilih Mata Pelajaran tujuan dulu.');
+  imporSoalBusy = true; isEl('is-baca-btn').disabled = true;
+  const st = isEl('is-status'); st.style.color = '';
+  const antrean = []; let ganda = 0;
+  imporSoalInfo.galatFile = [];
+  try{
+    for(let i=0;i<files.length;i++){
+      st.textContent = `Menyiapkan file ${i+1} dari ${files.length}: ${files[i].name}...`;
+      try{
+        const r = await isSiapkan(files[i]);
+        if(r.langsung) ganda += isTambah(r.langsung); else antrean.push(...r.bagian);
+      }catch(e){ imporSoalInfo.galatFile.push(e.message || String(e)); }
+    }
+    inp.value = '';
+    imporSoalRender();
+    await isJalankan(antrean, ganda);
+  } finally { imporSoalBusy = false; isEl('is-baca-btn').disabled = false; }
+}
+async function isJalankan(daftar, gandaAwal){
+  const st = isEl('is-status'); let ganda = gandaAwal||0;
+  const mapelObj = currentMapelList.find(m=>m.id===isEl('is-mapel').value) || {};
+  const gagal = [];
+  for(let i=0;i<daftar.length;i++){
+    const b = daftar[i];
+    st.textContent = `Membaca ${b.label} (${i+1} dari ${daftar.length})... soal terbaca: ${imporSoalDraft.length}`;
+    let data = null, err = null;
+    for(let t=0;t<2 && !data;t++){
+      try{
+        data = await panggilBatchAI({ mode:'impor_soal', mapel:mapelObj.nama||'', program:mapelObj.program ? `${mapelObj.program}${mapelObj.kelas ? ' kelas '+mapelObj.kelas : ''}` : '',
+          tebak_kunci:!!isEl('is-tebak').checked, bagian:daftar.length>1 ? `${i+1} dari ${daftar.length}` : '', ...b.payload });
+      }catch(e){ err = e; if(t===0) await new Promise(r=>setTimeout(r,2500)); }
+    }
+    if(data){ imporSoalInfo.dilewati += data.dilewati||0; ganda += isTambah(data.soal||[]); }
+    else gagal.push({ ...b, galat:err && err.message });
+    imporSoalRender();
+  }
+  imporSoalGagal = gagal;
+  const n = imporSoalDraft.length;
+  st.style.color = gagal.length ? '#b3261e' : '';
+  st.textContent = n ? `${n} soal terbaca.${ganda ? ` (${ganda} soal ganda dilewati.)` : ''}${gagal.length ? ` ${gagal.length} bagian gagal dibaca; klik "Ulangi yang gagal".` : ' Periksa dulu, lalu simpan ke Bank Soal.'}`
+    : (gagal.length ? `Gagal membaca: ${gagal[0].galat || 'tidak diketahui'}` : (daftar.length ? 'Tidak ada soal yang ditemukan di file ini.' : ''));
+  imporSoalRender();
+}
+async function imporSoalUlangiGagal(){
+  if(imporSoalBusy || !imporSoalGagal.length) return;
+  imporSoalBusy = true;
+  try{ const d = imporSoalGagal.slice(); imporSoalGagal = []; await isJalankan(d, 0); } finally { imporSoalBusy = false; }
+}
+function isUbah(i, k, v, diam){
+  const s = imporSoalDraft[i]; if(!s) return;
+  s[k] = v;
+  if(k==='jenis'){ if(v!=='pilihan_ganda' && /^[A-Ea-e]$/.test(String(s.kunci_jawaban||'').trim()) && !s.opsi_a) { /* biarkan */ } }
+  if(!diam) imporSoalRender();
+}
+function isHapus(i){ imporSoalDraft.splice(i,1); imporSoalRender(); }
+function isKosongkan(){ if(!imporSoalDraft.length || confirm('Buang semua soal hasil baca?')){ imporSoalDraft = []; imporSoalGagal = []; imporSoalInfo = { dilewati:0, galatFile:[] }; isEl('is-status').textContent = ''; imporSoalRender(); } }
+function imporSoalRender(){
+  const box = isEl('is-hasil'); if(!box) return;
+  const d = imporSoalDraft, e = escapeHtml;
+  const galat = imporSoalInfo.galatFile || [];
+  const tanpaKunci = d.filter(s=>!String(s.kunci_jawaban||'').trim()).length;
+  const peringatan = [
+    galat.length ? galat.map(e).join('<br>') : '',
+    imporSoalInfo.dilewati ? `${imporSoalInfo.dilewati} soal dilewati karena formatnya tidak lengkap (mis. pilihan jawaban kurang dari 2).` : '',
+    tanpaKunci ? `${tanpaKunci} soal belum punya kunci jawaban. Isi di kotak "Kunci" di bawah, atau simpan dulu dan lengkapi nanti lewat tombol Edit di Bank Soal.` : '',
+    d.some(s=>/\[gambar/i.test(s.pertanyaan||'')) ? 'Soal bertanda [gambar] memerlukan gambar yang tidak ikut terbaca. Tambahkan gambarnya lewat Edit soal di Bank Soal setelah disimpan.' : '',
+  ].filter(Boolean);
+  const kartu = d.map((s,i)=>{
+    const pg = s.jenis==='pilihan_ganda';
+    const kunciIn = pg
+      ? `<select onchange="isUbah(${i},'kunci_jawaban',this.value,true)" title="Kunci jawaban"><option value="">Kunci?</option>${['A','B','C','D','E'].map(h=>`<option value="${h}" ${String(s.kunci_jawaban||'').toUpperCase()===h?'selected':''}>Kunci: ${h}</option>`).join('')}</select>`
+      : `<input type="text" style="flex:1;min-width:200px;" placeholder="${s.jenis==='isian_singkat' ? 'Kunci jawaban (pisahkan dengan | bila ada beberapa)' : 'Pedoman / kunci jawaban (opsional)'}" value="${e(s.kunci_jawaban||'')}" oninput="isUbah(${i},'kunci_jawaban',this.value,true)">`;
+    return `<div class="card" style="margin-top:10px;${String(s.kunci_jawaban||'').trim() ? '' : 'border-left:4px solid #e0a100;'}">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
+        <span class="num-tag">${i+1}</span>
+        <select onchange="isUbah(${i},'jenis',this.value)">${['pilihan_ganda','isian_singkat','essay'].map(j=>`<option value="${j}" ${s.jenis===j?'selected':''}>${labelJenis(j)}</option>`).join('')}</select>
+        ${pg ? kunciIn : ''}
+        <button class="btn danger" style="padding:3px 10px;margin-left:auto;" onclick="isHapus(${i})" title="Buang soal ini">&times;</button>
+      </div>
+      <textarea rows="3" style="width:100%;" oninput="isUbah(${i},'pertanyaan',this.value,true)">${e(s.pertanyaan||'')}</textarea>
+      ${pg ? ['a','b','c','d','e'].map(k=>`<div style="display:flex;gap:6px;align-items:center;margin-top:4px;"><b style="width:18px;">${k.toUpperCase()}.</b><input type="text" style="flex:1;" value="${e(s['opsi_'+k]||'')}" placeholder="${k==='e' ? '(opsional)' : ''}" oninput="isUbah(${i},'opsi_${k}',this.value,true)"></div>`).join('') : `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">${kunciIn}</div>`}
+    </div>`;
+  }).join('');
+  box.innerHTML = (peringatan.length ? `<div class="muted" style="margin:10px 0 4px;">&#9888; ${peringatan.join('<br>&#9888; ')}</div>` : '') + kartu
+    + ((d.length || imporSoalGagal.length) ? `<div class="toolbar" style="margin-top:14px;">
+        ${d.length ? `<button class="btn" onclick="imporSoalSimpan()">Simpan Semua ke Bank Soal (${d.length})</button>
+        <button class="btn gold" onclick="imporSoalSimpan(true)">Simpan &amp; Buat Paket Ujian</button>` : ''}
+        ${imporSoalGagal.length ? '<button class="btn outline" onclick="imporSoalUlangiGagal()">Ulangi yang gagal</button>' : ''}
+        ${d.length ? '<button class="btn outline" onclick="isKosongkan()">Buang semua</button>' : ''}
+      </div>` : '');
+}
+async function imporSoalSimpan(lanjutPaket){
+  if(imporSoalBusy || !imporSoalDraft.length) return;
+  const mapel_id = isEl('is-mapel').value;
+  if(!mapel_id) return alert('Pilih Mata Pelajaran tujuan dulu.');
+  const tingkat = isEl('is-tingkat').value, topik = isEl('is-topik').value.trim();
+  const rows = [];
+  for(const s of imporSoalDraft){
+    const pg = s.jenis==='pilihan_ganda', pert = String(s.pertanyaan||'').trim(); if(!pert) continue;
+    const o = k=>pg && String(s['opsi_'+k]||'').trim() ? String(s['opsi_'+k]).trim() : null;
+    if(pg && (!o('a') || !o('b'))) return alert(`Soal pilihan ganda "${pert.slice(0,50)}..." minimal harus punya opsi A dan B. Lengkapi atau buang soal itu dulu.`);
+    let kunci = String(s.kunci_jawaban||'').trim();
+    if(pg){ const m = kunci.match(/^[A-Ea-e]$/); kunci = m ? kunci.toUpperCase() : ''; if(kunci && !o(kunci.toLowerCase())) return alert(`Kunci ${kunci} pada soal "${pert.slice(0,50)}..." menunjuk opsi yang kosong. Periksa lagi.`); }
+    rows.push({ mapel_id, jenis:s.jenis, tingkat_kesulitan:s.tingkat || tingkat, topik:s.topik || topik, pertanyaan:pert,
+      opsi_a:o('a'), opsi_b:o('b'), opsi_c:o('c'), opsi_d:o('d'), opsi_e:o('e'), kunci_jawaban:kunci, poin:s.poin||1, pembahasan:s.pembahasan||null, sumber:'manual' });
+  }
+  if(!rows.length) return alert('Tidak ada soal yang bisa disimpan.');
+  const tk = rows.filter(r=>!r.kunci_jawaban).length;
+  if(tk && !confirm(`${tk} soal belum punya kunci jawaban (soal pilihan ganda/isian tanpa kunci tidak bisa dinilai otomatis sampai kuncinya diisi).\n\nTetap simpan?`)) return;
+  const q = supa.from('bank_soal').insert(rows);
+  const { data:tersimpan, error } = lanjutPaket===true ? await q.select('id') : await q;
+  if(error) return alert('Gagal menyimpan: '+error.message);
+  const idBaru = (tersimpan||[]).map(r=>r.id);
+  const mapelObj = currentMapelList.find(m=>m.id===mapel_id) || {};
+  imporSoalDraft = []; imporSoalGagal = []; imporSoalInfo = { dilewati:0, galatFile:[] };
+  isEl('is-hasil').innerHTML = ''; isEl('is-status').textContent = '';
+  closeModal('modal-impor-soal');
+  const mf = isEl('filter-mapel'); if(mf && !mf.value) mf.value = mapel_id;
+  loadBankSoal();
+  if(lanjutPaket===true) await bukaPaketDariGenerate(idBaru, { mapelId:mapel_id, mapel:mapelObj.nama||'', topik:topik || 'Soal Impor' });
+  else alert(`${rows.length} soal berhasil disimpan ke Bank Soal.`);
 }
 
 // ---------- GENERATE AI ----------
