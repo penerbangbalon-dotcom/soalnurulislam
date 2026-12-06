@@ -340,3 +340,25 @@ otomatis; siswa yang semua essay-nya sudah terisi berubah menjadi "dinilai". Pen
 
 Tabel Kartu Peserta Ujian punya kolom **cari** (nama / NISN / kelas). Centang "pilih semua" hanya berlaku untuk siswa yang sedang tampil, jadi Anda bisa mencari satu nama lalu mencetak kartunya saja.
 Tombol **Cetak Hasil Pencarian** mencetak kartu hanya untuk siswa yang tampil pada kolom cari (centang diabaikan).
+
+## Pembaruan v27.1 — rumus tercetak & impor soal dari gambar
+
+**Rumus tidak terbaca saat cetak (diperbaiki).** Penyebab utama: jendela cetak soal dibuka tanpa `<!DOCTYPE html>`, sehingga
+KaTeX menolak merender (mode *quirks*) dan teks seperti `$y = x - 7$` tampil mentah. Perbaikan:
+- Jendela cetak sekarang memakai DOCTYPE; KaTeX dimuat di `<head>`, tombol **Cetak / Simpan PDF** baru aktif setelah rumus
+  dan font selesai dirender (tidak bisa lagi tercetak sebelum siap).
+- Bila KaTeX gagal dimuat (internet lambat/diblokir) atau ada rumus yang gagal diurai, rumus otomatis diubah ke teks
+  yang terbaca (pecahan, pangkat, akar, matriks, simbol Yunani, dst.) dan muncul catatan kuning di pojok.
+- **Cetak Word** kini ikut mengubah rumus (sebelumnya `$...$` tercetak apa adanya).
+- Daftar Bank Soal tidak lagi memotong rumus di tengah dan menampilkannya dalam bentuk terbaca.
+
+**Impor soal dari foto/screenshot** (Bank Soal → Impor dari Word / PDF / Foto):
+- Unggah, seret, atau **tempel (Ctrl+V)** banyak foto sekaligus; urutan mengikuti nama file (1, 2, ... 10).
+- Foto sangat panjang dipotong otomatis (dengan sedikit tumpang tindih); kualitas dibaca sampai 2400 px agar rumus kecil terbaca.
+- Beberapa foto dibaca bersamaan (pilih 1–4); urutan soal tetap sesuai urutan file.
+- Rumus pada pertanyaan **dan** pilihan jawaban ditulis AI dalam format `$...$`; tiap kartu hasil punya **Pratinjau** rumus.
+- Gambar/diagram/grafik pada soal dipotong otomatis dari foto dan disimpan ke kolom gambar soal (bisa dihapus per soal).
+  Gambar yang menjadi pilihan jawaban belum didukung (tetap bertanda `[gambar]`).
+- Hasil baca tetap berupa draf yang bisa diedit sebelum disimpan. Membaca foto membutuhkan `GEMINI_API_KEY`.
+
+File yang berubah: `index.html`, `netlify/functions/generate-soal.js`. Tidak ada migrasi database.

@@ -668,10 +668,22 @@ const SKEMA_IMPOR_SOAL = {
       opsi_d: { type: 'STRING' }, opsi_e: { type: 'STRING' },
       kunci_jawaban: { type: 'STRING' },
       pembahasan: { type: 'STRING' },
+      kotak_gambar: { type: 'ARRAY', items: { type: 'INTEGER' } },
     },
     required: ['pertanyaan', 'jenis'],
   },
 };
+
+// kotak_gambar = [ymin, xmin, ymax, xmax] skala 0-1000 (gambar/diagram milik soal pada FOTO). Dibuang bila tidak masuk akal.
+function bersihkanKotak(k) {
+  if (!Array.isArray(k) || k.length !== 4) return null;
+  const v = k.map((x) => Math.round(Number(x)));
+  if (v.some((x) => !Number.isFinite(x))) return null;
+  const [y0, x0, y1, x1] = v.map((x) => Math.max(0, Math.min(1000, x)));
+  if (y1 - y0 < 25 || x1 - x0 < 25) return null;
+  if ((y1 - y0) * (x1 - x0) > 900000) return null; // hampir seluruh halaman: bukan gambar soal
+  return [y0, x0, y1, x1];
+}
 
 function bersihkanImporSoal(arr) {
   let dilewati = 0;
@@ -694,6 +706,7 @@ function bersihkanImporSoal(arr) {
       opsi_a: opsi('a'), opsi_b: opsi('b'), opsi_c: opsi('c'), opsi_d: opsi('d'), opsi_e: opsi('e'),
       kunci_jawaban: kunci,
       pembahasan: s.pembahasan && String(s.pembahasan).trim() ? String(s.pembahasan).trim() : null,
+      kotak_gambar: bersihkanKotak(s.kotak_gambar),
     });
   });
   return { soal: soal.slice(0, 80), dilewati };
@@ -712,6 +725,7 @@ async function handleImporSoal(body, kandidat) {
   const program = String(body.program || '').trim().slice(0, 40);
   const tebak = body.tebak_kunci === true;
   const bagian = String(body.bagian || '').trim().slice(0, 30);
+  const mintaKotak = body.minta_kotak_gambar === true && !!g && /^image\//.test(String(g.mime || ''));
 
   const aturan = `Kamu membantu guru memindahkan SOAL UJIAN YANG SUDAH ADA ke format bank soal${mapel ? ` untuk mata pelajaran ${mapel}` : ''}${program ? ` (${program})` : ''}. Ini EKSTRAKSI, bukan membuat soal baru.${bagian ? ` Ini bagian ${bagian} dari dokumen.` : ''}
 Aturan:
@@ -724,8 +738,10 @@ Aturan:
 - pembahasan: isi hanya bila dokumen memuatnya, selain itu kosongkan.
 - nomor: nomor soal seperti tertulis di dokumen (angka saja).
 - Bila beberapa soal merujuk pada satu teks bacaan/wacana/tabel/data yang sama, sertakan teks itu di awal pertanyaan setiap soal yang merujuknya, supaya setiap soal berdiri sendiri.
-- Rumus/simbol matematika dan sains ditulis dengan LaTeX di antara tanda $ (mis. $\\frac{1}{2}$, $x^2$). Teks yang sudah berformat $...$ biarkan.
-- Penanda "[gambar]" berarti ada gambar/diagram pada dokumen asli yang tidak ikut terbaca: pertahankan penanda itu pada pertanyaan agar guru menambahkan gambarnya. Pada foto/PDF, bila soal memerlukan gambar, tulis "[gambar: deskripsi singkat]" di akhir pertanyaan.
+- RUMUS: tulis SEMUA ekspresi matematika/sains dengan LaTeX di antara tanda $, baik pada pertanyaan MAUPUN pada setiap pilihan jawaban: variabel, persamaan, fungsi, pecahan, pangkat, akar, koordinat, vektor, matriks, derajat, himpunan, simbol (mis. $y = x - 7$, $y' = 2x + 4$, $A'(12,15)$, $\\frac{1}{2}$, $x^2$, $\\sqrt{3}$, $30^\\circ$, $T\\begin{pmatrix}2\\\\3\\end{pmatrix}$, $\\times$). Satu rumus = satu pasang $...$. Angka biasa dalam kalimat dan teks bahasa Indonesia tanpa $. Teks yang sudah berformat $...$ biarkan. Salin angka, tanda minus, dan indeks/pangkat persis seperti di sumber; periksa ulang agar tidak tertukar.
+- Penanda "[gambar]" berarti ada gambar/diagram pada dokumen asli yang tidak ikut terbaca: pertahankan penanda itu pada pertanyaan agar guru menambahkan gambarnya. Pada foto/PDF, bila soal memerlukan gambar, tulis "[gambar: deskripsi singkat]" di akhir pertanyaan.${mintaKotak ? `
+- KOTAK GAMBAR (khusus foto): bila sebuah soal memiliki gambar, diagram, grafik, bangun geometri, peta, atau tabel berbentuk gambar yang menjadi bagian soal, isi kotak_gambar dengan kotak pembatas gambar itu pada foto: [ymin, xmin, ymax, xmax], bilangan bulat skala 0-1000 (0,0 = pojok kiri atas foto; 1000,1000 = pojok kanan bawah). Kotak hanya memuat gambarnya (tanpa teks pertanyaan, nomor, dan pilihan jawaban) dengan margin kecil. Bila kotak_gambar terisi, JANGAN tulis penanda [gambar] pada pertanyaan. Soal tanpa gambar: kosongkan kotak_gambar. Teks, rumus, dan pilihan jawaban tetap ditulis sebagai teks.` : ''}
+- Soal yang terpotong di tepi foto/halaman (pertanyaan atau pilihan jawabannya tidak lengkap) jangan diambil; soal itu akan terbaca utuh pada bagian lain.
 - Abaikan judul, identitas sekolah, petunjuk umum pengerjaan, header/footer, dan nomor halaman. Bila bagian ini tidak berisi soal, kembalikan daftar kosong.
 - Awalan "▪"/"•" hanya penanda daftar bernomor otomatis; bukan bagian isi.`;
   const sumber = g ? 'Soal ada pada lampiran (foto/PDF).' : `Isi dokumen:\n${teks}`;
