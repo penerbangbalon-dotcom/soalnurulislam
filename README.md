@@ -198,6 +198,13 @@ soalnya. Bila mapel sudah punya CP/TP, AI mencocokkan dulu: CP yang sama dipakai
 Foto hanya bisa dibaca bila `GEMINI_API_KEY` terisi; Word/Excel bisa dibaca provider AI mana pun. Tidak perlu migrasi database
 baru. File yang berubah: `index.html` dan `netlify/functions/generate-soal.js` (mode baru `cp_tp_dari_soal`).
 
+**Isi Topik Otomatis (Bank Soal).** Kolom *Topik* yang kosong bisa diisi otomatis lewat tombol **🏷️ Isi Topik Otomatis**
+(untuk semua soal hasil filter) atau **🏷️ Isi Topik** (untuk soal yang dicentang). Dua cara: **Dari CP/TP** (tanpa AI; memakai
+TP soal, kalau tidak ada memakai elemen CP; soal tanpa CP dilewati) atau **AI membaca isi soal** (topik spesifik per soal, ±1
+panggilan AI per 25 soal, label yang sama dipakai ulang untuk materi yang sama). Topik yang sudah terisi tidak diubah kecuali
+centang "hanya yang kosong" dimatikan. Selain itu, topik kosong kini terisi sendiri dari CP/TP saat soal manual disimpan dan saat
+memakai *Kaitkan ke CP/TP*. Mode server baru: `topik_soal` di `generate-soal.js`; tanpa migrasi database.
+
 ## Riwayat Perbaikan
 
 **Pembaruan terbaru (AI cadangan & Monitoring Ujian):**

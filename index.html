@@ -622,6 +622,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
         <button class="btn outline" onclick="eksporBankSoal()" title="Unduh soal sesuai filter saat ini sebagai file Excel (bisa diimpor ulang)">Ekspor Bank Soal</button>
         <button class="btn outline" onclick="cekDuplikatBank()" title="Cari soal dengan isi yang persis sama">Cek Soal Ganda</button>
         <button class="btn outline" onclick="bukaKaitTopik()" title="Kaitkan banyak soal ke CP/TP sekaligus berdasarkan kolom topik">🔗 Kaitkan per Topik</button>
+        <button class="btn outline" onclick="bukaIsiTopik()" title="Isi kolom Topik yang masih kosong secara otomatis (dari CP/TP, atau AI membaca isi soal)">🏷️ Isi Topik Otomatis</button>
         <input type="file" id="file-import" accept=".xlsx,.xls,.csv" class="hidden" onchange="importSoal(this)">
         <button class="btn gold" onclick="openGenerateAI()">✦ Generate dengan AI</button>
       </div>
@@ -639,6 +640,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
         <button class="btn outline" style="padding:5px 12px;" onclick="ubahTingkatTerpilih()">Ubah tingkat kesulitan</button>
         <button class="btn outline" style="padding:5px 12px;" onclick="acakPosisiTerpilih()" title="Mengacak urutan pilihan jawaban soal pilihan ganda yang dicentang dan menyesuaikan kuncinya, supaya kunci tersebar merata A-E (tidak menumpuk di satu huruf)">&#128256; Acak posisi jawaban PG</button>
         <button class="btn outline" style="padding:5px 12px;" onclick="bukaKaitMassal()" title="Kaitkan soal terpilih ke satu CP dan TP sekaligus">🔗 Kaitkan ke CP/TP</button>
+        <button class="btn outline" style="padding:5px 12px;" onclick="bukaIsiTopik()" title="Isi kolom Topik soal terpilih secara otomatis">🏷️ Isi Topik</button>
         <button class="btn danger" style="padding:5px 12px;" onclick="hapusBankTerpilih()">Hapus terpilih</button>
         <button class="btn outline" style="padding:5px 12px;" onclick="cekSemuaBank(false)">Batal pilih</button>
       </div>
@@ -2196,6 +2198,24 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
 </div>
 
 <!-- MODAL: Kaitkan massal soal terpilih ke CP/TP -->
+<!-- MODAL: Isi topik otomatis -->
+<div class="modal-bg hidden" id="modal-isi-topik">
+  <div class="modal" style="max-width:600px;">
+    <h2>🏷️ Isi Topik Otomatis</h2>
+    <div id="it-cakupan" style="margin-bottom:6px;"></div>
+    <label class="checkline" style="border:0;padding:3px 0;"><input type="checkbox" id="it-kosong" checked onchange="itUpdateInfo()"><span>Hanya soal yang topiknya masih kosong (topik yang sudah ada tidak diubah)</span></label>
+    <div class="field" style="margin-top:10px;"><label>Cara menentukan topik</label>
+      <label class="checkline" style="border:0;padding:3px 0;"><input type="radio" name="it-metode" value="cp" checked onchange="itUpdateInfo()"><span><b>Dari CP/TP</b> — cepat, tanpa AI. Memakai TP soal (bila ada), kalau tidak, elemen CP. Soal yang belum berkait CP dilewati.</span></label>
+      <label class="checkline" style="border:0;padding:3px 0;"><input type="radio" name="it-metode" value="ai" onchange="itUpdateInfo()"><span><b>AI membaca isi soal</b> — topik spesifik per soal (mis. "Nama Hari", "Anggota Keluarga"), tidak perlu berkait CP. Memakai kuota AI (±1 panggilan per 25 soal).</span></label>
+    </div>
+    <p class="muted" id="it-info" style="font-size:13px;"></p>
+    <p class="muted" id="it-status" style="white-space:pre-line;"></p>
+    <div class="toolbar" style="margin:0;justify-content:flex-end;">
+      <button class="btn outline" onclick="closeModal('modal-isi-topik')">Tutup</button>
+      <button class="btn gold" id="it-jalan" onclick="jalankanIsiTopik()">Isi Topik</button>
+    </div>
+  </div>
+</div>
 <div class="modal-bg hidden" id="modal-kait-massal">
   <div class="modal" style="max-width:600px;">
     <h2>Kaitkan Soal ke CP &amp; TP</h2>
@@ -4092,6 +4112,7 @@ async function simpanSoalManual(){
     gambar: gambarSoal,
   };
   if(cpTpTersedia){ row.cp_id = document.getElementById('ts-cp').value || null; row.tp_id = document.getElementById('ts-tp').value || null; }
+  if(!row.topik && row.cp_id) row.topik = topikDariCpTp(row.cp_id, row.tp_id);   // topik kosong -> isi otomatis dari CP/TP
   // Kolom khusus_remedial hanya dikirim bila perlu, supaya tetap jalan sebelum migrasi-v15 dijalankan.
   const cekRem = document.getElementById('ts-remedial').checked;
   if(cekRem) row.khusus_remedial = true; else if(editingSoalId && soalKhususAwal) row.khusus_remedial = false;
@@ -4874,10 +4895,122 @@ async function simpanKaitMassal(){
     const { error } = await supa.from('bank_soal').update({ cp_id: cpId, tp_id: tpId }).in('id', ids.slice(i,i+100));
     if(error){ btn.disabled = false; return alert('Gagal menyimpan: '+error.message); }
   }
+  // soal yang topiknya masih kosong ikut diisi dari CP/TP (topik yang sudah ada tidak diubah)
+  const topikBaru = cpId ? topikDariCpTp(cpId, tpId) : '';
+  let galatTopik = '';
+  if(topikBaru){
+    for(let i=0;i<ids.length;i+=100){
+      const { error } = await supa.from('bank_soal').update({ topik: topikBaru }).in('id', ids.slice(i,i+100)).or('topik.is.null,topik.eq.');
+      if(error){ galatTopik = error.message; break; }
+    }
+  }
   btn.disabled = false;
   closeModal('modal-kait-massal');
   await muatHitungSoalCp(); await loadBankSoal();
-  alert(`${ids.length} soal berhasil diperbarui.`);
+  alert(`${ids.length} soal berhasil diperbarui.${topikBaru && !galatTopik ? '\nTopik yang masih kosong ikut terisi otomatis.' : ''}${galatTopik ? '\n(Topik otomatis gagal diisi: '+galatTopik+')' : ''}`);
+}
+
+// ---- Isi Topik Otomatis ----
+let itSibuk = false, itIdCek = [];
+function potongTopik(t){
+  t = String(t||'').replace(/^\s*peserta\s+didik\s+(dapat|mampu)\s+/i,'').replace(/\s+/g,' ').trim();
+  return potong(t.charAt(0).toUpperCase()+t.slice(1), 70);
+}
+function topikDariCpTp(cpId, tpId){
+  const t = tpId ? tpDari(tpId) : null, c = cpId ? cpDari(cpId) : null;
+  if(t && String(t.deskripsi||'').trim()) return potongTopik(t.deskripsi);
+  if(c) return String(c.elemen||'').trim() || potongTopik(c.deskripsi);
+  return '';
+}
+async function bukaIsiTopik(){
+  await pastikanCacheCpTp();
+  itIdCek = idBankDipilih();
+  const radio = (v, teks, cek)=>`<label class="checkline" style="border:0;padding:3px 0;"><input type="radio" name="it-cakupan" value="${v}" ${cek?'checked':''} onchange="itUpdateInfo()"><span>${teks}</span></label>`;
+  cpEl('it-cakupan').innerHTML =
+    (itIdCek.length ? radio('cek', `Soal yang dicentang (<b>${itIdCek.length}</b>)`, true) : '') +
+    radio('semua', `Semua soal hasil filter saat ini (<b>${bankSoalTampil.length}</b>, termasuk halaman lain)`, !itIdCek.length);
+  cpEl('it-kosong').checked = true; cpEl('it-status').textContent = ''; cpEl('it-status').style.color = '';
+  itUpdateInfo();
+  cpEl('modal-isi-topik').classList.remove('hidden');
+}
+function itTarget(){
+  const cakupan = (document.querySelector('input[name="it-cakupan"]:checked')||{}).value;
+  const kosongSaja = cpEl('it-kosong').checked;
+  const set = cakupan==='cek' ? new Set(itIdCek) : null;
+  return bankSoalTampil.filter(s=>(!set || set.has(s.id)) && (!kosongSaja || !String(s.topik||'').trim()));
+}
+function itUpdateInfo(){
+  const t = itTarget(), nCp = t.filter(s=>s.cp_id && cpDari(s.cp_id)).length;
+  const metode = (document.querySelector('input[name="it-metode"]:checked')||{}).value;
+  cpEl('it-info').innerHTML = !t.length ? 'Tidak ada soal yang perlu diisi topiknya pada pilihan ini.'
+    : (metode==='ai' ? `<b>${t.length}</b> soal akan dibaca AI (±${Math.ceil(t.length/25)} panggilan).`
+      : `<b>${nCp}</b> dari <b>${t.length}</b> soal sudah berkait CP dan akan diisi${t.length-nCp ? `; ${t.length-nCp} soal belum berkait CP akan dilewati (pakai cara AI untuk soal itu)` : ''}.`);
+}
+async function jalankanIsiTopik(){
+  if(itSibuk) return;
+  const target = itTarget();
+  if(!target.length) return alert('Tidak ada soal yang perlu diisi topiknya.');
+  const metode = (document.querySelector('input[name="it-metode"]:checked')||{}).value;
+  const st = cpEl('it-status'), btn = cpEl('it-jalan');
+  if(metode==='ai' && target.length>100 && !confirm(`${target.length} soal akan dibaca AI (±${Math.ceil(target.length/25)} panggilan, bisa beberapa menit). Lanjutkan?`)) return;
+  itSibuk = true; btn.disabled = true; st.style.color = '';
+  let terisi = 0, dilewati = 0, gagal = 0, pesanGagal = '';
+  const simpan = async (topik, ids)=>{
+    for(let i=0;i<ids.length;i+=100){
+      const { error } = await supa.from('bank_soal').update({ topik }).in('id', ids.slice(i,i+100));
+      if(error) throw new Error(error.message);
+    }
+    terisi += ids.length;
+  };
+  try{
+    if(metode==='cp'){
+      const grup = new Map();
+      target.forEach(s=>{ const t = topikDariCpTp(s.cp_id, s.tp_id); if(!t){ dilewati++; return; } if(!grup.has(t)) grup.set(t, []); grup.get(t).push(s.id); });
+      for(const [t, ids] of grup){ st.textContent = `Menyimpan topik "${t}" (${ids.length} soal)...`; await simpan(t, ids); }
+    } else {
+      const perMapel = new Map();
+      target.forEach(s=>{ if(!perMapel.has(s.mapel_id)) perMapel.set(s.mapel_id, []); perMapel.get(s.mapel_id).push(s); });
+      let selesai = 0;
+      for(const [mid, arr] of perMapel){
+        const mp = currentMapelList.find(m=>m.id===mid) || {};
+        const dipakai = new Set(bankSoalTampil.filter(s=>s.mapel_id===mid && String(s.topik||'').trim()).map(s=>String(s.topik).trim()));
+        for(let b=0;b<arr.length;b+=25){
+          const bag = arr.slice(b, b+25);
+          st.textContent = `AI membaca soal ${selesai+1}–${selesai+bag.length} dari ${target.length}...`;
+          const payload = { mode:'topik_soal', mapel: mp.nama || (bag[0].mata_pelajaran||{}).nama || '', program: mp.program ? `${mp.program}${mp.kelas ? ' kelas '+mp.kelas : ''}` : '',
+            topik_sudah: [...dipakai].slice(0,40),
+            soal: bag.map((s,idx)=>{
+              const c = s.cp_id ? cpDari(s.cp_id) : null, t = s.tp_id ? tpDari(s.tp_id) : null;
+              return { i: idx, pertanyaan: s.pertanyaan,
+                opsi: s.jenis==='pilihan_ganda' ? ['a','b','c','d','e'].map(k=>s['opsi_'+k]).filter(Boolean).join(' / ') : '',
+                cp: c ? (c.elemen || c.kode || '') : '', tp: t ? t.deskripsi : '' };
+            }) };
+          let data = null, err = null;
+          for(let coba=0; coba<2 && !data; coba++){
+            try{ data = await panggilBatchAI(payload); }catch(e){ err = e; if(coba===0) await new Promise(r=>setTimeout(r,2500)); }
+          }
+          selesai += bag.length;
+          if(!data){ gagal += bag.length; pesanGagal = err && err.message; continue; }
+          const grup = new Map();
+          (data.topik||[]).forEach(r=>{ const s = bag[r.i]; if(!s || !r.topik) return; if(!grup.has(r.topik)) grup.set(r.topik, []); grup.get(r.topik).push(s.id); dipakai.add(r.topik); });
+          let nBatch = 0;
+          for(const [t, ids] of grup){ await simpan(t, ids); nBatch += ids.length; }
+          dilewati += bag.length - nBatch;
+        }
+      }
+    }
+  }catch(e){ gagal = -1; pesanGagal = e.message; }
+  itSibuk = false; btn.disabled = false;
+  await loadBankSoal();
+  itUpdateInfoSetelah(st, terisi, dilewati, gagal, pesanGagal);
+}
+function itUpdateInfoSetelah(st, terisi, dilewati, gagal, pesan){
+  const bagian = [`${terisi} soal terisi topiknya.`];
+  if(dilewati) bagian.push(`${dilewati} soal dilewati (belum berkait CP atau AI tidak memberi topik).`);
+  if(gagal>0) bagian.push(`${gagal} soal gagal diproses AI: ${pesan||'tidak diketahui'}\nKlik "Isi Topik" lagi untuk mengulang bagian yang masih kosong.`);
+  if(gagal<0) bagian.push(`Berhenti karena galat: ${pesan}`);
+  st.style.color = gagal ? '#b3261e' : ''; st.textContent = bagian.join(' ');
+  itUpdateInfo();
 }
 
 // ---- Per topik ----

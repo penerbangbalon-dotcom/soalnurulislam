@@ -470,6 +470,85 @@ Aturan:
 
 
 // =====================================================================
+// MODE TOPIK SOAL: menentukan kolom "topik" (label materi singkat) tiap soal dengan membaca isi soalnya.
+//   mode 'topik_soal' -> { mapel, program, kelas?, soal:[{i,pertanyaan,opsi?,cp?,tp?}], topik_sudah?:[...] }  (maks 30 soal)
+//   => { topik:[{i,topik}] }
+// =====================================================================
+const SKEMA_TOPIK = {
+  type: 'ARRAY',
+  items: { type: 'OBJECT', properties: { i: { type: 'INTEGER' }, topik: { type: 'STRING' } }, required: ['i', 'topik'] },
+};
+
+async function handleTopikSoal(body, kandidat) {
+  const mapel = String(body.mapel || '').trim();
+  if (!mapel) return { statusCode: 400, body: JSON.stringify({ error: 'Mapel wajib diisi' }) };
+  const program = String(body.program || '').trim().slice(0, 40);
+  const soal = (Array.isArray(body.soal) ? body.soal : [])
+    .filter((s) => s && String(s.pertanyaan || '').trim())
+    .slice(0, 30)
+    .map((s, idx) => ({
+      i: Number.isInteger(s.i) ? s.i : idx,
+      pertanyaan: String(s.pertanyaan).trim().slice(0, 300),
+      opsi: String(s.opsi || '').slice(0, 200),
+      cp: String(s.cp || '').slice(0, 80),
+      tp: String(s.tp || '').slice(0, 120),
+    }));
+  if (!soal.length) return { statusCode: 400, body: JSON.stringify({ error: 'Tidak ada soal yang dikirim.' }) };
+  const sudah = (Array.isArray(body.topik_sudah) ? body.topik_sudah : []).map((x) => String(x || '').trim().slice(0, 60)).filter(Boolean).slice(0, 40);
+  const idSah = new Set(soal.map((s) => s.i));
+
+  const daftar = soal.map((s) => `[${s.i}] ${s.pertanyaan.replace(/\s+/g, ' ')}${s.opsi ? ` | opsi: ${s.opsi.replace(/\s+/g, ' ')}` : ''}${s.cp ? ` | CP: ${s.cp}` : ''}${s.tp ? ` | TP: ${s.tp}` : ''}`).join('\n');
+  const dasar = `Kamu guru yang merapikan Bank Soal sebuah PKBM di Indonesia (${program || 'Paket B/C'}).
+Mata pelajaran: ${mapel}
+Tugas: untuk setiap soal, tentukan "topik" = label materi yang diukur soal itu.
+Aturan:
+- Singkat: 1-4 kata, huruf kapital di awal (mis. "Nama Hari", "Anggota Keluarga", "Simple Present", "Pecahan Senilai"). Tanpa titik, tanpa nomor.
+- Berdasarkan isi soal, bukan menebak. Soal yang materinya sama harus memakai label yang SAMA persis.
+- Bahasa label: Bahasa Indonesia, kecuali istilah bakunya memang asing (mis. nama tenses).${sudah.length ? `\n- Label yang sudah dipakai di mapel ini (pakai ulang bila materinya sama, jangan membuat varian): ${sudah.join('; ')}.` : ''}
+
+Soal (format: [nomor] pertanyaan):
+${daftar}`;
+  const promptGemini = `${dasar}\n\nBalas HANYA dengan JSON array sesuai skema; field "i" = nomor di dalam kurung siku.`;
+  const promptOpenAI = `${dasar}\n\nBalas HANYA dengan satu JSON object berbentuk:\n{"topik":[{"i":0,"topik":"Nama Hari"}]}\n"i" = nomor di dalam kurung siku. Tanpa teks tambahan, tanpa markdown/code fence.`;
+
+  const mulai = Date.now();
+  const sisaWaktu = () => BUDGET_MS - (Date.now() - mulai);
+  const log = [];
+  const providerKeyBermasalah = new Set();
+  for (const k of kandidat) {
+    if (providerKeyBermasalah.has(k.provider)) { log.push({ provider: k.provider, model: k.model, hasil: 'dilewati (API key ditolak)' }); continue; }
+    let percobaan = 0;
+    while (percobaan < 2) {
+      percobaan++;
+      const sisa = sisaWaktu();
+      if (sisa < 3000) { log.push({ provider: k.provider, model: k.model, hasil: 'dilewati (waktu habis)' }); break; }
+      try {
+        const ekstra = { schema: SKEMA_TOPIK, tokens: 2500, temperature: 0.1, sistem: 'Kamu asisten yang memberi label topik pada soal ujian. Balas HANYA dengan JSON valid, tanpa teks lain.' };
+        const raw = k.jenis === 'gemini'
+          ? await panggilGemini(k, promptGemini, 0, Math.min(sisa - 500, 22000), ekstra)
+          : await panggilOpenAICompat(k, promptOpenAI, 0, Math.min(sisa - 500, 22000), ekstra);
+        const hasil = ekstrakArray(raw)
+          .map((r) => ({ i: parseInt(r && r.i, 10), topik: String((r && r.topik) || '').replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim().slice(0, 80) }))
+          .filter((r) => idSah.has(r.i) && r.topik);
+        if (!hasil.length) throw new ErrorAI(422, 'AI tidak menghasilkan topik yang valid');
+        log.push({ provider: k.provider, model: k.model, hasil: 'berhasil' });
+        return { statusCode: 200, body: JSON.stringify({ topik: hasil, provider: k.provider, model: k.model, percobaan: log }) };
+      } catch (err) {
+        const status = err.status || 0;
+        const kat = err instanceof SyntaxError || /JSON|Struktur/.test(err.message) ? 'lainnya' : kategoriError(status, err.message);
+        log.push({ provider: k.provider, model: k.model, hasil: `gagal (${status || 'error'}): ${String(err.message).slice(0, 120)}` });
+        if (status === 401 || status === 403 || /api.?key|unauthori[sz]ed|permission.?denied|invalid.?key|authentication/i.test(err.message || '')) providerKeyBermasalah.add(k.provider);
+        if (kat === 'sementara' && percobaan < 2 && sisaWaktu() > 5000) { await new Promise((r) => setTimeout(r, 800)); continue; }
+        break;
+      }
+    }
+  }
+  const detail = log.filter((l) => !/^dilewati/.test(l.hasil)).map((l) => `• ${l.provider}/${l.model}: ${l.hasil}`).join('\n');
+  return { statusCode: 503, body: JSON.stringify({ error: `Semua penyedia AI gagal/sibuk. Coba lagi sebentar lagi.${detail ? `\n\nDetail:\n${detail}` : ''}`, percobaan: log }) };
+}
+
+
+// =====================================================================
 // MODE IMPOR JADWAL: membaca jadwal ujian dari teks (hasil baca Excel/Word) atau foto/PDF.
 //   mode 'impor_jadwal' -> { program, kelas_tersedia:['X','XI','XII'], tahun, mapel?:[nama...], teks? , gambar?:{mime,data(base64)} }
 //   => { baris:[{ tanggal:'YYYY-MM-DD'|'', hari, jam, mapel, kelas:'X, XI'|'SEMUA', keterangan }] }
@@ -723,6 +802,9 @@ exports.handler = async function (event) {
   }
   if (body.mode === 'impor_jadwal') {
     return await handleImporJadwal(body, kandidat);
+  }
+  if (body.mode === 'topik_soal') {
+    return await handleTopikSoal(body, kandidat);
   }
   if (body.mode === 'cp_tp_dari_soal') {
     return await handleCpDariSoal(body, kandidat);
