@@ -190,6 +190,14 @@ berdasarkan CP/TP terpilih dan tersimpan terkait CP/TP itu; **Rapor Semester** m
 per mapel. Rincian lengkap ada di `CATATAN-PERUBAHAN.md` (bagian v14.0). Rumusan CP dari AI hanya draf — cocokkan dengan
 dokumen CP resmi sebelum dipakai di rapor.
 
+**Deteksi CP & TP dari file soal.** Di menu *CP & TP per Mapel*, pilih satu mapel lalu klik **📄 Deteksi CP & TP dari File Soal**.
+Unggah soal yang sudah dibuat berupa **gambar/foto** (JPG/PNG/WebP, maks 4), **Word** (.docx), atau **Excel** (.xlsx/.xls/.csv) —
+boleh beberapa file sekaligus. AI membaca soal, mengelompokkannya menurut materi, lalu menyusun CP & TP yang diukur beserta nomor
+soalnya. Bila mapel sudah punya CP/TP, AI mencocokkan dulu: CP yang sama dipakai ulang dan TP yang sudah ada ditandai
+"Sudah ada" (tidak dicentang), jadi hanya TP baru yang disimpan. Hasil berupa draf yang bisa disunting sebelum disimpan.
+Foto hanya bisa dibaca bila `GEMINI_API_KEY` terisi; Word/Excel bisa dibaca provider AI mana pun. Tidak perlu migrasi database
+baru. File yang berubah: `index.html` dan `netlify/functions/generate-soal.js` (mode baru `cp_tp_dari_soal`).
+
 ## Riwayat Perbaikan
 
 **Pembaruan terbaru (AI cadangan & Monitoring Ujian):**

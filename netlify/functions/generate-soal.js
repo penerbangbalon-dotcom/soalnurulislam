@@ -120,7 +120,7 @@ async function panggilGemini(k, promptText, totalSoal, ms, ekstra) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': k.apiKey },
       body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: promptText }, ...((ekstra && ekstra.gambar) ? [{ inlineData: { mimeType: ekstra.gambar.mime, data: ekstra.gambar.data } }] : [])] }],
+        contents: [{ role: 'user', parts: [{ text: promptText }, ...((ekstra && ekstra.gambarList) ? ekstra.gambarList : (ekstra && ekstra.gambar) ? [ekstra.gambar] : []).map((g) => ({ inlineData: { mimeType: g.mime, data: g.data } }))] }],
         generationConfig,
       }),
     },
@@ -333,6 +333,139 @@ Beri "kode" TP berformat nomor urut (mis. 1.1, 1.2).${catatan ? `\nCakupan/mater
   }
   const detail = log.filter((l) => !/^dilewati/.test(l.hasil)).map((l) => `• ${l.provider}/${l.model}: ${l.hasil}`).join('\n');
   return { statusCode: 503, body: JSON.stringify({ error: `Semua penyedia AI gagal/sibuk. Tunggu sebentar lalu coba lagi.${detail ? `\n\nDetail:\n${detail}` : ''}`, percobaan: log }) };
+}
+
+
+// =====================================================================
+// MODE DETEKSI CP/TP DARI FILE SOAL: membaca soal ujian yang sudah dibuat (teks hasil baca Word/Excel, atau foto)
+// lalu menyimpulkan CP & TP yang diukur. Bila mapel sudah punya CP/TP, AI mencocokkan dulu agar tidak dobel.
+//   mode 'cp_tp_dari_soal' -> { mapel, program, kelas, fase, teks?, gambar_list?:[{mime,data}], semester?, catatan?,
+//                               cp_ada?:[{kode,elemen,deskripsi,tp:[{kode,deskripsi}]}] }
+//   => { cp:[{kode,elemen,deskripsi,cp_ada,tp:[{kode,deskripsi,semester,nomor_soal,tp_ada}]}] }
+// Foto hanya bisa dibaca model Gemini (butuh GEMINI_API_KEY); teks bisa oleh provider mana pun.
+// =====================================================================
+const SKEMA_TP_SOAL = {
+  type: 'OBJECT',
+  properties: {
+    kode: { type: 'STRING' }, deskripsi: { type: 'STRING' }, semester: { type: 'STRING' },
+    nomor_soal: { type: 'STRING' }, tp_ada: { type: 'STRING' },
+  },
+  required: ['deskripsi'],
+};
+const SKEMA_CP_SOAL = {
+  type: 'ARRAY',
+  items: {
+    type: 'OBJECT',
+    properties: {
+      kode: { type: 'STRING' }, elemen: { type: 'STRING' }, deskripsi: { type: 'STRING' }, cp_ada: { type: 'STRING' },
+      tp: { type: 'ARRAY', items: SKEMA_TP_SOAL },
+    },
+    required: ['deskripsi', 'tp'],
+  },
+};
+
+function bersihkanCpSoal(arr) {
+  return (arr || [])
+    .filter((c) => c && String(c.deskripsi || '').trim())
+    .map((c) => ({
+      kode: String(c.kode || '').trim().slice(0, 30),
+      elemen: String(c.elemen || '').trim().slice(0, 120),
+      deskripsi: String(c.deskripsi).trim(),
+      cp_ada: String(c.cp_ada || '').trim().slice(0, 30),
+      tp: (c.tp || [])
+        .filter((t) => t && String(t.deskripsi || '').trim())
+        .map((t) => ({
+          kode: String(t.kode || '').trim().slice(0, 30),
+          deskripsi: String(t.deskripsi).trim(),
+          semester: /genap/i.test(t.semester || '') ? 'Genap' : (/ganjil/i.test(t.semester || '') ? 'Ganjil' : null),
+          nomor_soal: String(t.nomor_soal || '').trim().slice(0, 60),
+          tp_ada: String(t.tp_ada || '').trim().slice(0, 30),
+        })),
+    }))
+    .filter((c) => c.tp.length);
+}
+
+async function handleCpDariSoal(body, kandidat) {
+  const mapel = String(body.mapel || '').trim();
+  if (!mapel) return { statusCode: 400, body: JSON.stringify({ error: 'Mapel wajib diisi' }) };
+  const program = String(body.program || '').trim();
+  const kelas = String(body.kelas || '').trim();
+  const fase = String(body.fase || '').trim();
+  const semester = /^(ganjil|genap)$/i.test(body.semester || '') ? (/genap/i.test(body.semester) ? 'Genap' : 'Ganjil') : '';
+  const catatan = String(body.catatan || '').slice(0, 1000);
+  const teks = String(body.teks || '').slice(0, 16000);
+
+  const gambarList = (Array.isArray(body.gambar_list) ? body.gambar_list : [])
+    .filter((g) => g && typeof g === 'object' && g.data).slice(0, 4);
+  if (!teks.trim() && !gambarList.length) return { statusCode: 400, body: JSON.stringify({ error: 'Tidak ada isi soal yang dikirim.' }) };
+  if (gambarList.some((g) => !/^image\/(jpeg|png|webp)$/.test(String(g.mime || '')))) {
+    return { statusCode: 400, body: JSON.stringify({ error: 'Format gambar tidak didukung (pakai JPG/PNG/WebP).' }) };
+  }
+  if (gambarList.reduce((a, g) => a + String(g.data).length, 0) > 4200000) {
+    return { statusCode: 413, body: JSON.stringify({ error: 'Ukuran gambar terlalu besar. Kurangi jumlah foto atau kecilkan ukurannya lalu coba lagi.' }) };
+  }
+
+  const cpAda = (Array.isArray(body.cp_ada) ? body.cp_ada : []).filter((c) => c && typeof c === 'object').slice(0, 12).map((c) => ({
+    kode: String(c.kode || '').slice(0, 30),
+    elemen: String(c.elemen || '').slice(0, 100),
+    deskripsi: String(c.deskripsi || '').slice(0, 300),
+    tp: (Array.isArray(c.tp) ? c.tp : []).slice(0, 15).map((t) => ({ kode: String(t.kode || '').slice(0, 30), deskripsi: String(t.deskripsi || '').slice(0, 180) })),
+  }));
+
+  const identitas = `Mata pelajaran: ${mapel}\nJenjang: ${program || 'Paket B/C'}${kelas ? `, Kelas ${kelas}` : ''}${fase ? `, Fase ${fase}` : ''} (pendidikan kesetaraan/PKBM, Kurikulum Merdeka)`;
+  const blokAda = cpAda.length
+    ? `\nCP & TP yang SUDAH ada di sistem untuk mapel ini:\n${cpAda.map((c) => `${c.kode || 'CP'}${c.elemen ? ` (${c.elemen})` : ''}: ${c.deskripsi}\n${c.tp.map((t) => `  - TP ${t.kode}: ${t.deskripsi}`).join('\n')}`).join('\n')}\nAturan pencocokan:\n- Bila soal mengukur CP yang sudah ada, isi "cp_ada" dengan kode CP itu persis, dan salin "kode", "elemen", "deskripsi" CP dari data di atas.\n- Bila sebuah TP sudah tercakup oleh TP yang sudah ada, isi "tp_ada" dengan kode TP itu dan salin deskripsinya. Biarkan "tp_ada" kosong hanya untuk TP yang benar-benar baru.\n- Jangan membuat CP/TP duplikat dari yang sudah ada.`
+    : '';
+  const aturan = `Tugasmu: membaca SOAL UJIAN di bawah, lalu menyimpulkan Capaian Pembelajaran (CP) dan Tujuan Pembelajaran (TP) yang diukur oleh soal-soal itu.
+Aturan:
+- Abaikan kop, identitas, petunjuk pengerjaan, dan kunci jawaban. Kelompokkan soal menurut materi/kompetensi yang diukur.
+- Tiap kelompok soal menjadi satu TP: satu kalimat operasional diawali kata kerja ("Peserta didik dapat/mampu ..."), terukur, dan HANYA berdasarkan yang benar-benar ditanyakan soal. Jangan mengarang materi yang tidak muncul di soal.
+- Isi "nomor_soal" dengan nomor soal yang mengukur TP itu (mis. "1, 4, 7"); kosongkan bila nomor tidak terlihat.
+- Kelompokkan TP ke dalam CP menurut elemen/ruang lingkup mata pelajaran. Tiap CP: "elemen" (nama elemen) dan "deskripsi" 1-3 kalimat kompetensi akhir fase, dengan kata-katamu sendiri, selaras dengan Capaian Pembelajaran Kurikulum Merdeka sejauh yang kamu ketahui.
+- Maksimal 6 CP dan 12 TP per CP. Urutkan TP dari yang dasar ke yang kompleks. Beri "kode" CP berformat CP-1, CP-2, ... dan "kode" TP berformat 1.1, 1.2, 2.1, ... (nomor CP.nomor TP).
+- ${semester ? `Isi "semester" dengan "${semester}" untuk semua TP.` : 'Isi "semester" dengan "Ganjil" untuk materi paruh awal dan "Genap" untuk materi paruh akhir.'}${blokAda}${catatan ? `\nCatatan guru:\n${catatan}` : ''}`;
+  const sumber = gambarList.length
+    ? `Soal ada pada lampiran (${gambarList.length} foto).${teks.trim() ? `\n\nTeks soal tambahan (hasil baca file):\n${teks}` : ''}`
+    : `Isi soal (hasil baca file):\n${teks}`;
+  const dasar = `Kamu adalah pakar kurikulum pendidikan kesetaraan di Indonesia. Gunakan bahasa Indonesia baku.\n${identitas}\n\n${aturan}\n\n${sumber}`;
+  const promptGemini = `${dasar}\n\nBalas HANYA dengan JSON array sesuai skema yang diberikan.`;
+  const promptOpenAI = `${dasar}\n\nBalas HANYA dengan satu JSON object berbentuk:\n{"cp":[{"kode":"CP-1","cp_ada":"","elemen":"","deskripsi":"","tp":[{"kode":"1.1","deskripsi":"","semester":"Ganjil","nomor_soal":"1, 2","tp_ada":""}]}]}\nTanpa teks tambahan, tanpa markdown/code fence.`;
+
+  const pakai = gambarList.length ? kandidat.filter((k) => k.jenis === 'gemini') : kandidat;
+  if (!pakai.length) return { statusCode: 500, body: JSON.stringify({ error: 'Membaca foto soal membutuhkan GEMINI_API_KEY di Environment Variables. Atau unggah soal dalam bentuk Word/Excel.' }) };
+
+  const mulai = Date.now();
+  const sisaWaktu = () => BUDGET_MS - (Date.now() - mulai);
+  const log = [];
+  const providerKeyBermasalah = new Set();
+  for (const k of pakai) {
+    if (providerKeyBermasalah.has(k.provider)) { log.push({ provider: k.provider, model: k.model, hasil: 'dilewati (API key ditolak)' }); continue; }
+    let percobaan = 0;
+    while (percobaan < 2) {
+      percobaan++;
+      const sisa = sisaWaktu();
+      if (sisa < 3000) { log.push({ provider: k.provider, model: k.model, hasil: 'dilewati (waktu habis)' }); break; }
+      try {
+        const ekstra = { schema: SKEMA_CP_SOAL, tokens: 6000, temperature: 0.2, gambarList: gambarList.length ? gambarList : undefined, sistem: 'Kamu pakar kurikulum yang menyimpulkan CP dan TP dari soal ujian. Balas HANYA dengan JSON valid, tanpa teks lain.' };
+        const raw = k.jenis === 'gemini'
+          ? await panggilGemini(k, promptGemini, 0, Math.min(sisa - 500, 22000), ekstra)
+          : await panggilOpenAICompat(k, promptOpenAI, 0, Math.min(sisa - 500, 22000), ekstra);
+        const hasil = bersihkanCpSoal(ekstrakArray(raw));
+        if (!hasil.length) throw new ErrorAI(422, 'AI tidak menemukan soal yang bisa dipetakan ke CP/TP di file ini');
+        log.push({ provider: k.provider, model: k.model, hasil: 'berhasil' });
+        return { statusCode: 200, body: JSON.stringify({ cp: hasil, provider: k.provider, model: k.model, percobaan: log }) };
+      } catch (err) {
+        const status = err.status || 0;
+        const kat = err instanceof SyntaxError || /JSON|Struktur/.test(err.message) ? 'lainnya' : kategoriError(status, err.message);
+        log.push({ provider: k.provider, model: k.model, hasil: `gagal (${status || 'error'}): ${String(err.message).slice(0, 120)}` });
+        if (status === 401 || status === 403 || /api.?key|unauthori[sz]ed|permission.?denied|invalid.?key|authentication/i.test(err.message || '')) providerKeyBermasalah.add(k.provider);
+        if (kat === 'sementara' && percobaan < 2 && sisaWaktu() > 5000) { await new Promise((r) => setTimeout(r, 800)); continue; }
+        break;
+      }
+    }
+  }
+  const detail = log.filter((l) => !/^dilewati/.test(l.hasil)).map((l) => `• ${l.provider}/${l.model}: ${l.hasil}`).join('\n');
+  return { statusCode: 503, body: JSON.stringify({ error: `Semua penyedia AI gagal/sibuk atau soal tidak terbaca. Coba lagi sebentar lagi.${detail ? `\n\nDetail:\n${detail}` : ''}`, percobaan: log }) };
 }
 
 
@@ -590,6 +723,9 @@ exports.handler = async function (event) {
   }
   if (body.mode === 'impor_jadwal') {
     return await handleImporJadwal(body, kandidat);
+  }
+  if (body.mode === 'cp_tp_dari_soal') {
+    return await handleCpDariSoal(body, kandidat);
   }
   if (body.mode === 'cp_tp' || body.mode === 'tp') {
     return await handleCpTp(body, kandidat);

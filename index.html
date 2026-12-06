@@ -676,6 +676,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
         <button class="btn outline" onclick="eksporCpTp()">Ekspor Excel</button>
         <input type="file" id="cp-file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importCpTp(this)">
         <button class="btn gold" onclick="bukaGenerateCpTp('cp_tp')">✦ Generate CP &amp; TP dengan AI</button>
+        <button class="btn gold" onclick="bukaGenerateCpTp('dari_soal')" title="Unggah file soal (gambar/foto, Word, atau Excel); AI mendeteksi CP &amp; TP yang diukur soal">📄 Deteksi CP &amp; TP dari File Soal</button>
       </div>
       <div class="ringkas" id="cp-info" style="margin-bottom:12px;"></div>
       <div id="cp-daftar"></div>
@@ -2366,12 +2367,17 @@ CP-2: Pada akhir fase D, peserta didik mampu ...
     <h2>✦ Generate CP &amp; TP dengan AI</h2>
     <p class="muted" id="cpai-mapel" style="font-weight:600;"></p>
     <div class="grid2">
-      <div class="field"><label>Yang dibuat AI</label><select id="cpai-mode" onchange="cpAiModeBerubah()"><option value="cp_tp">CP baru + TP-nya</option><option value="tp">TP baru untuk CP yang sudah ada</option></select></div>
+      <div class="field"><label>Yang dibuat AI</label><select id="cpai-mode" onchange="cpAiModeBerubah()"><option value="cp_tp">CP baru + TP-nya</option><option value="tp">TP baru untuk CP yang sudah ada</option><option value="dari_soal">Deteksi dari file soal (gambar / Word / Excel)</option></select></div>
       <div class="field hidden" id="cpai-cp-wrap"><label>CP</label><select id="cpai-cp"></select></div>
+    </div>
+    <div class="field hidden" id="cpai-file-wrap">
+      <label>File soal — gambar/foto (JPG, PNG, WebP), Word (.docx), atau Excel (.xlsx, .xls, .csv)</label>
+      <input type="file" id="cpai-file" multiple accept=".docx,.xlsx,.xls,.csv,image/jpeg,image/png,image/webp" />
+      <div class="muted" style="margin-top:4px;">Boleh pilih beberapa file sekaligus (maks 4 foto). AI membaca soalnya, mengelompokkan menurut materi, lalu menyusun CP &amp; TP yang diukur — dicocokkan dulu dengan CP/TP yang sudah ada di mapel ini supaya tidak dobel. Foto hanya bisa dibaca bila <code>GEMINI_API_KEY</code> sudah diisi.</div>
     </div>
     <div class="grid3">
       <div class="field" id="cpai-jmlcp-wrap"><label>Jumlah CP (maks 6)</label><input type="number" id="cpai-jml-cp" value="3" min="1" max="6" /></div>
-      <div class="field"><label>TP per CP (maks 8)</label><input type="number" id="cpai-tp-per-cp" value="4" min="1" max="8" /></div>
+      <div class="field" id="cpai-tpper-wrap"><label>TP per CP (maks 8)</label><input type="number" id="cpai-tp-per-cp" value="4" min="1" max="8" /></div>
       <div class="field"><label>Semester TP</label><select id="cpai-smt"><option value="">Bagi Ganjil &amp; Genap</option><option value="Ganjil">Semua Ganjil</option><option value="Genap">Semua Genap</option></select></div>
     </div>
     <div class="field"><label>Catatan / cakupan materi (opsional)</label><textarea id="cpai-catatan" rows="3" placeholder="Tempel daftar elemen/materi yang ingin dicakup, atau potongan CP resmi sebagai acuan"></textarea></div>
@@ -4492,7 +4498,8 @@ function bukaGenerateCpTp(mode, cpId){
   if(!m) return;
   cpAiMapelId = m.id; cpDraft = [];
   cpEl('cpai-mapel').textContent = `${labelMapel(m)} · Fase ${faseMapel(m)||'-'}`;
-  cpEl('cpai-mode').value = mode==='tp' ? 'tp' : 'cp_tp';
+  cpEl('cpai-mode').value = mode==='tp' ? 'tp' : (mode==='dari_soal' ? 'dari_soal' : 'cp_tp');
+  cpEl('cpai-file').value = '';
   const cps = cpUntukMapel(m.id).sort(urutKode);
   cpEl('cpai-cp').innerHTML = cps.map(c=>`<option value="${c.id}">${escapeHtml(c.kode||'CP')}${c.elemen?' — '+escapeHtml(c.elemen):''}: ${escapeHtml(potong(c.deskripsi,70))}</option>`).join('');
   if(cpId) cpEl('cpai-cp').value = cpId;
@@ -4502,13 +4509,71 @@ function bukaGenerateCpTp(mode, cpId){
   cpEl('modal-cp-ai').classList.remove('hidden');
 }
 function cpAiModeBerubah(){
-  const tp = cpEl('cpai-mode').value==='tp';
+  const modeAi = cpEl('cpai-mode').value, tp = modeAi==='tp', soal = modeAi==='dari_soal';
   cpEl('cpai-cp-wrap').classList.toggle('hidden', !tp);
-  cpEl('cpai-jmlcp-wrap').classList.toggle('hidden', tp);
+  cpEl('cpai-jmlcp-wrap').classList.toggle('hidden', tp || soal);
+  cpEl('cpai-tpper-wrap').classList.toggle('hidden', soal);
+  cpEl('cpai-file-wrap').classList.toggle('hidden', !soal);
   if(tp && !cpEl('cpai-cp').options.length){
     cpEl('cpai-status').style.color = '#b3261e';
     cpEl('cpai-status').textContent = 'Mapel ini belum punya CP. Pilih "CP baru + TP-nya", atau tambah CP dulu.';
   } else if(cpEl('cpai-status').style.color){ cpEl('cpai-status').style.color=''; cpEl('cpai-status').textContent=''; }
+}
+// ---------- Deteksi CP & TP dari file soal (gambar / Word / Excel) ----------
+async function cpKompresGambar(file, maks, mutu){
+  const url = URL.createObjectURL(file);
+  try{
+    const img = await new Promise((ok,no)=>{ const i = new Image(); i.onload = ()=>ok(i); i.onerror = ()=>no(new Error(`${file.name}: gambar tidak bisa dibuka. Pakai JPG, PNG, atau WebP.`)); i.src = url; });
+    const sk = Math.min(1, maks/Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.round(img.naturalWidth*sk), h = Math.round(img.naturalHeight*sk);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0,0,w,h); g.drawImage(img,0,0,w,h);
+    return { mime:'image/jpeg', data:c.toDataURL('image/jpeg', mutu).split(',')[1] };
+  } finally { URL.revokeObjectURL(url); }
+}
+async function cpSoalSiapkan(files, st){
+  const teksBagian = [], gambarFile = [], galat = [];
+  for(let i=0;i<files.length;i++){
+    const f = files[i], nama = f.name.toLowerCase();
+    st.textContent = `Membaca file ${i+1} dari ${files.length}: ${f.name}...`;
+    try{
+      if(/\.(xlsx|xls|csv)$/.test(nama)){
+        const wb = XLSX.read(await f.arrayBuffer(), { type:'array', cellDates:true });
+        const t = wb.SheetNames.filter(sn=>!/petunjuk|instruksi|panduan/i.test(sn))
+          .map(sn=>XLSX.utils.sheet_to_csv(wb.Sheets[sn], { FS:'\t', dateNF:'yyyy-mm-dd', blankrows:false })).filter(x=>x.trim()).join('\n');
+        if(!t.trim()) throw new Error(`${f.name}: file kosong.`);
+        teksBagian.push(t);
+      } else if(/\.docx$/.test(nama)){
+        const t = await isBacaDocx(f);
+        if(!t.trim()) throw new Error(`${f.name}: tidak ada teks yang terbaca (mungkin isinya berupa gambar; unggah sebagai foto).`);
+        teksBagian.push(t);
+      } else if(/\.(jpe?g|png|webp)$/.test(nama) || String(f.type).startsWith('image/')){
+        gambarFile.push(f);
+      } else if(/\.doc$/.test(nama)){
+        throw new Error(`${f.name}: format .doc lama belum didukung. Simpan ulang sebagai .docx.`);
+      } else throw new Error(`${f.name}: format belum didukung. Pakai gambar (JPG/PNG/WebP), Word (.docx), atau Excel (.xlsx/.xls/.csv).`);
+    }catch(e){ galat.push(e.message || String(e)); }
+  }
+  if(gambarFile.length > 4) { galat.push(`Foto dibatasi 4 per proses; ${gambarFile.length-4} foto terakhir diabaikan.`); gambarFile.length = 4; }
+  const gambarList = [];
+  if(gambarFile.length){
+    st.textContent = 'Menyiapkan foto...';
+    for(const [maks, mutu] of [[1600,0.8],[1200,0.7],[900,0.65]]){
+      gambarList.length = 0;
+      for(const f of gambarFile) gambarList.push(await cpKompresGambar(f, maks, mutu));
+      if(gambarList.reduce((a,g)=>a+g.data.length,0) <= 4000000) break;
+    }
+    if(gambarList.reduce((a,g)=>a+g.data.length,0) > 4000000) galat.push('Ukuran foto terlalu besar walau sudah dikecilkan. Kurangi jumlah foto lalu coba lagi.'), gambarList.length = 0;
+  }
+  let teks = teksBagian.map((t,i)=>teksBagian.length>1 ? `--- Berkas ${i+1} ---\n${t}` : t).join('\n\n');
+  const terpotong = teks.length > 16000; if(terpotong) teks = teks.slice(0,16000);
+  if(!teks.trim() && !gambarList.length) throw new Error(galat.length ? galat.join('\n') : 'Tidak ada isi soal yang bisa dibaca.');
+  const info = [
+    `${teksBagian.length ? teksBagian.length+' file teks' : ''}${teksBagian.length && gambarList.length ? ' + ' : ''}${gambarList.length ? gambarList.length+' foto' : ''} dibaca.`,
+    terpotong ? 'Teks terlalu panjang, hanya 16.000 karakter pertama yang dianalisis.' : '',
+    ...galat
+  ].filter(Boolean).join(' ');
+  return { teks, gambarList, info };
 }
 async function jalankanCpAi(){
   if(cpAiSibuk) return;
@@ -4516,7 +4581,25 @@ async function jalankanCpAi(){
   const mode = cpEl('cpai-mode').value;
   const payload = { mode, mapel: m.nama, program: m.program, kelas: m.kelas, fase: faseMapel(m),
     tp_per_cp: parseInt(cpEl('cpai-tp-per-cp').value,10)||4, semester: cpEl('cpai-smt').value, catatan: cpEl('cpai-catatan').value.trim() };
-  if(mode==='tp'){
+  let infoFileSoal = '';
+  if(mode==='dari_soal'){
+    const files = Array.from(cpEl('cpai-file').files||[]);
+    if(!files.length) return alert('Pilih file soal dulu (gambar, Word, atau Excel).');
+    cpAiSibuk = true; cpEl('cpai-btn').disabled = true; cpEl('cpai-status').style.color = '';
+    try{
+      const r = await cpSoalSiapkan(files, cpEl('cpai-status'));
+      payload.mode = 'cp_tp_dari_soal';
+      if(r.teks) payload.teks = r.teks;
+      if(r.gambarList.length) payload.gambar_list = r.gambarList;
+      infoFileSoal = r.info;
+    }catch(e){
+      cpAiSibuk = false; cpEl('cpai-btn').disabled = false;
+      const st0 = cpEl('cpai-status'); st0.style.color = '#b3261e'; st0.style.whiteSpace = 'pre-line'; st0.textContent = e.message; return;
+    }
+    cpAiSibuk = false;
+    payload.cp_ada = cpUntukMapel(m.id).sort(urutKode).slice(0,12).map(c=>({ kode:c.kode, elemen:c.elemen||'', deskripsi:potong(c.deskripsi,300),
+      tp: tpUntukCp(c.id).sort(urutKode).slice(0,15).map(t=>({ kode:t.kode, deskripsi:potong(t.deskripsi,180) })) }));
+  } else if(mode==='tp'){
     const cp = cpDari(cpEl('cpai-cp').value); if(!cp) return alert('Pilih CP dulu.');
     payload.cp = { kode: cp.kode, elemen: cp.elemen, deskripsi: cp.deskripsi };
     payload.hindari = tpUntukCp(cp.id).map(t=>t.deskripsi);
@@ -4526,20 +4609,33 @@ async function jalankanCpAi(){
     if(sudah.length) payload.catatan = (payload.catatan ? payload.catatan+'\n' : '') + `Elemen/CP yang SUDAH ada (jangan diulang): ${sudah.join('; ')}`;
   }
   const btn = cpEl('cpai-btn'), st = cpEl('cpai-status');
-  cpAiSibuk = true; btn.disabled = true; st.style.color = ''; st.textContent = 'AI sedang menyusun... (bisa 10–25 detik)';
+  cpAiSibuk = true; btn.disabled = true; st.style.color = ''; st.textContent = mode==='dari_soal' ? 'AI sedang membaca soal dan menyimpulkan CP & TP... (bisa 10–30 detik)' : 'AI sedang menyusun... (bisa 10–25 detik)';
   try{
     let data, err;
     for(let coba=1; coba<=2 && !data; coba++){
       try{ data = await panggilBatchAI(payload); }catch(e){ err = e; if(coba<2) await new Promise(r=>setTimeout(r,2500)); }
     }
     if(!data) throw err;
-    if(mode==='tp'){
+    if(mode==='dari_soal'){
+      cpDraft = (data.cp||[]).map(c=>{
+        const ada = c.cp_ada ? cpUntukMapel(m.id).find(x=>String(x.kode||'').trim().toLowerCase()===String(c.cp_ada).trim().toLowerCase()) : null;
+        const tp = (c.tp||[]).map(t=>{
+          const sdh = ada && t.tp_ada ? tpUntukCp(ada.id).find(x=>String(x.kode||'').trim().toLowerCase()===String(t.tp_ada).trim().toLowerCase()) : null;
+          return { ...t, tpAdaId: sdh ? sdh.id : null, tpAdaKode: sdh ? sdh.kode : '', pilih: !sdh };
+        });
+        return ada ? { cpIdAda: ada.id, dariSoal:true, pilih:true, tp } : { ...c, dariSoal:true, pilih:true, tp };
+      });
+    } else if(mode==='tp'){
       cpDraft = [{ cpIdAda: payload.cp && cpEl('cpai-cp').value, pilih:true, tp:(data.tp||[]).map(t=>({ ...t, pilih:true })) }];
     } else {
       cpDraft = (data.cp||[]).map(c=>({ ...c, pilih:true, tp:(c.tp||[]).map(t=>({ ...t, pilih:true })) }));
     }
     renderCpDraft();
     const n = cpDraft.reduce((a,c)=>a+c.tp.length,0);
+    if(mode==='dari_soal'){
+      const nBaru = cpDraft.reduce((a,c)=>a+c.tp.filter(t=>t.pilih).length,0);
+      st.textContent = `${infoFileSoal ? infoFileSoal+' ' : ''}Terdeteksi ${cpDraft.length} CP dan ${n} TP dari soal${n-nBaru ? ` (${n-nBaru} TP sudah ada di sistem, tidak dicentang)` : ''}${data.provider?` — via ${data.provider}`:''}. Periksa dan sunting dulu sebelum disimpan.`;
+    } else
     st.textContent = `${mode==='tp' ? '' : cpDraft.length+' CP dan '}${n} TP dibuat${data.provider?` (via ${data.provider})`:''}. Periksa dan sunting dulu sebelum disimpan.`;
   }catch(e){
     st.style.color = '#b3261e'; st.style.whiteSpace = 'pre-line'; st.textContent = e.message;
@@ -4553,7 +4649,7 @@ function renderCpDraft(){
   w.innerHTML = `<div style="margin:12px 0 6px;background:#fff7e0;border:1px solid #e8d48b;border-radius:var(--radius);padding:8px 12px;font-size:13px;">
       <b>Draft AI — wajib diperiksa guru.</b> CP resmi Kurikulum Merdeka ditetapkan pemerintah (BSKAP); cocokkan rumusan CP di bawah dengan dokumen CP resmi untuk mapel &amp; fase ini sebelum dipakai di rapor. Anda bebas menyunting teks atau membuang butir yang tidak sesuai.</div>`+
     cpDraft.map((c,i)=>`<div class="card" style="margin-top:10px;">
-      ${c.cpIdAda ? `<div class="muted" style="margin-bottom:6px;">TP baru untuk <b>${escapeHtml((cpDari(c.cpIdAda)||{}).kode||'CP')}</b></div>` : `
+      ${c.cpIdAda ? `<div class="muted" style="margin-bottom:6px;">${c.dariSoal ? 'TP dari soal untuk' : 'TP baru untuk'} <b>${escapeHtml((cpDari(c.cpIdAda)||{}).kode||'CP')}</b></div>` : `
         <label class="chk"><input type="checkbox" ${c.pilih?'checked':''} onchange="cpDraft[${i}].pilih=this.checked"> <b>Simpan CP ini</b></label>
         <div class="grid2" style="margin-top:6px;">
           <div class="field"><label>Kode</label><input type="text" value="${escapeHtml(c.kode||'')}" oninput="cpDraft[${i}].kode=this.value"></div>
@@ -4565,6 +4661,7 @@ function renderCpDraft(){
         <input type="text" style="width:62px;" value="${escapeHtml(t.kode||'')}" oninput="cpDraft[${i}].tp[${j}].kode=this.value" title="Kode TP">
         <textarea rows="2" style="flex:1;" oninput="cpDraft[${i}].tp[${j}].deskripsi=this.value">${escapeHtml(t.deskripsi||'')}</textarea>
         <select style="width:110px;" onchange="cpDraft[${i}].tp[${j}].semester=this.value||null">${semOpsi(t.semester)}</select>
+        ${(t.nomor_soal || t.tpAdaId) ? `<span class="muted" style="width:96px;font-size:12px;line-height:1.35;">${t.nomor_soal ? 'Soal no. '+escapeHtml(t.nomor_soal) : ''}${t.tpAdaId ? `<br><b>Sudah ada${t.tpAdaKode ? ' ('+escapeHtml(t.tpAdaKode)+')' : ''}</b>` : ''}</span>` : ''}
       </div>`).join('')}
     </div>`).join('')+
     `<div class="toolbar" style="margin-top:14px;"><button class="btn" onclick="simpanCpDraft()">Simpan yang Dicentang</button></div>`;
