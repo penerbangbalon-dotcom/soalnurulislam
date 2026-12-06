@@ -637,6 +637,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
         <button class="btn" style="padding:5px 12px;" onclick="bukaMasukkanKePaket()" title="Tambahkan soal yang dicentang ke paket ujian yang sudah ada di Daftar Paket Ujian">+ Masukkan ke Paket Ujian</button>
         <select id="bank-massal-tingkat"><option value="sangat_mudah">Sangat Mudah</option><option value="mudah">Mudah</option><option value="sedang" selected>Sedang</option><option value="sulit">Sulit</option></select>
         <button class="btn outline" style="padding:5px 12px;" onclick="ubahTingkatTerpilih()">Ubah tingkat kesulitan</button>
+        <button class="btn outline" style="padding:5px 12px;" onclick="acakPosisiTerpilih()" title="Mengacak urutan pilihan jawaban soal pilihan ganda yang dicentang dan menyesuaikan kuncinya, supaya kunci tersebar merata A-E (tidak menumpuk di satu huruf)">&#128256; Acak posisi jawaban PG</button>
         <button class="btn outline" style="padding:5px 12px;" onclick="bukaKaitMassal()" title="Kaitkan soal terpilih ke satu CP dan TP sekaligus">🔗 Kaitkan ke CP/TP</button>
         <button class="btn danger" style="padding:5px 12px;" onclick="hapusBankTerpilih()">Hapus terpilih</button>
         <button class="btn outline" style="padding:5px 12px;" onclick="cekSemuaBank(false)">Batal pilih</button>
@@ -705,7 +706,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
         <p class="muted" style="margin:-4px 0 12px;">Total bobot harus 100. Kosongkan semua = nilai dihitung sesuai poin soal. Jenis soal yang tidak ada di paket diabaikan otomatis.</p>
         <div class="grid3">
           <div class="field"><label>Durasi (menit)</label><input type="number" id="pk-durasi" value="90" /></div>
-          <div class="field"><label>Acak urutan soal?</label><select id="pk-acak"><option value="false">Tidak</option><option value="true">Ya</option></select></div>
+          <div class="field"><label title="Bila Ya, urutan soal DAN urutan pilihan jawaban PG diacak berbeda untuk tiap siswa">Acak urutan soal &amp; pilihan jawaban?</label><select id="pk-acak"><option value="false">Tidak</option><option value="true">Ya</option></select></div>
           <div class="field"><label>Tahun Ajaran</label><select id="pk-tahun"></select></div>
         </div>
 
@@ -1365,7 +1366,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
         </div>
         <div class="grid3">
           <div class="field"><label>Durasi (menit)</label><input type="number" id="pr-durasi" value="60" /></div>
-          <div class="field"><label>Acak urutan soal</label><select id="pr-acak"><option value="true">Ya</option><option value="false">Tidak</option></select></div>
+          <div class="field"><label title="Bila Ya, urutan soal DAN urutan pilihan jawaban PG diacak berbeda untuk tiap siswa">Acak urutan soal &amp; pilihan jawaban</label><select id="pr-acak"><option value="true">Ya</option><option value="false">Tidak</option></select></div>
           <div class="field"><label>Dibuka sampai (opsional)</label><input type="datetime-local" id="pr-batas" /></div>
         </div>
         <div class="grid3">
@@ -2163,7 +2164,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
     <div class="grid3">
       <div class="field"><label>Tahun Ajaran</label><select id="po-tahun" onchange="poUpdateJudul()"></select></div>
       <div class="field"><label>Durasi (menit)</label><input type="number" id="po-durasi" value="90" /></div>
-      <div class="field"><label>Acak urutan soal saat ujian?</label><select id="po-acak"><option value="false">Tidak</option><option value="true">Ya</option></select></div>
+      <div class="field"><label title="Bila Ya, urutan soal DAN urutan pilihan jawaban PG diacak berbeda untuk tiap siswa">Acak urutan soal &amp; pilihan jawaban saat ujian?</label><select id="po-acak"><option value="false">Tidak</option><option value="true">Ya</option></select></div>
     </div>
     <div class="field" id="po-judul-wrap"><label>Judul Paket</label><input type="text" id="po-judul" oninput="poJudulManual=true" /></div>
     <div class="grid3">
@@ -3607,6 +3608,104 @@ async function ubahTingkatTerpilih(){
   }
   loadBankSoal();
 }
+// ---- Acak posisi jawaban benar pada soal pilihan ganda ----
+// Tujuan: guru sering menaruh jawaban benar di pilihan A. Fungsi ini mengurutkan ulang pilihan dan menyesuaikan kunci
+// sehingga posisi kunci tersebar rata. Soal yang urutan pilihannya bermakna (mis. "Semua benar", "A dan B benar") tidak disentuh.
+const AP_HURUF = ['a','b','c','d','e'];
+const apAcakArr = a=>{ const x = a.slice(); for(let i=x.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [x[i],x[j]] = [x[j],x[i]]; } return x; };
+function apPosisional(t){
+  const x = String(t||'').trim();
+  if(/(semua|seluruh)\s+(jawaban|pilihan|opsi)?\s*(di\s*atas\s*)?(benar|salah|tepat)|(benar|salah)\s+semua|tidak\s+ada\s+(jawaban|pilihan)?\s*(yang\s*)?(benar|tepat)|\bkeduanya\b|\b(jawaban|pilihan|opsi)\s+[a-e]\b/i.test(x)) return true;
+  const sisa = x.toLowerCase().replace(/\b(dan|serta|atau|benar|salah|tepat|saja)\b/g,' ').replace(/[\s,&.()\/]+/g,' ').trim();
+  return !!sisa && /^[a-e]( [a-e])*$/.test(sisa) && (sisa.length>1 || /(benar|salah|tepat)/i.test(x));   // mis. "A dan B", "B, C benar"
+}
+function apAngkaUrut(teks){
+  if(!teks.every(t=>/^[-+]?[\d.,]+(\s*[a-zA-Z%°\/²³]+)?$/.test(String(t).trim()))) return false;
+  const n = teks.map(t=>parseFloat(String(t).replace(',','.')));
+  if(n.some(v=>!isFinite(v))) return false;
+  return n.every((v,i)=>i===0 || v>n[i-1]) || n.every((v,i)=>i===0 || v<n[i-1]);
+}
+function apRencana(daftar){
+  const layak = [], lewati = { posisional:0, angka:0, rujukan:0, tanpaKunci:0 };
+  daftar.forEach(s=>{
+    if(s.jenis!=='pilihan_ganda') return;
+    const opsi = AP_HURUF.map(k=>String(s['opsi_'+k]||'').trim());
+    const ada = opsi.map((t,i)=>t ? i : -1).filter(i=>i>=0);
+    const kunci = String(s.kunci_jawaban||'').trim().toUpperCase();
+    const ki = kunci.length===1 ? kunci.charCodeAt(0)-65 : -1;
+    if(ada.length<2 || ki<0 || ki>4 || !opsi[ki]){ lewati.tanpaKunci++; return; }
+    const teks = ada.map(i=>opsi[i]);
+    if(teks.some(apPosisional)){ lewati.posisional++; return; }
+    if(apAngkaUrut(teks)){ lewati.angka++; return; }
+    if(/\b(jawaban|pilihan|opsi)\s+[a-e]\b/i.test(String(s.pembahasan||'')+' '+String(s.pertanyaan||''))){ lewati.rujukan++; return; }
+    layak.push({ s, teks, ki:ada.indexOf(ki), n:ada.length });
+  });
+  return { layak, lewati };
+}
+function apTerapkan(layak){
+  const per = {};
+  layak.forEach(x=>{ (per[x.n] = per[x.n]||[]).push(x); });
+  Object.keys(per).forEach(kn=>{
+    const n = +kn, lst = per[kn];
+    let target = []; while(target.length<lst.length) target.push(...apAcakArr([...Array(n).keys()]));   // posisi kunci dibagi rata, lalu diacak
+    lst.forEach((x,j)=>{
+      const t = target[j], lain = apAcakArr(x.teks.filter((_,i)=>i!==x.ki)); let q = 0;
+      const baru = Array.from({ length:n }, (_,i)=>i===t ? x.teks[x.ki] : lain[q++]);
+      AP_HURUF.forEach((k,i)=>{ x.s['opsi_'+k] = i<n ? baru[i] : null; });
+      x.s.kunci_jawaban = String.fromCharCode(65+t);
+    });
+  });
+}
+function apSebaran(daftar){
+  const c = { A:0, B:0, C:0, D:0, E:0 }; let total = 0;
+  daftar.forEach(s=>{ if(s.jenis!=='pilihan_ganda') return; const k = String(s.kunci_jawaban||'').trim().toUpperCase(); if(c[k]!==undefined){ c[k]++; total++; } });
+  const max = Math.max(...Object.values(c)), huruf = Object.keys(c).find(k=>c[k]===max);
+  return { c, total, max, huruf, teks:Object.entries(c).filter(([,v])=>v>0).map(([k,v])=>`${k}=${v}`).join(', ') || '-' };
+}
+function apAlasan(l){
+  return [ l.posisional ? `${l.posisional} soal berpilihan seperti "Semua benar" / "A dan B benar"` : '', l.angka ? `${l.angka} soal berpilihan angka berurutan` : '',
+    l.rujukan ? `${l.rujukan} soal yang pembahasan/pertanyaannya menyebut huruf pilihan` : '', l.tanpaKunci ? `${l.tanpaKunci} soal tanpa kunci yang valid` : '' ].filter(Boolean);
+}
+function apHintSkew(daftar){
+  const r = apSebaran(daftar);
+  return (r.total>=5 && r.max/r.total>=0.5) ? `Kunci ${r.huruf} dipakai pada ${r.max} dari ${r.total} soal pilihan ganda (${Math.round(r.max/r.total*100)}%). Klik "Acak posisi jawaban" agar kunci tersebar merata dan tidak mudah ditebak.` : '';
+}
+async function acakPosisiTerpilih(){
+  const ids = idBankDipilih(); if(!ids.length) return;
+  const rows = [];
+  for(let i=0;i<ids.length;i+=100){
+    const { data, error } = await supa.from('bank_soal').select('*').in('id', ids.slice(i,i+100));
+    if(error) return alert('Gagal membaca soal: '+error.message);
+    rows.push(...(data||[]));
+  }
+  const { peta: terpakai } = await petaSoalTerpakai();
+  const dipakai = rows.filter(s=>s.jenis==='pilihan_ganda' && terpakai.has(s.id)).length;
+  const { layak, lewati } = apRencana(rows.filter(s=>!terpakai.has(s.id)));
+  const alasan = apAlasan(lewati); if(dipakai) alasan.unshift(`${dipakai} soal sudah dipakai di paket ujian (mengubah posisi jawaban bisa mengacaukan nilai yang sudah ada)`);
+  if(!layak.length) return alert('Tidak ada soal pilihan ganda yang bisa diacak.' + (alasan.length ? '\n\nDilewati:\n- '+alasan.join('\n- ') : '\n\nPastikan soal yang dicentang berjenis Pilihan Ganda.'));
+  const sebelum = apSebaran(layak.map(x=>x.s));
+  if(!confirm(`Acak posisi jawaban benar pada ${layak.length} soal pilihan ganda?\n\nSebaran kunci sekarang: ${sebelum.teks}\nSesudahnya kunci dibuat tersebar merata A-E.\n\nIsi pilihan jawaban diurutkan ulang dan kuncinya disesuaikan otomatis. Tidak bisa dibatalkan.${alasan.length ? '\n\nTidak ikut diacak:\n- '+alasan.join('\n- ') : ''}`)) return;
+  apTerapkan(layak);
+  const gagal = [];
+  for(let i=0;i<layak.length;i+=10){
+    await Promise.all(layak.slice(i,i+10).map(async x=>{
+      const s = x.s, { error } = await supa.from('bank_soal').update({ opsi_a:s.opsi_a, opsi_b:s.opsi_b, opsi_c:s.opsi_c, opsi_d:s.opsi_d, opsi_e:s.opsi_e, kunci_jawaban:s.kunci_jawaban }).eq('id', s.id);
+      if(error) gagal.push(error.message);
+    }));
+  }
+  await loadBankSoal();
+  alert(gagal.length ? `${layak.length-gagal.length} soal berhasil diacak, ${gagal.length} gagal: ${gagal[0]}` : `${layak.length} soal berhasil diacak. Sebaran kunci sekarang: ${apSebaran(layak.map(x=>x.s)).teks}.`);
+}
+// Versi untuk draf (hasil impor / Generate AI) yang belum disimpan
+function apAcakDraf(daftar){
+  const { layak, lewati } = apRencana(daftar);
+  if(!layak.length){ alert('Tidak ada soal pilihan ganda yang bisa diacak.' + (apAlasan(lewati).length ? '\n\nDilewati:\n- '+apAlasan(lewati).join('\n- ') : '')); return false; }
+  apTerapkan(layak);
+  const a = apAlasan(lewati); if(a.length) alert(`${layak.length} soal diacak.\n\nTidak ikut diacak:\n- ${a.join('\n- ')}`);
+  return true;
+}
+function isAcakPosisi(){ if(apAcakDraf(imporSoalDraft)){ imporSoalRender(); isEl('is-status').style.color = ''; isEl('is-status').textContent = `Posisi jawaban diacak. Sebaran kunci: ${apSebaran(imporSoalDraft).teks}.`; } }
+function acakDraftAI(){ if(apAcakDraf(draftSoalAI)){ renderDraftAI(); document.getElementById('ai-status').textContent = `Posisi jawaban diacak. Sebaran kunci: ${apSebaran(draftSoalAI).teks}.`; } }
 // ---- Masukkan soal terpilih di Bank Soal ke paket ujian yang SUDAH ada ----
 let kpSoalIds = [], kpMapelId = null;
 async function bukaMasukkanKePaket(){
@@ -5084,6 +5183,7 @@ function imporSoalRender(){
     galat.length ? galat.map(e).join('<br>') : '',
     imporSoalInfo.dilewati ? `${imporSoalInfo.dilewati} soal dilewati karena formatnya tidak lengkap (mis. pilihan jawaban kurang dari 2).` : '',
     tanpaKunci ? `${tanpaKunci} soal belum punya kunci jawaban. Isi di kotak "Kunci" di bawah, atau simpan dulu dan lengkapi nanti lewat tombol Edit di Bank Soal.` : '',
+    apHintSkew(d),
     d.some(s=>/\[gambar/i.test(s.pertanyaan||'')) ? 'Soal bertanda [gambar] memerlukan gambar yang tidak ikut terbaca. Tambahkan gambarnya lewat Edit soal di Bank Soal setelah disimpan.' : '',
   ].filter(Boolean);
   const kartu = d.map((s,i)=>{
@@ -5106,6 +5206,7 @@ function imporSoalRender(){
     + ((d.length || imporSoalGagal.length) ? `<div class="toolbar" style="margin-top:14px;">
         ${d.length ? `<button class="btn" onclick="imporSoalSimpan()">Simpan Semua ke Bank Soal (${d.length})</button>
         <button class="btn gold" onclick="imporSoalSimpan(true)">Simpan &amp; Buat Paket Ujian</button>` : ''}
+        ${d.some(s=>s.jenis==='pilihan_ganda') ? '<button class="btn outline" onclick="isAcakPosisi()" title="Mengurutkan ulang pilihan jawaban agar kunci tersebar merata A-E">&#128256; Acak posisi jawaban</button>' : ''}
         ${imporSoalGagal.length ? '<button class="btn outline" onclick="imporSoalUlangiGagal()">Ulangi yang gagal</button>' : ''}
         ${d.length ? '<button class="btn outline" onclick="isKosongkan()">Buang semua</button>' : ''}
       </div>` : '');
@@ -5307,7 +5408,7 @@ function renderDraftAI(){
         </div>` : ''}
       <p class="muted" style="margin-top:8px;">Kunci: ${escapeHtml(s.kunci_jawaban||'-')}</p>
     </div>
-  `).join('') + (draftSoalAI.length ? `<div class="toolbar" style="margin-top:14px;"><button class="btn" onclick="simpanDraftAI()">Simpan Semua ke Bank Soal</button> <button class="btn gold" onclick="simpanDraftAI(true)">Simpan &amp; Buat Paket Ujian</button></div>` : '');
+  `).join('') + (draftSoalAI.length ? `<div class="toolbar" style="margin-top:14px;"><button class="btn" onclick="simpanDraftAI()">Simpan Semua ke Bank Soal</button> <button class="btn gold" onclick="simpanDraftAI(true)">Simpan &amp; Buat Paket Ujian</button> ${draftSoalAI.some(s=>s.jenis==='pilihan_ganda') ? '<button class="btn outline" onclick="acakDraftAI()" title="Mengurutkan ulang pilihan jawaban agar kunci tersebar merata A-E">&#128256; Acak posisi jawaban</button>' : ''}</div>${apHintSkew(draftSoalAI) ? `<p class="muted" style="margin-top:8px;">&#9888; ${escapeHtml(apHintSkew(draftSoalAI))}</p>` : ''}` : '');
 }
 async function simpanDraftAI(lanjutPaket){
   if(!draftSoalAI.length) return;
