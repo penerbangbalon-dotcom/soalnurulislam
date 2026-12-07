@@ -1073,7 +1073,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
         <div class="grid3" style="margin-top:12px;">
           <div class="field"><label>Kelas yang dicetak</label>
             <select id="kp-kelas" onchange="kpGantiKelas()"><option value="">Semua kelas</option></select>
-            <small class="muted">Berlaku untuk tabel di bawah, cetak kartu, dan daftar hadir. Pilih satu kelas untuk mencetak daftar hadir kelas itu saja.</small></div>
+            <small class="muted">Berlaku untuk tabel di bawah, cetak kartu, dan daftar hadir. Satu tingkat sudah menggabungkan semua rombel (7 A + 7 B, atau IPA + IPS).</small></div>
         </div>
         <p class="muted" id="kp-info" style="margin:10px 0 0;"></p>
         <p class="muted" id="kp-simpan-info" style="margin:4px 0 0;"></p>
@@ -1081,8 +1081,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
       <div class="card">
         <h3 style="margin:0 0 4px;">Daftar Hadir Peserta Ujian (cetak &amp; tanda tangan)</h3>
         <p class="muted" style="margin:0 0 10px;">Hanya memuat siswa yang <b>dicentang</b> pada tabel di bawah dan <b>memenuhi syarat kehadiran</b> atau <b>diizinkan Super Admin</b>.
-          Bila <b>Kelas yang dicetak</b> = Semua kelas, daftar digabung per tingkat kelas (mis. Kelas 7 tanpa pemisahan A/B, Kelas 10&ndash;12 tanpa pemisahan jurusan).
-          Bila satu kelas dipilih, daftar hanya memuat kelas itu. Urut abjad, satu daftar untuk tiap hari ujian. Mata pelajaran dikosongkan agar bisa diketik manual.</p>
+          Daftar digabung per tingkat kelas (mis. Kelas 7 gabungan 7 A &amp; 7 B, Kelas 10&ndash;12 tanpa pemisahan jurusan). Pilih satu tingkat pada <b>Kelas yang dicetak</b> untuk mencetak tingkat itu saja. Urut abjad, satu daftar untuk tiap hari ujian. Mata pelajaran dikosongkan agar bisa diketik manual.</p>
         <div class="grid3">
           <div class="field"><label>Ruang ujian (opsional)</label><input type="text" id="kp-dh-ruang" placeholder="mis. Ruang 1" /></div>
           <div class="field"><label>&nbsp;</label>
@@ -12667,13 +12666,13 @@ function kpTampilIdx(){
 function kpPilihSemua(v){ kpTampilIdx().forEach(s=>{ s.pilih = v; }); kpRender(); }
 // ---------- FILTER KELAS (kartu, tabel, dan daftar hadir) ----------
 function kpKelasAktif(){ const e = jdEl('kp-kelas'); return e ? e.value : ''; }
-function kpCocokKelas(s){ const k = kpKelasAktif(); return !k || String(s.kelas||'') === k; }
+function kpTingkat(kelas){ return (String(kelas||'').match(/^\d+/)||[''])[0]; }   // "7 A" & "7 B" -> 7; "10 IPA" & "10 IPS" -> 10
+function kpCocokKelas(s){ const k = kpKelasAktif(); return !k || kpTingkat(s.kelas) === k; }
 function kpIsiOpsiKelas(){
   const e = jdEl('kp-kelas'); if(!e) return;
   const prev = e.value;
-  const daftar = [...new Set(kp.siswa.map(s=>String(s.kelas||'').trim()).filter(Boolean))]
-    .sort((a,b)=>a.localeCompare(b,'id',{numeric:true}));
-  e.innerHTML = '<option value="">Semua kelas</option>' + daftar.map(k=>`<option value="${jdEsc(k)}">${jdEsc(k)}</option>`).join('');
+  const daftar = [...new Set(kp.siswa.map(s=>kpTingkat(s.kelas)).filter(Boolean))].sort((a,b)=>Number(a)-Number(b));
+  e.innerHTML = '<option value="">Semua kelas</option>' + daftar.map(k=>`<option value="${jdEsc(k)}">Kelas ${jdEsc(k)}</option>`).join('');
   e.value = daftar.includes(prev) ? prev : '';
 }
 function kpGantiKelas(){ kpRender(); }
@@ -12802,11 +12801,9 @@ async function kpCetakHadir(){
   const baris = jdBarisUrut(j.baris);
   const ttdKepala = await ambilTtd('kepala_pkbm', '');
   const judul = { 'UTS':'DAFTAR HADIR PESERTA UJIAN TENGAH SEMESTER', 'UAS':'DAFTAR HADIR PESERTA UJIAN AKHIR SEMESTER', 'Ulangan Harian':'DAFTAR HADIR PESERTA ULANGAN HARIAN' }[j.jenis_ujian] || 'DAFTAR HADIR PESERTA UJIAN';
-  // Semua kelas: gabung per tingkat (7, 8, 9, 10, 11, 12) tanpa pemisahan A/B maupun jurusan.
-  // Satu kelas dipilih: daftar hanya untuk kelas itu, dengan nama kelas persis seperti di data siswa.
-  const kelasPilih = kpKelasAktif();
+  // Gabung per tingkat (7, 8, 9, 10, 11, 12) tanpa pemisahan A/B maupun jurusan.
   const grup = new Map();
-  daftar.forEach(s=>{ const k = kelasPilih ? kelasPilih : (String(s.kelas||'').match(/^\d+/)||['-'])[0]; if(!grup.has(k)) grup.set(k, []); grup.get(k).push(s); });
+  daftar.forEach(s=>{ const k = kpTingkat(s.kelas) || '-'; if(!grup.has(k)) grup.set(k, []); grup.get(k).push(s); });
   const tingkat = [...grup.keys()].sort((a,b)=>String(a).localeCompare(String(b),'id',{numeric:true}));
   const titik = '..............................................';
   const halaman = [];
