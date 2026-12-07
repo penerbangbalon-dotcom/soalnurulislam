@@ -522,8 +522,8 @@ async function verifikasiSiswa(nisn, pin, kolomTambahan) {
 // IKUTI UTS / IKUTI UAS (jendela siswa)
 // Siswa memasukkan NISN (+PIN) lalu melihat paket UTS atau UAS yang SUDAH DIBUKA dan sesuai dengan
 // kelas + program (Paket B / Paket C) + jurusan (IPA / IPS bila paketnya khusus jurusan) miliknya,
-// satu baris per mata pelajaran. Kode akses hanya dikirim untuk paket yang masih boleh dikerjakan siswa itu,
-// sehingga siswa tidak perlu mengetik kode: cukup memilih mata pelajaran, lalu langsung masuk ke paketnya.
+// satu baris per mata pelajaran. Kode akses TIDAK dikirim ke browser: siswa tetap wajib mengetik kode akses
+// mata pelajaran yang dipilih (dicek di mulai-ujian), termasuk siswa yang diizinkan Super Admin.
 // ---------------------------------------------------------------------------
 const KELAS_ANGKA_KE_ROMAWI = { '7': 'VII', '8': 'VIII', '9': 'IX', '10': 'X', '11': 'XI', '12': 'XII' };
 const JENIS_IKUTI = { UTS: 'UTS', UAS: 'UAS' };
@@ -576,9 +576,9 @@ async function daftarUjianSiswa(nisn, siswa, jenis) {
     if (!sesi) {
       const syarat = await cekSyaratKehadiran(nisn, { ...p, jenis_ujian: jns, program: prof.program }, siswa, cacheHadir);
       if (!syarat.ok) { item.status = 'terkunci_hadir'; item.pesan = syarat.pesan; }
-      else { item.status = 'tersedia'; item.kode_akses = p.kode_akses; }
+      else { item.status = 'tersedia'; }
     }
-    else if (sesi.status === 'berlangsung') { item.status = 'berlangsung'; item.kode_akses = p.kode_akses; }
+    else if (sesi.status === 'berlangsung') { item.status = 'berlangsung'; }
     else if (sesi.status === 'selesai') item.status = 'menunggu_nilai';
     else { item.status = 'selesai'; item.nilai = sesi.total_skor != null ? Number(sesi.total_skor) : null; }
     hasil.push(item);

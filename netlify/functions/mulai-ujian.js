@@ -80,6 +80,13 @@ exports.handler = async function (event) {
       return { statusCode: 404, body: JSON.stringify({ error: 'Kode akses tidak ditemukan atau ujian belum dibuka' }) };
     }
 
+    // Bila siswa memilih mata pelajaran lewat tab Ikuti UTS / UAS, kode yang diketik harus milik mata pelajaran itu.
+    const paketDipilih = body.paket_id == null ? '' : String(body.paket_id).trim();
+    if (paketDipilih && String(paket.id) !== paketDipilih) {
+      await catatGagal(kunciNisn, kunciIp);
+      return { statusCode: 403, body: JSON.stringify({ error: 'Kode akses tidak sesuai dengan mata pelajaran yang kamu pilih. Periksa kembali kodenya.' }) };
+    }
+
     // 2. Cari data siswa dari tabel siswa (aplikasi absensi)
     const siswaList = await sb(`${TABEL_SISWA}?${KOLOM_NISN}=eq.${encodeURIComponent(nisn.trim())}&select=${KOLOM_NISN},${KOLOM_NAMA_SISWA}${KOLOM_PIN ? ',' + KOLOM_PIN : ''}${TABEL_SISWA === 'students' ? '&status=eq.AKTIF' : ''}`);
     const siswa = siswaList && siswaList[0];
