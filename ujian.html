@@ -170,7 +170,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
       <div class="error" id="masuk-error"></div>
     </div>
 
-    <!-- PANEL IKUTI UTS / UAS: siswa memasukkan NISN (+PIN), memilih mata pelajaran, lalu WAJIB mengetik kode akses mapel itu -->
+    <!-- PANEL IKUTI UTS / UAS: siswa cukup NISN (+PIN), lalu memilih mata pelajaran; kode akses terisi otomatis -->
     <div class="card hidden" id="panel-jenis">
       <p id="jn-intro" style="margin:0 0 12px;color:var(--ink-soft);font-size:14px;"></p>
       <div style="margin-bottom:14px;">
@@ -482,7 +482,7 @@ function gantiMode(m){
   if(jenis){
     isi('jn-nisn',nisnSumber); isi('jn-pin',pinSumber);
     const J = m.toUpperCase();
-    document.getElementById('jn-intro').textContent = `Masukkan NISN, lalu pilih mata pelajaran ${J} yang sudah dibuka untuk kelasmu. Untuk memulai, kamu tetap harus mengetik kode akses ujian mata pelajaran tersebut (kode diberikan oleh pengawas / guru).`;
+    document.getElementById('jn-intro').textContent = `Masukkan NISN, lalu pilih mata pelajaran ${J} yang sudah dibuka untuk kelasmu. Kamu tidak perlu mengetik kode akses: kamu langsung masuk ke paket ujian sesuai mata pelajaran yang kamu pilih.`;
     document.getElementById('btn-cek-jenis').textContent = `Lihat Mata Pelajaran ${J}`;
     document.getElementById('jn-error').textContent = ''; document.getElementById('jn-daftar').innerHTML = '';
     jenisDaftar = [];
@@ -515,9 +515,8 @@ async function cekUjianJenis(){
     box.innerHTML = sapa + `<p style="margin:0 0 10px;color:var(--ink-soft);font-size:14px;">Pilih mata pelajaran ${jenis} yang akan kamu kerjakan sekarang:</p>` + jenisDaftar.map((d,i)=>{
       const ket = [smtTeks(d.semester), d.tahun_ajaran].filter(Boolean).join(' ');
       let aksi = '';
-      const kolomKode = `<label style="margin-top:10px;display:block;">Kode Akses ${escapeHtml(d.mapel)}</label><input type="text" id="jn-kode-${i}" placeholder="Ketik kode akses mapel ini" autocomplete="off" style="text-transform:uppercase;" onkeydown="if(event.key==='Enter'){mulaiDariDaftar(${i});}" />`;
-      if(d.status==='tersedia') aksi = kolomKode + `<button class="btn" style="width:100%;justify-content:center;margin-top:8px;" onclick="mulaiDariDaftar(${i})">Mulai ${escapeHtml(d.jenis)} ${escapeHtml(d.mapel)} (${d.durasi_menit} menit)</button>`;
-      else if(d.status==='berlangsung') aksi = kolomKode + `<button class="btn" style="width:100%;justify-content:center;margin-top:8px;" onclick="mulaiDariDaftar(${i})">Lanjutkan ${escapeHtml(d.jenis)} ${escapeHtml(d.mapel)}</button>`;
+      if(d.status==='tersedia') aksi = `<button class="btn" style="width:100%;justify-content:center;margin-top:8px;" onclick="mulaiDariDaftar(${i})">Mulai ${escapeHtml(d.jenis)} ${escapeHtml(d.mapel)} (${d.durasi_menit} menit)</button>`;
+      else if(d.status==='berlangsung') aksi = `<button class="btn" style="width:100%;justify-content:center;margin-top:8px;" onclick="mulaiDariDaftar(${i})">Lanjutkan ${escapeHtml(d.jenis)} ${escapeHtml(d.mapel)}</button>`;
       else if(d.status==='terkunci_hadir') aksi = `<div style="margin-top:8px;padding:10px 12px;border-radius:10px;background:#FDECEA;color:#9B1C1C;font-size:14px;"><b>&#128274; Belum bisa mengikuti ujian ini.</b><br>${escapeHtml(d.pesan||'Kehadiranmu belum memenuhi syarat minimal. Hubungi guru atau wali kelas.')}</div>`;
       else if(d.status==='menunggu_nilai') aksi = '<div style="margin-top:6px;color:#7A5300;">Jawabanmu sudah dikumpulkan dan menunggu penilaian essay oleh guru.</div>';
       else aksi = `<div style="margin-top:6px;color:#1E6B3A;font-weight:600;">&#10003; Sudah dikerjakan${d.nilai!=null ? ` &bull; Nilai: ${String(Math.round(d.nilai*10)/10).replace('.',',')}` : ''}</div>`;
@@ -529,22 +528,18 @@ async function cekUjianJenis(){
     btn.disabled = false; btn.textContent = `Lihat Mata Pelajaran ${jenis}`;
   }
 }
-// Masuk ke paket mata pelajaran yang dipilih. Siswa WAJIB mengetik kode akses mapel itu (kode tidak dikirim server ke browser).
-// Kesalahan (mis. kode salah / ujian ditutup) ditampilkan di panel ini.
+// Langsung masuk ke paket mata pelajaran yang dipilih. Kesalahan (mis. ujian ditutup) ditampilkan di panel ini.
 async function mulaiDariDaftar(i){
-  const d = jenisDaftar[i]; if(!d || !d.paket_id) return;
+  const d = jenisDaftar[i]; if(!d || !d.kode_akses) return;
   const nisn = document.getElementById('jn-nisn').value.trim();
   const pin = document.getElementById('jn-pin').value.trim();
   const err = document.getElementById('jn-error');
   err.textContent = '';
-  const inKode = document.getElementById('jn-kode-'+i);
-  const kode_akses = inKode ? inKode.value.trim().toUpperCase() : '';
-  if(!kode_akses){ err.textContent = `Masukkan kode akses ujian ${d.mapel} terlebih dahulu.`; if(inKode) inKode.focus(); return; }
   if(d.status==='tersedia' && !confirm(`Mulai ${d.jenis} ${d.mapel} sekarang? Waktu ${d.durasi_menit} menit langsung berjalan dan tidak bisa dihentikan.`)) return;
   siapkanAlarm();
   document.querySelectorAll('#jn-daftar button').forEach(b=>b.disabled=true);
   try{
-    const res = await fetch('/api/mulai-ujian', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ kode_akses, nisn, pin, paket_id: d.paket_id }) });
+    const res = await fetch('/api/mulai-ujian', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ kode_akses: d.kode_akses, nisn, pin }) });
     const data = await res.json();
     if(!res.ok) throw new Error(data.error || 'Gagal memuat ujian');
     sesiData = data;
