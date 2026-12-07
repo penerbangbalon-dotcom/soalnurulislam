@@ -1052,6 +1052,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
             <input type="number" id="kp-min" min="0" max="100" value="0" onchange="kpTerapkanSyarat()" />
             <small class="muted">0 = semua siswa boleh dicetak. Siswa di bawah syarat tidak dicentang otomatis.</small>
             <label style="display:flex;gap:6px;align-items:flex-start;margin:10px 0 0;font-size:13px;"><input type="checkbox" id="kp-kunci" style="width:auto;margin-top:3px;"> <span><b>Berlakukan juga di jendela siswa</b> &mdash; siswa di bawah syarat tidak bisa memulai ujian meskipun punya kode akses.</span></label>
+            <label style="display:flex;gap:6px;align-items:flex-start;margin:6px 0 0;font-size:13px;"><input type="checkbox" id="kp-blokir-kosong" style="width:auto;margin-top:3px;" onchange="kpTerapkanSyarat()"> <span><b>Blokir juga siswa tanpa data absensi</b> &mdash; siswa yang tidak punya catatan absensi pada periode ini dianggap belum memenuhi syarat (Super Admin tetap bisa mengizinkan).</span></label>
             <button class="btn outline" style="margin-top:8px;" onclick="kpSimpanSyarat()">&#128274; Simpan Syarat ke Jadwal</button>
             <small class="muted" id="kp-syarat-info" style="display:block;margin-top:4px;"></small></div>
           <div class="field"><label>Ukuran kartu (A4)</label>
@@ -1065,14 +1066,14 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="btn outline" onclick="kpMuat()">&#8635; Muat Ulang Siswa &amp; Absensi</button>
               <button class="btn gold" onclick="kpCetak()">&#128424; Cetak Kartu Terpilih</button>
-              <button class="btn outline" onclick="kpCetak(true)" title="Cetak kartu hanya untuk siswa yang tampil pada kolom cari (centang diabaikan)">&#128269; Cetak Hasil Pencarian</button>
+              <button class="btn outline" onclick="kpCetak(true)" title="Cetak kartu untuk semua siswa yang sedang tampil sesuai filter kelas / status / pencarian (centang diabaikan)">&#128269; Cetak Hasil Filter</button>
             </div></div>
         </div>
         <p class="muted" id="kp-info" style="margin:10px 0 0;"></p>
       </div>
       <div class="card">
         <h3 style="margin:0 0 4px;">Daftar Hadir Peserta Ujian (cetak &amp; tanda tangan)</h3>
-        <p class="muted" style="margin:0 0 10px;">Hanya memuat siswa yang <b>dicentang</b> pada tabel di bawah dan <b>memenuhi syarat kehadiran</b> atau <b>diizinkan Super Admin</b>.
+        <p class="muted" style="margin:0 0 10px;">Memuat siswa yang <b>memenuhi syarat kehadiran</b> atau <b>diizinkan Super Admin</b>; bila filter <b>Kelas</b> pada tabel di bawah dipilih, hanya kelas itu yang dicetak. Tidak terpengaruh centang kartu maupun status sudah dicetak.
           Daftar digabung per tingkat kelas (mis. Kelas 7 tanpa pemisahan A/B, Kelas 10&ndash;12 tanpa pemisahan jurusan), urut abjad,
           satu daftar untuk tiap hari ujian. Mata pelajaran dikosongkan agar bisa diketik manual.</p>
         <div class="grid3">
@@ -1084,12 +1085,29 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
       </div>
       <div class="card" style="overflow-x:auto;">
         <div class="toolbar" style="margin-bottom:10px;">
-          <input type="text" id="kp-cari" placeholder="Cari nama / NISN / kelas siswa..." style="max-width:340px;flex:1;min-width:200px;" oninput="kpRender()" />
+          <input type="text" id="kp-cari" placeholder="Cari nama / NISN / kelas siswa..." style="max-width:300px;flex:1;min-width:180px;" oninput="kpRender()" />
+          <select id="kp-kelas" onchange="kpRender()" title="Tampilkan satu kelas saja" style="max-width:170px;"><option value="">Semua kelas</option></select>
+          <select id="kp-status" onchange="kpRender()" title="Saring menurut status" style="max-width:210px;">
+            <option value="">Semua status</option>
+            <option value="belum_cetak">Belum dicetak</option>
+            <option value="sudah_cetak">Sudah dicetak</option>
+            <option value="bawah">Di bawah syarat</option>
+            <option value="diizinkan">Diizinkan Super Admin</option>
+            <option value="memenuhi">Memenuhi syarat</option>
+            <option value="tanpa_data">Belum ada data absensi</option>
+          </select>
+          <button class="btn outline" style="padding:6px 10px;font-size:13px;" onclick="kpResetFilter()" title="Hapus pencarian dan filter">&#10006; Reset filter</button>
           <span class="muted" id="kp-cari-info"></span>
         </div>
+        <div class="toolbar" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;align-items:center;">
+          <span id="kp-ringkas" class="muted" style="font-size:13px;"></span>
+          <button class="btn outline" style="padding:5px 10px;font-size:12.5px;" onclick="kpCentangBelumCetak()" title="Centang siswa yang memenuhi syarat dan belum dicetak (pada filter yang tampil)">&#9745; Centang yang belum dicetak</button>
+          <button class="btn outline" style="padding:5px 10px;font-size:12.5px;" onclick="kpResetCetak()" title="Hapus tanda sudah dicetak (pada filter yang tampil)">&#8634; Reset status cetak</button>
+          <label style="display:inline-flex;gap:5px;align-items:center;font-size:12.5px;"><input type="checkbox" id="kp-auto-lepas" checked style="width:auto;"> Hilangkan centang otomatis setelah dicetak</label>
+        </div>
         <table>
-          <thead><tr><th style="width:34px;"><input type="checkbox" id="kp-semua" checked style="width:auto;" onchange="kpPilihSemua(this.checked)"></th><th>No. Peserta</th><th>Nama</th><th>NISN</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>% Hadir</th><th>Status</th><th class="super-only hidden">Izin Ujian</th></tr></thead>
-          <tbody id="kp-body"><tr><td colspan="12" class="muted">Pilih jadwal ujian terlebih dahulu.</td></tr></tbody>
+          <thead><tr><th style="width:34px;"><input type="checkbox" id="kp-semua" checked style="width:auto;" onchange="kpPilihSemua(this.checked)"></th><th>No. Peserta</th><th>Nama</th><th>NISN</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>% Hadir</th><th>Status</th><th>Kartu</th><th class="super-only hidden">Izin Ujian</th></tr></thead>
+          <tbody id="kp-body"><tr><td colspan="13" class="muted">Pilih jadwal ujian terlebih dahulu.</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -12739,7 +12757,7 @@ function jdExcel(){
 }
 
 // ---------- KARTU PESERTA UJIAN (data siswa & kehadiran dari absensi) ----------
-let kp = { jadwal:null, siswa:[], izin:new Map(), izinAda:true }, kpIdPilih = null, kpToken = 0;
+let kp = { jadwal:null, siswa:[], izin:new Map(), izinAda:true, dicetak:{} }, kpIdPilih = null, kpToken = 0;
 async function kpBuka(){
   await jdMuatTersimpan();
   const sel = jdEl('kp-jadwal'), prev = kpIdPilih || sel.value;
@@ -12763,7 +12781,10 @@ function kpPilihJadwal(){
     if(sy.akhir) jdEl('kp-akhir').value = sy.akhir;
     jdEl('kp-min').value = Number(sy.min) || 0;
     jdEl('kp-kunci').checked = !!sy.aktif;
-  } else { jdEl('kp-min').value = 0; jdEl('kp-kunci').checked = false; }
+    jdEl('kp-blokir-kosong').checked = !!sy.blokir_tanpa_data;
+  } else { jdEl('kp-min').value = 0; jdEl('kp-kunci').checked = false; jdEl('kp-blokir-kosong').checked = false; }
+  kpMuatDicetak();
+  jdEl('kp-cari').value = ''; jdEl('kp-status').value = ''; jdEl('kp-kelas').value = '';
   kpInfoSyarat();
   kpMuat();
 }
@@ -12785,7 +12806,7 @@ async function kpIzinkan(i, izinkan){
   try{
     await panggilKelolaUser({ action:'izin-hadir', jadwal_id:kp.jadwal.id, nisn:s.nisn, nama:s.nama, izinkan, alasan });
     if(izinkan) kp.izin.set(String(s.nisn), alasan); else kp.izin.delete(String(s.nisn));
-    kpTerapkanSyarat(false);
+    s.pilih = izinkan ? !kpSudahCetak(s) : false;
     kpRender();
   }catch(e){ alert('Gagal: '+e.message); }
 }
@@ -12793,8 +12814,8 @@ function kpInfoSyarat(){
   const el = jdEl('kp-syarat-info'); if(!el) return;
   const sy = kp.jadwal && kp.jadwal.pengaturan && kp.jadwal.pengaturan.syarat_hadir;
   el.textContent = sy && sy.aktif && Number(sy.min)>0
-    ? `Tersimpan: siswa dengan kehadiran di bawah ${sy.min}% (absensi ${sy.awal} s/d ${sy.akhir}) tidak bisa memulai ujian ${kp.jadwal.jenis_ujian} ${kp.jadwal.program}${kp.jadwal.kelas==='SEMUA' ? '' : ' kelas '+kp.jadwal.kelas}.`
-    : 'Belum ada syarat kehadiran yang diberlakukan di jendela siswa untuk jadwal ini.';
+    ? `Tersimpan & BERLAKU di jendela siswa: kehadiran di bawah ${sy.min}% (absensi ${sy.awal} s/d ${sy.akhir})${sy.blokir_tanpa_data ? ' atau tanpa data absensi' : ''} tidak bisa memulai ujian ${kp.jadwal.jenis_ujian} ${kp.jadwal.program}${kp.jadwal.kelas==='SEMUA' ? '' : ' kelas '+kp.jadwal.kelas}.`
+    : 'PERHATIAN: belum ada syarat kehadiran yang diberlakukan di jendela siswa untuk jadwal ini, jadi semua siswa yang punya kode akses bisa masuk ujian. Centang "Berlakukan juga di jendela siswa" lalu klik "Simpan Syarat ke Jadwal".';
 }
 async function kpSimpanSyarat(){
   const j = kp.jadwal; if(!j) return alert('Pilih jadwal ujian terlebih dahulu.');
@@ -12806,7 +12827,7 @@ async function kpSimpanSyarat(){
     if(!awal || !akhir || awal>akhir) return alert('Periode absensi belum valid. Isi "Absensi dari tanggal" dan "sampai tanggal".');
     if(!confirm(`Berlakukan syarat kehadiran minimal ${min}% di jendela siswa?\n\nSiswa ${j.program}${j.kelas==='SEMUA' ? '' : ' kelas '+j.kelas} dengan kehadiran di bawah ${min}% (absensi ${awal} s/d ${akhir}) TIDAK akan bisa memulai ujian ${j.jenis_ujian}, meskipun punya kode akses.\nSiswa yang sudah mulai mengerjakan tidak terganggu.`)) return;
   }
-  const pengaturan = { ...(j.pengaturan||{}), syarat_hadir:{ aktif:kunci && min>0, min, awal, akhir } };
+  const pengaturan = { ...(j.pengaturan||{}), syarat_hadir:{ aktif:kunci && min>0, min, awal, akhir, blokir_tanpa_data: !!jdEl('kp-blokir-kosong').checked } };
   const { error } = await supa.from('jadwal_ujian').update({ pengaturan, updated_at:new Date().toISOString() }).eq('id', j.id);
   if(error) return alert('Gagal menyimpan syarat: '+error.message);
   j.pengaturan = pengaturan;
@@ -12818,8 +12839,9 @@ function kpJurusan(kelas){ const m = String(kelas||'').match(/\b(IPA|IPS)\b/i); 
 async function kpMuat(){
   const j = kp.jadwal; if(!j) return;
   const token = ++kpToken;
+  const lama = kp.siswa.length ? new Map(kp.siswa.map(s=>[String(s.nisn), !!s.pilih])) : null;   // muat ulang tidak menghapus pilihan manual
   const tb = jdEl('kp-body'), info = jdEl('kp-info');
-  tb.innerHTML = '<tr><td colspan="12" class="muted">Memuat siswa dari absensi...</td></tr>'; info.textContent = '';
+  tb.innerHTML = '<tr><td colspan="13" class="muted">Memuat siswa dari absensi...</td></tr>'; info.textContent = '';
   const progEnum = j.program==='Paket C' ? 'PAKET_C' : 'PAKET_B';
   let res = await ambilSemuaBaris(()=>supa.from('students').select('id, nisn, nipd, nama, kelas, program, foto_url, status').eq('status','AKTIF').eq('program', progEnum).order('nama'));
   if(res.error) res = await ambilSemuaBaris(()=>supa.from('students').select('id, nisn, nama, kelas, program, status').eq('status','AKTIF').eq('program', progEnum).order('nama'));
@@ -12852,66 +12874,151 @@ async function kpMuat(){
     const angka = (String(s.kelas||'').match(/^\d+/)||[''])[0]; cacah[angka] = (cacah[angka]||0)+1;
     return { ...s, jur:kpJurusan(s.kelas), abs:peta.get(s.nisn)||null, nomor:`${JD_KODE[j.jenis_ujian]||'UJ'}-${angka}-${String(cacah[angka]).padStart(3,'0')}`, pilih:true };
   });
+  kp.lama = lama;
   kpTerapkanSyarat(false);
   await kpMuatIzin();
   if(token!==kpToken) return;
   kpTerapkanSyarat(false);   // siswa yang diizinkan Super Admin ikut tercentang
+  kp.lama = null;
+  kpIsiKelas();
   kpRender();
   info.textContent = `${kp.siswa.length} siswa aktif ${j.program}${j.kelas==='SEMUA' ? '' : ' kelas '+j.kelas}.` + (pesanAbs ? ' '+pesanAbs : '');
 }
-function kpTerapkanSyarat(render){
+// ----- status syarat per siswa -----
+function kpBawah(s){
   const min = Number(jdEl('kp-min').value) || 0;
-  kp.siswa.forEach(s=>{ s.pilih = !(min>0 && s.abs && s.abs.persentase!=null && Number(s.abs.persentase) < min) || kp.izin.has(String(s.nisn)); });
+  if(!(min>0)) return false;
+  const a = s.abs;
+  if(a && a.persentase!=null) return Number(a.persentase) < min;
+  return !!jdEl('kp-blokir-kosong').checked;     // tanpa data absensi: dianggap di bawah syarat bila opsi blokir dicentang
+}
+function kpLolos(s){ return !kpBawah(s) || kp.izin.has(String(s.nisn)); }
+function kpSudahCetak(s){ return !!kp.dicetak[String(s.nisn)]; }
+function kpStatusKode(s){
+  const bawah = kpBawah(s), a = s.abs;
+  if(bawah) return kp.izin.has(String(s.nisn)) ? 'diizinkan' : 'bawah';
+  return (a && a.persentase!=null) ? 'memenuhi' : 'tanpa_data';
+}
+function kpTerapkanSyarat(render){
+  kp.siswa.forEach(s=>{
+    const lolos = kpLolos(s);
+    if(kp.lama && kp.lama.has(String(s.nisn))) s.pilih = lolos && kp.lama.get(String(s.nisn));   // muat ulang: pertahankan pilihan manual
+    else s.pilih = lolos && !kpSudahCetak(s);                                                    // awal: yang sudah dicetak tidak dicentang lagi
+  });
   if(render!==false) kpRender();
 }
-function kpRender(){
-  const tb = jdEl('kp-body'), min = Number(jdEl('kp-min').value) || 0;
-  if(!kp.siswa.length){ tb.innerHTML = '<tr><td colspan="12" class="muted">Tidak ada siswa aktif yang cocok dengan jadwal ini (cek Program dan Kelas siswa di aplikasi absensi).</td></tr>'; return; }
-  const kata = (jdEl('kp-cari') ? jdEl('kp-cari').value : '').toLowerCase().split(/\s+/).filter(Boolean);
-  const tampil = kp.siswa.map((s,i)=>({ s, i })).filter(({ s })=>{
+// ----- filter (pencarian + kelas + status) dipakai tabel, centang semua, dan cetak hasil filter -----
+function kpFilterAktif(){ return !!((jdEl('kp-cari').value||'').trim() || jdEl('kp-kelas').value || jdEl('kp-status').value); }
+function kpFilterList(){
+  const kata = (jdEl('kp-cari').value||'').toLowerCase().split(/\s+/).filter(Boolean);
+  const kel = jdEl('kp-kelas').value, st = jdEl('kp-status').value;
+  return kp.siswa.map((s,i)=>({ s, i })).filter(({ s })=>{
+    if(kel && s.kelas!==kel) return false;
+    if(st){
+      if(st==='belum_cetak' && kpSudahCetak(s)) return false;
+      if(st==='sudah_cetak' && !kpSudahCetak(s)) return false;
+      if(['bawah','diizinkan','memenuhi','tanpa_data'].includes(st) && kpStatusKode(s)!==st) return false;
+    }
     if(!kata.length) return true;
     const tx = [s.nama, s.nisn, s.nipd, s.kelas, s.nomor].map(x=>String(x||'').toLowerCase()).join(' ');
     return kata.every(k=>tx.includes(k));
   });
-  const infoCari = jdEl('kp-cari-info'); if(infoCari) infoCari.textContent = kata.length ? `${tampil.length} dari ${kp.siswa.length} siswa` : '';
-  if(!tampil.length){ tb.innerHTML = '<tr><td colspan="12" class="muted">Tidak ada siswa yang cocok dengan pencarian.</td></tr>'; jdEl('kp-semua').checked = false; return; }
+}
+function kpTampilIdx(){ return kpFilterList().map(x=>x.s); }
+function kpIsiKelas(){
+  const sel = jdEl('kp-kelas'), prev = sel.value;
+  const daftar = [...new Set(kp.siswa.map(s=>String(s.kelas||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id',{numeric:true}));
+  sel.innerHTML = '<option value="">Semua kelas</option>' + daftar.map(k=>`<option value="${jdEsc(k)}">${jdEsc(k)} (${kp.siswa.filter(s=>s.kelas===k).length})</option>`).join('');
+  sel.value = daftar.includes(prev) ? prev : '';
+}
+function kpResetFilter(){ jdEl('kp-cari').value=''; jdEl('kp-kelas').value=''; jdEl('kp-status').value=''; kpRender(); }
+function kpTglPendek(iso){ try{ return new Date(iso).toLocaleDateString('id-ID',{ day:'numeric', month:'short' }); }catch(e){ return ''; } }
+// ----- status "sudah dicetak" (disimpan di jadwal supaya sama di semua perangkat; cadangan di browser) -----
+function kpKunciLokal(){ return 'kp-dicetak-'+(kp.jadwal ? kp.jadwal.id : ''); }
+function kpMuatDicetak(){
+  let lokal = {};
+  try{ lokal = JSON.parse(localStorage.getItem(kpKunciLokal())||'{}') || {}; }catch(e){}
+  const db = (kp.jadwal && kp.jadwal.pengaturan && kp.jadwal.pengaturan.kartu_dicetak) || {};
+  kp.dicetak = { ...lokal, ...db };
+}
+async function kpSimpanDicetak(){
+  const j = kp.jadwal; if(!j) return;
+  try{ localStorage.setItem(kpKunciLokal(), JSON.stringify(kp.dicetak)); }catch(e){}
+  try{
+    let terbaru = j.pengaturan || {};
+    try{ const r = await supa.from('jadwal_ujian').select('pengaturan').eq('id', j.id).single(); if(r.data && r.data.pengaturan) terbaru = r.data.pengaturan; }catch(e){}
+    const gabung = { ...(terbaru.kartu_dicetak||{}), ...kp.dicetak };
+    Object.keys(gabung).forEach(k=>{ if(!kp.dicetak[k]) delete gabung[k]; });   // yang direset tidak ikut kembali
+    const pengaturan = { ...terbaru, kartu_dicetak: gabung };
+    const { error } = await supa.from('jadwal_ujian').update({ pengaturan }).eq('id', j.id);
+    if(error) throw error;
+    j.pengaturan = pengaturan;
+    const t = jdTersimpan.find(x=>x.id===j.id); if(t) t.pengaturan = pengaturan;
+  }catch(e){ console.warn('Status cetak hanya tersimpan di browser ini:', e && e.message); }
+}
+async function kpTandaiDicetak(list){
+  const waktu = new Date().toISOString(), lepas = jdEl('kp-auto-lepas').checked;
+  list.forEach(s=>{ kp.dicetak[String(s.nisn)] = waktu; if(lepas) s.pilih = false; });
+  kpRender();
+  await kpSimpanDicetak();
+}
+function kpCentangBelumCetak(){
+  const tampil = kpFilterList();
+  if(!tampil.length) return alert('Tidak ada siswa pada tampilan saat ini.');
+  tampil.forEach(({ s })=>{ s.pilih = kpLolos(s) && !kpSudahCetak(s); });
+  kpRender();
+}
+async function kpResetCetak(){
+  const tampil = kpFilterList().map(x=>x.s).filter(kpSudahCetak);
+  if(!tampil.length) return alert('Tidak ada siswa bertanda sudah dicetak pada tampilan saat ini.');
+  if(!confirm(`Hapus tanda "sudah dicetak" untuk ${tampil.length} siswa pada tampilan saat ini?\n\nSiswa tersebut akan dicentang kembali bila memenuhi syarat.`)) return;
+  tampil.forEach(s=>{ delete kp.dicetak[String(s.nisn)]; s.pilih = kpLolos(s); });
+  kpRender();
+  await kpSimpanDicetak();
+}
+function kpRender(){
+  const tb = jdEl('kp-body');
+  if(!kp.siswa.length){ tb.innerHTML = '<tr><td colspan="13" class="muted">Tidak ada siswa aktif yang cocok dengan jadwal ini (cek Program dan Kelas siswa di aplikasi absensi).</td></tr>'; jdEl('kp-ringkas').textContent=''; return; }
+  const tampil = kpFilterList();
+  const infoCari = jdEl('kp-cari-info'); if(infoCari) infoCari.textContent = kpFilterAktif() ? `${tampil.length} dari ${kp.siswa.length} siswa` : '';
+  const nDicetak = kp.siswa.filter(kpSudahCetak).length, nPilih = kp.siswa.filter(s=>s.pilih).length;
+  jdEl('kp-ringkas').innerHTML = `Dicentang: <b>${nPilih}</b> &bull; Sudah dicetak: <b>${nDicetak}</b> &bull; Belum dicetak: <b>${kp.siswa.length-nDicetak}</b> (dari ${kp.siswa.length} siswa)`;
+  if(!tampil.length){ tb.innerHTML = '<tr><td colspan="13" class="muted">Tidak ada siswa yang cocok dengan pencarian / filter.</td></tr>'; jdEl('kp-semua').checked = false; return; }
+  const syaratAktif = !!(kp.jadwal && kp.jadwal.pengaturan && kp.jadwal.pengaturan.syarat_hadir && kp.jadwal.pengaturan.syarat_hadir.aktif);
   tb.innerHTML = tampil.map(({ s, i })=>{
-    const a = s.abs, bawah = min>0 && a && a.persentase!=null && Number(a.persentase) < min;
-    const syaratAktif = !!(kp.jadwal && kp.jadwal.pengaturan && kp.jadwal.pengaturan.syarat_hadir && kp.jadwal.pengaturan.syarat_hadir.aktif);
-    const diizinkan = kp.izin.has(String(s.nisn));
-    return `<tr${bawah?' style="background:#FFF1F0;"':''}>
+    const a = s.abs, bawah = kpBawah(s), diizinkan = kp.izin.has(String(s.nisn)), cetak = kp.dicetak[String(s.nisn)];
+    const status = !a ? ('<span class="muted">Belum ada data absensi</span>' + (bawah && !diizinkan ? '<br><span style="color:var(--red);font-weight:600;">Diblokir (tanpa data)</span>' : ''))
+      : bawah ? (diizinkan ? '<span style="color:#1F5A25;font-weight:600;">Di bawah syarat &mdash; diizinkan Super Admin</span>'+(kp.izin.get(String(s.nisn)) ? '<br><small class="muted">'+jdEsc(kp.izin.get(String(s.nisn)))+'</small>' : '') : '<span style="color:var(--red);font-weight:600;">Di bawah syarat</span>')
+      : 'Memenuhi';
+    const kolomKartu = `${cetak ? `<span style="color:#1F5A25;font-weight:600;white-space:nowrap;">&#10003; Dicetak ${jdEsc(kpTglPendek(cetak))}</span><br>` : '<span class="muted">Belum dicetak</span><br>'}<button class="btn outline" style="padding:2px 8px;font-size:11.5px;margin-top:3px;" onclick="kpCetak(false,[${i}])" title="Cetak kartu siswa ini saja">&#128424; ${cetak ? 'Cetak ulang' : 'Cetak'}</button>`;
+    return `<tr${bawah&&!diizinkan?' style="background:#FFF1F0;"':''}>
       <td><input type="checkbox" ${s.pilih?'checked':''} style="width:auto;" onchange="kpPilih(${i},this.checked)"></td>
       <td>${jdEsc(s.nomor)}</td><td>${jdEsc(s.nama)}</td><td>${jdEsc(s.nisn||'-')}</td><td>${jdEsc(s.kelas)}</td>
       <td>${a ? a.hadir+(a.terlambat||0) : '-'}</td><td>${a ? a.sakit : '-'}</td><td>${a ? a.izin : '-'}</td><td>${a ? a.alpa : '-'}</td>
       <td>${a && a.persentase!=null ? fmtN(a.persentase)+'%' : '-'}</td>
-      <td>${!a ? '<span class="muted">Belum ada data absensi</span>' : bawah ? (diizinkan ? '<span style="color:#1F5A25;font-weight:600;">Di bawah syarat &mdash; diizinkan Super Admin</span>'+(kp.izin.get(String(s.nisn)) ? '<br><small class="muted">'+jdEsc(kp.izin.get(String(s.nisn)))+'</small>' : '') : '<span style="color:var(--red);font-weight:600;">Di bawah syarat</span>') : 'Memenuhi'}</td>
+      <td>${status}</td>
+      <td>${kolomKartu}</td>
       <td class="super-only ${ADALAH_SUPER?'':'hidden'}">${!kp.izinAda ? '<small class="muted">Jalankan migrasi-v27</small>' : (bawah && syaratAktif && !diizinkan) ? `<button class="btn gold" style="padding:4px 10px;font-size:12px;" onclick="kpIzinkan(${i},true)">Boleh Mengikuti</button>` : diizinkan ? `<button class="btn outline" style="padding:4px 10px;font-size:12px;" onclick="kpIzinkan(${i},false)">Cabut Izin</button>` : ''}</td></tr>`;
   }).join('');
   jdEl('kp-semua').checked = tampil.every(({ s })=>s.pilih);
 }
-function kpPilih(i, v){ if(kp.siswa[i]) kp.siswa[i].pilih = v; const v2 = kpTampilIdx(); jdEl('kp-semua').checked = v2.length>0 && v2.every(s=>s.pilih); }
-function kpTampilIdx(){
-  const kata = (jdEl('kp-cari') ? jdEl('kp-cari').value : '').toLowerCase().split(/\s+/).filter(Boolean);
-  return kp.siswa.filter(s=>{ if(!kata.length) return true;
-    const tx = [s.nama, s.nisn, s.nipd, s.kelas, s.nomor].map(x=>String(x||'').toLowerCase()).join(' ');
-    return kata.every(k=>tx.includes(k)); });
+function kpPilih(i, v){
+  if(kp.siswa[i]) kp.siswa[i].pilih = v;
+  const v2 = kpTampilIdx(); jdEl('kp-semua').checked = v2.length>0 && v2.every(s=>s.pilih);
+  const el = jdEl('kp-ringkas'); if(el){ const nD = kp.siswa.filter(kpSudahCetak).length; el.innerHTML = `Dicentang: <b>${kp.siswa.filter(s=>s.pilih).length}</b> &bull; Sudah dicetak: <b>${nD}</b> &bull; Belum dicetak: <b>${kp.siswa.length-nD}</b> (dari ${kp.siswa.length} siswa)`; }
 }
 function kpPilihSemua(v){ kpTampilIdx().forEach(s=>{ s.pilih = v; }); kpRender(); }
 // ---------- DAFTAR HADIR PESERTA UJIAN (cetak, ditandatangani peserta) ----------
 // Hanya siswa yang dicentang DAN (memenuhi syarat kehadiran ATAU diizinkan Super Admin).
 function kpLayakHadir(){
-  const min = Number(jdEl('kp-min').value) || 0;
-  return kp.siswa.filter(s=>{
-    if(!s.pilih) return false;
-    const a = s.abs, bawah = min>0 && a && a.persentase!=null && Number(a.persentase) < min;
-    return !bawah || kp.izin.has(String(s.nisn));
-  });
+  const kel = jdEl('kp-kelas').value;
+  return kp.siswa.filter(s=>(!kel || s.kelas===kel) && kpLolos(s));
 }
 async function kpCetakHadir(){
   const j = kp.jadwal; if(!j) return alert('Pilih jadwal ujian terlebih dahulu.');
   const daftar = kpLayakHadir();
   const info = jdEl('kp-dh-info');
-  if(!daftar.length){ info.textContent = ''; return alert('Tidak ada siswa yang memenuhi syarat / diizinkan dan dicentang.'); }
+  if(!daftar.length){ info.textContent = ''; return alert('Tidak ada siswa yang memenuhi syarat / diizinkan' + (jdEl('kp-kelas').value ? ' pada kelas '+jdEl('kp-kelas').value : '') + '.'); }
   const ruang = (jdEl('kp-dh-ruang').value||'').trim();
   const baris = jdBarisUrut(j.baris);
   const ttdKepala = await ambilTtd('kepala_pkbm', '');
@@ -12939,7 +13046,7 @@ async function kpCetakHadir(){
         <div class="ttd"><div>Pengawas,<div class="sp"></div><div class="garis">(...........................)</div></div><div>${tglTtd()}<br>${blokTtd(SEKOLAH.jabatan_kepala||'Kepala', ttdKepala)}</div></div></section>`);
     });
   });
-  info.textContent = `${daftar.length} siswa, ${tingkat.length} tingkat kelas, ${halaman.length} daftar dicetak (${kp.siswa.length-daftar.length} siswa tidak ikut: tidak dicentang / di bawah syarat dan belum diizinkan).`;
+  info.textContent = `${daftar.length} siswa, ${tingkat.length} tingkat kelas, ${halaman.length} daftar dicetak (${kp.siswa.length-daftar.length} siswa tidak ikut: di bawah syarat dan belum diizinkan${jdEl('kp-kelas').value ? ', atau di luar kelas '+jdEl('kp-kelas').value : ''}).`;
   const win = window.open('', '_blank');
   if(!win) return alert('Pop-up diblokir browser. Izinkan pop-up untuk situs ini lalu coba lagi.');
   win.document.write(`<html><head><title>Daftar Hadir - ${jdEsc(j.judul)}</title><style>
@@ -12960,11 +13067,13 @@ async function kpCetakHadir(){
   ${halaman.join('')}</body></html>`);
   win.document.close();
 }
-async function kpCetak(hanyaPencarian){
+async function kpCetak(hanyaFilter, idxList){
   const j = kp.jadwal; if(!j) return alert('Pilih jadwal ujian terlebih dahulu.');
-  if(hanyaPencarian && !(jdEl('kp-cari').value||'').trim()) return alert('Ketik nama / NISN / kelas pada kolom cari terlebih dahulu.');
-  const dipilih = hanyaPencarian ? kpTampilIdx() : kp.siswa.filter(s=>s.pilih);
-  if(!dipilih.length) return alert('Belum ada siswa yang dicentang.');
+  if(hanyaFilter && !kpFilterAktif()) return alert('Pilih kelas / status, atau ketik nama / NISN pada kolom cari terlebih dahulu.');
+  const dipilih = idxList ? idxList.map(i=>kp.siswa[i]).filter(Boolean) : hanyaFilter ? kpTampilIdx() : kp.siswa.filter(s=>s.pilih);
+  if(!dipilih.length) return alert(hanyaFilter ? 'Tidak ada siswa pada tampilan saat ini.' : 'Belum ada siswa yang dicentang.');
+  const tdkLolos = dipilih.filter(s=>!kpLolos(s)).length;
+  if(tdkLolos && !confirm(`${tdkLolos} siswa di bawah syarat kehadiran dan belum diizinkan ikut tercetak. Tetap cetak?`)) return;
   const baris = jdBarisUrut(j.baris);
   const ttdKepala = await ambilTtd('kepala_pkbm', '');
   const tampilHadir = jdEl('kp-tampil-hadir').checked;
@@ -12999,6 +13108,7 @@ async function kpCetak(hanyaPencarian){
     </div>`;
   }).join('');
   const win = window.open('', '_blank');
+  if(!win) return alert('Pop-up diblokir browser. Izinkan pop-up untuk situs ini lalu coba lagi.');
   win.document.write(`<html><head><title>Kartu Peserta - ${jdEsc(j.judul)}</title><style>
     @page{size:A4;margin:10mm;}
     body{font-family:Arial,sans-serif;margin:0;color:#111;}
@@ -13036,6 +13146,8 @@ async function kpCetak(hanyaPencarian){
   <button onclick="window.print()" style="position:fixed;top:10px;right:10px;">Cetak</button>
   <div class="grid">${kartu}</div></body></html>`);
   win.document.close();
+  await kpTandaiDicetak(dipilih);   // beri tanda "sudah dicetak" (dan lepas centang bila opsinya aktif)
+  jdEl('kp-info').textContent = `${dipilih.length} kartu dikirim ke jendela cetak dan ditandai sudah dicetak. Batal mencetak? Gunakan "Reset status cetak".`;
 }
 </script>
 <script>

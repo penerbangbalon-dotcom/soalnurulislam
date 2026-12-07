@@ -459,11 +459,12 @@ async function cekSyaratKehadiran(nisn, paket, siswaInfo, cache) {
     const prof = profilKelasSiswa(info);
     const cocok = cache.aturan.filter((j) => aturanCocok(j, paket, prof));
     if (!cocok.length) return { ok: true };
+    if (!cache.tanpa) cache.tanpa = new Map();
     for (const j of cocok) {
       const sy = j.pengaturan.syarat_hadir, min = Number(sy.min);
       const kunci = `${j.id}|${nisn}`;
-      let persen;
-      if (cache.persen.has(kunci)) persen = cache.persen.get(kunci);
+      let persen, tanpaData = false;
+      if (cache.persen.has(kunci)) { persen = cache.persen.get(kunci); tanpaData = !!cache.tanpa.get(kunci); }
       else {
         persen = null;
         try {
@@ -477,14 +478,17 @@ async function cekSyaratKehadiran(nisn, paket, siswaInfo, cache) {
             const data = await sb('rpc/tarik_absensi_nilai', { method: 'POST', body: JSON.stringify({ p_start: awal, p_end: akhir, p_program: prof.program, p_kelas: prof.kelas }) });
             const r = (data || []).find((x) => String(x.siswa_nisn) === String(nisn).trim());
             if (r && r.persentase != null) persen = Number(r.persentase);
+            else tanpaData = true;   // absensi terbaca, tetapi siswa ini tidak punya catatan pada periode tersebut
           }
-        } catch (e) { persen = null; }   // gagal membaca absensi: jangan menghalangi siswa
+        } catch (e) { persen = null; tanpaData = false; console.error('Gagal membaca absensi:', e.message); }   // gagal membaca absensi: jangan menghalangi siswa
         cache.persen.set(kunci, persen);
+        cache.tanpa.set(kunci, tanpaData);
       }
-      if (persen != null && persen < min) {
-        // Dibawah syarat. Cek dulu apakah Super Admin sudah memberi izin khusus (tabel izin_syarat_hadir, migrasi-v27).
-        // Izin yang diberikan pada SALAH SATU jadwal yang cocok dengan paket ini berlaku untuk paket tersebut,
-        // jadi siswa tidak tetap terblokir hanya karena ada jadwal lain (mis. jadwal "SEMUA") yang ikut cocok.
+      // Siswa tanpa catatan absensi hanya diblokir bila guru mencentang "Blokir juga siswa tanpa data absensi" saat menyimpan syarat.
+      const kurang = persen != null ? persen < min : (sy.blokir_tanpa_data === true && tanpaData);
+      if (kurang) {
+        // Cek izin khusus Super Admin (tabel izin_syarat_hadir, migrasi-v27). Izin pada SALAH SATU jadwal yang cocok
+        // dengan paket ini berlaku, supaya siswa tidak terblokir hanya karena jadwal lain (mis. "SEMUA") ikut cocok.
         const kIzin = `izin|${String(nisn).trim()}|${cocok.map((x) => x.id).join(',')}`;
         if (!cache.persen.has(kIzin)) {
           let ada = false;
@@ -497,7 +501,10 @@ async function cekSyaratKehadiran(nisn, paket, siswaInfo, cache) {
         }
         if (cache.persen.get(kIzin)) return { ok: true, diizinkan: true };
         const fm = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
-        return { ok: false, persen, min, pesan: `Kehadiranmu ${fm(persen)}% belum memenuhi syarat minimal ${fm(min)}% untuk mengikuti ${paket.jenis_ujian}. Silakan hubungi guru atau wali kelas.` };
+        const pesan = persen != null
+          ? `Kehadiranmu ${fm(persen)}% belum memenuhi syarat minimal ${fm(min)}% untuk mengikuti ${paket.jenis_ujian}. Silakan hubungi guru atau wali kelas.`
+          : `Data kehadiranmu belum tercatat sehingga belum memenuhi syarat minimal ${fm(min)}% untuk mengikuti ${paket.jenis_ujian}. Silakan hubungi guru atau wali kelas.`;
+        return { ok: false, persen, min, pesan };
       }
     }
     return { ok: true };

@@ -362,3 +362,9 @@ KaTeX menolak merender (mode *quirks*) dan teks seperti `$y = x - 7$` tampil men
 - Hasil baca tetap berupa draf yang bisa diedit sebelum disimpan. Membaca foto membutuhkan `GEMINI_API_KEY`.
 
 File yang berubah: `index.html`, `netlify/functions/generate-soal.js`. Tidak ada migrasi database.
+
+## Pembaruan v27.3 — Kartu Peserta Ujian & syarat kehadiran
+- **Izin Super Admin** kini berlaku bila diberikan pada salah satu jadwal yang cocok dengan paket ujian siswa.
+- **Opsi baru "Blokir juga siswa tanpa data absensi"** (di samping syarat minimal %): siswa tanpa catatan absensi pada periode jadwal dianggap belum memenuhi syarat. Tersimpan di `jadwal_ujian.pengaturan.syarat_hadir.blokir_tanpa_data`.
+- **Menu Kartu Peserta Ujian**: filter *Kelas* dan *Status* (belum/sudah dicetak, di bawah syarat, diizinkan, memenuhi, tanpa data), tombol *Reset filter*, *Cetak Hasil Filter*, cetak per siswa, penanda "Dicetak <tanggal>", centang otomatis hilang setelah dicetak, tombol *Centang yang belum dicetak* dan *Reset status cetak*. Pilihan centang tidak hilang saat *Muat Ulang*. Status cetak tersimpan di `jadwal_ujian.pengaturan.kartu_dicetak` (tidak perlu migrasi SQL).
+- **Daftar Hadir** tidak lagi bergantung pada centang kartu: berisi siswa yang memenuhi syarat/diizinkan, dan hanya kelas yang dipilih bila filter Kelas aktif.
