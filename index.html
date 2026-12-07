@@ -1086,7 +1086,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
       <div class="card" style="overflow-x:auto;">
         <div class="toolbar" style="margin-bottom:10px;">
           <input type="text" id="kp-cari" placeholder="Cari nama / NISN / kelas siswa..." style="max-width:300px;flex:1;min-width:180px;" oninput="kpRender()" />
-          <select id="kp-kelas" onchange="kpRender()" title="Tampilkan satu kelas saja" style="max-width:170px;"><option value="">Semua kelas</option></select>
+          <select id="kp-kelas" onchange="kpRender()" title="Tampilkan satu tingkat kelas (semua rombel dan jurusan)" style="max-width:170px;"><option value="">Semua kelas</option></select>
           <select id="kp-status" onchange="kpRender()" title="Saring menurut status" style="max-width:210px;">
             <option value="">Semua status</option>
             <option value="belum_cetak">Belum dicetak</option>
@@ -2842,6 +2842,14 @@ async function loadSiswaTerbaru(){
 }
 // ---------- DAFTAR & EDIT SISWA (menyimpan ke tabel `students` yang sama dengan aplikasi absensi) ----------
 let swSemua = [], swHal = 50, swEditNisn = null, swKelasAwal = '';
+// Tingkat untuk filter Data Siswa (termasuk SD): "8 A", "Kelas 8B", "VIII A" -> "8"; "10 IPS 1" -> "10". Lainnya apa adanya.
+function swTingkat(kelas){
+  const t = String(kelas||'').trim().replace(/^kelas\s*/i, '');
+  const angka = t.match(/^\d+/);
+  if(angka) return String(Number(angka[0]));
+  const rom = (t.match(/^(XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)(?![A-Z])/i)||[])[1];
+  return rom ? String(['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'].indexOf(rom.toUpperCase())+1) : t;
+}
 async function loadDaftarSiswaEdit(){
   const body = document.getElementById('sw-daftar-body');
   try{
@@ -2850,8 +2858,8 @@ async function loadDaftarSiswaEdit(){
     if(error) throw error;
     swSemua = data || [];
     const sel = document.getElementById('sw-filter-kelas'), prev = sel.value;
-    const kelas = [...new Set(swSemua.map(s=>s.kelas).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'id',{ numeric:true }));
-    sel.innerHTML = '<option value="">Semua kelas</option>' + kelas.map(k=>`<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join('');
+    const kelas = [...new Set(swSemua.map(s=>swTingkat(s.kelas)).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'id',{ numeric:true }));
+    sel.innerHTML = '<option value="">Semua kelas</option>' + kelas.map(k=>`<option value="${escapeHtml(k)}">${/^\d+$/.test(k) ? 'Kelas ' : ''}${escapeHtml(k)} (${swSemua.filter(s=>swTingkat(s.kelas)===k).length})</option>`).join('');
     if(kelas.includes(prev)) sel.value = prev;
     renderDaftarSiswaEdit();
   }catch(err){
@@ -2862,7 +2870,7 @@ function swTersaring(){
   const kata = (document.getElementById('sw-cari').value||'').toLowerCase().split(/\s+/).filter(Boolean);
   const kl = document.getElementById('sw-filter-kelas').value;
   return swSemua.filter(s=>{
-    if(kl && s.kelas!==kl) return false;
+    if(kl && swTingkat(s.kelas)!==kl) return false;
     const t = [s.nama, s.nisn, s.nipd, s.kelas].map(x=>String(x||'').toLowerCase()).join(' ');
     return kata.every(k=>t.includes(k));
   });
@@ -12908,12 +12916,18 @@ function kpTerapkanSyarat(render){
   if(render!==false) kpRender();
 }
 // ----- filter (pencarian + kelas + status) dipakai tabel, centang semua, dan cetak hasil filter -----
+// Tingkat kelas untuk filter: 7A, 7B -> "7"; 10 IPA, 11 IPS -> "10", "11". Format tak dikenal dipakai apa adanya.
+function kpTingkat(kelas){
+  const rom = kelasSiswaKeRomawi(kelas);
+  const angka = { VII:'7', VIII:'8', IX:'9', X:'10', XI:'11', XII:'12' }[rom];
+  return angka || String(kelas||'');
+}
 function kpFilterAktif(){ return !!((jdEl('kp-cari').value||'').trim() || jdEl('kp-kelas').value || jdEl('kp-status').value); }
 function kpFilterList(){
   const kata = (jdEl('kp-cari').value||'').toLowerCase().split(/\s+/).filter(Boolean);
   const kel = jdEl('kp-kelas').value, st = jdEl('kp-status').value;
   return kp.siswa.map((s,i)=>({ s, i })).filter(({ s })=>{
-    if(kel && s.kelas!==kel) return false;
+    if(kel && kpTingkat(s.kelas)!==kel) return false;
     if(st){
       if(st==='belum_cetak' && kpSudahCetak(s)) return false;
       if(st==='sudah_cetak' && !kpSudahCetak(s)) return false;
@@ -12927,8 +12941,8 @@ function kpFilterList(){
 function kpTampilIdx(){ return kpFilterList().map(x=>x.s); }
 function kpIsiKelas(){
   const sel = jdEl('kp-kelas'), prev = sel.value;
-  const daftar = [...new Set(kp.siswa.map(s=>String(s.kelas||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id',{numeric:true}));
-  sel.innerHTML = '<option value="">Semua kelas</option>' + daftar.map(k=>`<option value="${jdEsc(k)}">${jdEsc(k)} (${kp.siswa.filter(s=>s.kelas===k).length})</option>`).join('');
+  const daftar = [...new Set(kp.siswa.map(s=>kpTingkat(s.kelas)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id',{numeric:true}));
+  sel.innerHTML = '<option value="">Semua kelas</option>' + daftar.map(k=>`<option value="${jdEsc(k)}">Kelas ${jdEsc(k)} (${kp.siswa.filter(s=>kpTingkat(s.kelas)===k).length})</option>`).join('');
   sel.value = daftar.includes(prev) ? prev : '';
 }
 function kpResetFilter(){ jdEl('kp-cari').value=''; jdEl('kp-kelas').value=''; jdEl('kp-status').value=''; kpRender(); }
@@ -13012,7 +13026,7 @@ function kpPilihSemua(v){ kpTampilIdx().forEach(s=>{ s.pilih = v; }); kpRender()
 // Hanya siswa yang dicentang DAN (memenuhi syarat kehadiran ATAU diizinkan Super Admin).
 function kpLayakHadir(){
   const kel = jdEl('kp-kelas').value;
-  return kp.siswa.filter(s=>(!kel || s.kelas===kel) && kpLolos(s));
+  return kp.siswa.filter(s=>(!kel || kpTingkat(s.kelas)===kel) && kpLolos(s));
 }
 async function kpCetakHadir(){
   const j = kp.jadwal; if(!j) return alert('Pilih jadwal ujian terlebih dahulu.');
