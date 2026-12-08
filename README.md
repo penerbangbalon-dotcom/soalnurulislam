@@ -376,3 +376,4 @@ Jalankan `migrasi-v28-tutup-otomatis.sql` SEKALI, lalu deploy ulang.
 - Paket online tertutup otomatis pukul 00.00 WIB; hanya Super Admin yang bisa mengaktifkan kembali.
 - Dashboard langsung tampil saat masuk.
 - Daftar & Cetak: tombol Cetak Kode Akses.
+- Menu samping: semua grup tertutup saat masuk.

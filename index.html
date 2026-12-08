@@ -431,11 +431,11 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
       <button type="button" class="collapse" id="btn-collapse" aria-label="Ciutkan menu"><svg class="i" viewBox="0 0 24 24"><path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/></svg></button>
     </div>
     <label class="menu-cari"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><input id="menu-cari" placeholder="Cari menu…" autocomplete="off"><kbd>/</kbd></label>
-    <div class="item" data-tab="dashboard" onclick="showTab('dashboard')"><svg class="i" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span class="t">Dashboard</span></div>
-    <div class="group open has-active" data-group="soal">
+    <div class="item active" data-tab="dashboard" onclick="showTab('dashboard')"><svg class="i" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span class="t">Dashboard</span></div>
+    <div class="group" data-group="soal">
       <div class="ghead" onclick="toggleGroup('soal')"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span>Bank Soal</span><span class="chev">&#9656;</span></div>
       <div class="subs">
-        <div class="item active" data-tab="bank" onclick="showTab('bank')">Bank Soal</div>
+        <div class="item" data-tab="bank" onclick="showTab('bank')">Bank Soal</div>
         <div class="item" data-tab="rekap" onclick="showTab('rekap')">Rekap Bank Soal</div>
         <div class="item" data-tab="cptp" onclick="showTab('cptp')">CP &amp; TP per Mapel</div>
       </div>
