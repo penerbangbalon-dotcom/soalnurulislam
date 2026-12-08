@@ -5302,6 +5302,10 @@ async function isBacaDocx(file){
       const ln = n.localName;
       if(ln==='t') t += n.textContent;
       else if(ln==='tab' || ln==='br' || ln==='cr') t += ' ';
+      else if(ln==='r'){
+        const va = n.getElementsByTagNameNS(W,'vertAlign')[0], v = va ? att(va,'val') : '', isi = walk(n);
+        t += isi.trim() && v==='superscript' ? `^{${isi}}` : isi.trim() && v==='subscript' ? `_{${isi}}` : isi;
+      }
       else if(ln==='oMath') t += ` $${isOmml(n)}$ `;
       else if(ln==='drawing' || ln==='pict' || ln==='object') t += ' [gambar] ';
       else t += walk(n);
@@ -5783,11 +5787,11 @@ function renderDraftAI(){
   wrap.innerHTML = draftSoalAI.map((s,i)=>`
     <div class="card" style="margin-top:14px;">
       <span class="muted" style="font-size:12px;">${labelJenis(s.jenis)}</span>${s.tp_kode?` <span class="badge manual">TP ${escapeHtml(s.tp_kode)}</span>`:(s.cp_kode?` <span class="badge manual">${escapeHtml(s.cp_kode)}</span>`:'')}
-      <strong><span class="num-tag">${i+1}</span>${escapeHtml(s.pertanyaan)}</strong>
+      <strong><span class="num-tag">${i+1}</span>${teksMatematikaHtml(s.pertanyaan)}</strong>
       ${s.jenis==='pilihan_ganda' ? `
         <div class="muted" style="margin-top:8px;">
-          A. ${escapeHtml(s.opsi_a||'')}<br>B. ${escapeHtml(s.opsi_b||'')}<br>
-          C. ${escapeHtml(s.opsi_c||'')}<br>D. ${escapeHtml(s.opsi_d||'')}<br>E. ${escapeHtml(s.opsi_e||'')}
+          A. ${teksMatematikaHtml(s.opsi_a)}<br>B. ${teksMatematikaHtml(s.opsi_b)}<br>
+          C. ${teksMatematikaHtml(s.opsi_c)}<br>D. ${teksMatematikaHtml(s.opsi_d)}<br>E. ${teksMatematikaHtml(s.opsi_e)}
         </div>` : ''}
       <p class="muted" style="margin-top:8px;">Kunci: ${escapeHtml(s.kunci_jawaban||'-')}</p>
     </div>
@@ -7321,7 +7325,7 @@ async function nilaiManual(sesiId){
     const jwb = (j.jawaban||'').toString().trim();
     return `<div class="essay-item ${j.skor==null?'kosong':''}" id="essay-item-${i}">
       <b>Soal ${i+1}</b> <span class="muted">(skor maks ${maks})</span>
-      <div class="lbl">Pertanyaan</div><div class="box">${escapeHtml(j.bank_soal.pertanyaan||'')}</div>
+      <div class="lbl">Pertanyaan</div><div class="box">${teksMatematikaHtml(j.bank_soal.pertanyaan, true)}</div>
       <div class="lbl">Jawaban siswa</div><div class="box jwb">${jwb?escapeHtml(jwb):'<i class="muted">(tidak dijawab)</i>'}</div>
       <div class="lbl">Pedoman / kunci</div><div class="box">${escapeHtml(j.bank_soal.kunci_jawaban||'-')}</div>
       <div class="skor"><label for="essay-skor-${i}"><b>Skor</b></label>
@@ -7430,7 +7434,7 @@ function kolRender(){
   document.getElementById('kol-soal').value = kolCtx.idx;
   const q = baris[0].bank_soal||{};
   document.getElementById('kol-soal-box').innerHTML = `<div class="essay-item"><b>Soal ${kolCtx.idx+1}</b> <span class="muted">(skor maks ${maks})</span>
-    <div class="lbl">Pertanyaan</div><div class="box">${escapeHtml(q.pertanyaan||'')}</div>
+    <div class="lbl">Pertanyaan</div><div class="box">${teksMatematikaHtml(q.pertanyaan, true)}</div>
     <div class="lbl">Pedoman / kunci</div><div class="box">${escapeHtml(q.kunci_jawaban||'-')}</div></div>`;
   const tampil = baris.filter(j=>!(sembunyi && j.skor!=null)).sort((a,b)=>String((kolCtx.nama.get(a.sesi_ujian_id)||{}).siswa_nama||'').localeCompare(String((kolCtx.nama.get(b.sesi_ujian_id)||{}).siswa_nama||''),'id'));
   document.getElementById('kol-body').innerHTML = tampil.map((j,n)=>{
@@ -11546,17 +11550,29 @@ function latexKeHtml(tex){
   }
   return out;
 }
+// Pangkat di teks biasa: x^2, 10^-3, x^{n+1}, 2^(x+1), x_{1}, <sup>2</sup>. Bagian $...$ dibiarkan untuk KaTeX.
+// Masukan harus sudah di-escape.
+function pangkatHtml(h){
+  return String(h).split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/).map(function(b,i){
+    if(i%2) return b;
+    return b.replace(/&lt;(\/?)(sup|sub)&gt;/gi, '<$1$2>')
+      .replace(/\^\{([^{}\n]{1,30})\}/g, '<sup>$1</sup>')
+      .replace(/\^\(([^()\n]{1,30})\)/g, '<sup>$1</sup>')
+      .replace(/\^([+\-−]?(?:\d+|[A-Za-z](?![A-Za-z])))/g, '<sup>$1</sup>')
+      .replace(/_\{([^{}\n]{1,30})\}/g, '<sub>$1</sub>');
+  }).join('');
+}
 // Teks soal (mentah, boleh berisi $...$ / $$...$$) -> HTML aman, rumus diubah lewat latexKeHtml. baris=true: \n jadi <br>.
 function teksMatematikaHtml(str, baris){
   var s = String(str == null ? '' : str), RE = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, h = '', p = 0, m;
-  var e = function(t){ t = escapeHtml(t); return baris ? t.replace(/\n/g,'<br>') : t; };
+  var e = function(t){ t = pangkatHtml(escapeHtml(t)); return baris ? t.replace(/\n/g,'<br>') : t; };
   while((m = RE.exec(s))){ h += e(s.slice(p, m.index)) + latexKeHtml(m[1] || m[2]); p = m.index + m[0].length; }
   return h + e(s.slice(p));
 }
 // Ringkasan untuk daftar/pratinjau: tidak pernah memotong di tengah rumus.
 function ringkasSoalHtml(str, maks){
   var s = String(str == null ? '' : str), RE = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, h = '', p = 0, n = 0, m, potong = false;
-  function teks(t){ var sisa = maks - n; if(t.length > sisa){ h += escapeHtml(t.slice(0, Math.max(0, sisa))); n = maks; potong = true; } else { h += escapeHtml(t); n += t.length; } }
+  function teks(t){ var sisa = maks - n; if(t.length > sisa){ h += pangkatHtml(escapeHtml(t.slice(0, Math.max(0, sisa)))); n = maks; potong = true; } else { h += pangkatHtml(escapeHtml(t)); n += t.length; } }
   while(!potong && (m = RE.exec(s))){
     teks(s.slice(p, m.index)); if(potong) break;
     h += latexKeHtml(m[1] || m[2]); n += m[0].length; p = m.index + m[0].length;
@@ -11618,7 +11634,7 @@ function tombolCetakRumus(label){
 // Untuk teks soal yang dicetak: semua HTML di-escape, kecuali tag format sederhana (b, i, u, sub, sup, br).
 // Mencegah skrip nyasar (mis. dari hasil AI atau impor Excel) berjalan di jendela cetak.
 function soalHtmlAman(str){
-  return escapeHtml(String(str==null?'':str)).replace(/&lt;(\/?)(b|i|u|sub|sup)&gt;/gi, '<$1$2>').replace(/&lt;br\s*\/?&gt;/gi, '<br>');
+  return pangkatHtml(escapeHtml(String(str==null?'':str))).replace(/&lt;(\/?)(b|i|u)&gt;/gi, '<$1$2>').replace(/&lt;br\s*\/?&gt;/gi, '<br>');
 }
 function srcGambarAman(g){ return /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+\/=]+$/.test(String(g||'')) ? g : ''; }
 // Untuk menyisipkan teks bebas (nama, email) ke atribut onclick dengan aman: hasilnya string JavaScript ber-kutip ganda yang di-escape HTML.

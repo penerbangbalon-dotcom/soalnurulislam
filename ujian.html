@@ -921,7 +921,7 @@ function tampilkanUjian(){
       inputHtml = opsi.map(([huruf,teks],ix)=>`
         <label class="opsi-line">
           <input type="radio" name="soal-${s.id}" value="${huruf}" ${jawabanTersimpan===huruf?'checked':''} onchange="simpanJawaban('${s.id}','${huruf}')">
-          <span><strong>${String.fromCharCode(65+ix)}.</strong> ${escapeHtml(teks)}</span>
+          <span><strong>${String.fromCharCode(65+ix)}.</strong> ${pangkatHtml(escapeHtml(teks))}</span>
         </label>`).join('');
     } else if(s.jenis==='isian_singkat'){
       inputHtml = `<input type="text" oninput="simpanJawaban('${s.id}', this.value)" value="${escapeHtml(jawabanTersimpan)}" placeholder="Jawaban singkat">`;
@@ -929,7 +929,7 @@ function tampilkanUjian(){
       inputHtml = `<textarea oninput="simpanJawaban('${s.id}', this.value)" placeholder="Tulis jawaban essay di sini">${escapeHtml(jawabanTersimpan)}</textarea>`;
     }
     return bagian(s.jenis)+`<div class="card">
-      <div style="margin-bottom:10px;"><span class="num-tag">${s.nomor}</span><strong>${escapeHtml(s.pertanyaan)}</strong></div>
+      <div style="margin-bottom:10px;"><span class="num-tag">${s.nomor}</span><strong>${pangkatHtml(escapeHtml(s.pertanyaan))}</strong></div>
       ${s.gambar?`<img src="${s.gambar}" style="max-width:100%;margin:6px 0 10px;">`:''}
       ${inputHtml}
     </div>`;
@@ -1111,6 +1111,18 @@ async function submitUjian(otomatis, alasanAkhir){
   }
 }
 
+// Pangkat di teks biasa: x^2, 10^-3, x^{n+1}, 2^(x+1), x_{1}, <sup>2</sup>. Bagian $...$ dibiarkan untuk KaTeX.
+// Masukan harus sudah di-escape.
+function pangkatHtml(h){
+  return String(h).split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/).map(function(b,i){
+    if(i%2) return b;
+    return b.replace(/&lt;(\/?)(sup|sub)&gt;/gi, '<$1$2>')
+      .replace(/\^\{([^{}\n]{1,30})\}/g, '<sup>$1</sup>')
+      .replace(/\^\(([^()\n]{1,30})\)/g, '<sup>$1</sup>')
+      .replace(/\^([+\-−]?(?:\d+|[A-Za-z](?![A-Za-z])))/g, '<sup>$1</sup>')
+      .replace(/_\{([^{}\n]{1,30})\}/g, '<sub>$1</sub>');
+  }).join('');
+}
 function escapeHtml(str){
   return (str||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }

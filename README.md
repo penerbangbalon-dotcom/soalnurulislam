@@ -378,3 +378,4 @@ Jalankan `migrasi-v28-tutup-otomatis.sql` SEKALI, lalu deploy ulang.
 - Daftar & Cetak: tombol Cetak Kode Akses.
 - Menu samping: semua grup tertutup saat masuk.
 - Semua masuk ujian (termasuk UTS/UAS/UH dan Remedial) wajib mengetik kode akses; kode tidak lagi dikirim ke HP siswa; kode ditolak untuk kelas/program lain.
+- Bank soal & jendela ujian membaca pangkat/indeks (x^2, x^{10}, x_{1}); impor Word mempertahankan superscript.
