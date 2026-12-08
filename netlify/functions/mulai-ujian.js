@@ -2,7 +2,7 @@
 // Tidak pakai library npm apapun (langsung fetch ke Supabase REST API)
 // supaya deploy drag-and-drop tidak perlu proses build sama sekali.
 
-const { ipDari, hitungGagal, catatGagal, cekPesertaRemedial, cekSyaratKehadiran } = require('../lib/ujian-core');
+const { ipDari, hitungGagal, catatGagal, cekPesertaRemedial, cekSyaratKehadiran, tutupPaketKedaluwarsa } = require('../lib/ujian-core');
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -73,6 +73,7 @@ exports.handler = async function (event) {
 
   try {
     // 1. Cari paket ujian
+    await tutupPaketKedaluwarsa();
     const paketList = await sb(`paket_ujian?kode_akses=eq.${encodeURIComponent(kode_akses.trim())}&status=eq.siap&select=*`);
     const paket = paketList && paketList[0];
     if (!paket) {

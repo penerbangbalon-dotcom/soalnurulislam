@@ -748,6 +748,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
       <div id="daftar-tips" class="card hidden" style="font-size:13px;line-height:1.7;padding:10px 14px;"></div>
       <div id="daftar-chips"></div>
       <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:6px;">
+        <button class="btn gold" onclick="cetakKodeAkses()">Cetak Kode Akses</button>
         <label class="checkline" style="margin:0;border:0;padding:0;"><input type="checkbox" id="daftar-tampil-arsip" onchange="loadDaftarPaket()"><span>Tampilkan paket yang sudah diarsipkan</span></label>
         <span class="muted" id="daftar-info"></span>
       </div>
@@ -2692,6 +2693,7 @@ function saringPintasan(){
   });
 }
 async function loadDashboard(){
+  await tutupPaketKedaluwarsa();
   const $ = id=>document.getElementById(id);
   $('dash-sub').textContent = 'Ringkasan ujian di ' + (SEKOLAH.nama_lembaga || SEKOLAH.nama_aplikasi || 'sekolah') + '.';
   bangunPintasan(); saringPintasan();
@@ -2799,6 +2801,7 @@ async function boot(){
   }
   document.getElementById('login-screen').classList.add('hidden');
   document.getElementById('app').classList.remove('hidden');
+  showTab('dashboard');
   isiOpsiKelasMapel();
   isiOpsiPresetMapel();
   isiOpsiTahunAjaran();
@@ -2807,7 +2810,7 @@ async function boot(){
   await loadBankSoal();
   await loadDaftarPaket();
   refreshBadgePending();
-  showTab('dashboard');
+  if(!document.getElementById('tab-dashboard').classList.contains('hidden')) loadDashboard();
   mulaiPantauTidakAktif();
 }
 boot();
@@ -6384,6 +6387,7 @@ async function buatPaketRemedial(){
 async function loadPaketRemedial(){
   const body = document.getElementById('pr-body');
   body.innerHTML = '<tr><td colspan="9" class="muted">Memuat...</td></tr>';
+  await tutupPaketKedaluwarsa();
   const [rp, okNilai] = await Promise.all([
     supa.from('paket_ujian').select('*, mata_pelajaran(nama)').eq('jenis_ujian','Remedial').eq('diarsipkan', false).order('created_at', { ascending:false }),
     siapkanDataNilai()
@@ -6414,6 +6418,7 @@ async function loadPaketRemedial(){
     const berlangsung = ss.filter(r=>r.status==='berlangsung').length, menunggu = ss.filter(r=>r.status==='selesai').length;
     const aksiStatus = x.status==='draft' ? `<button class="btn gold" style="padding:5px 10px;" onclick="prUbahStatus('${x.id}','siap')">Buka</button>`
       : x.status==='siap' ? `<button class="btn danger" style="padding:5px 10px;" onclick="prUbahStatus('${x.id}','ditutup')">Tutup</button>`
+      : x.ditutup_otomatis && !ADALAH_SUPER ? '<span class="muted">Ditutup otomatis &bull; hanya Super Admin yang bisa mengaktifkan</span>'
       : `<button class="btn gold" style="padding:5px 10px;" onclick="prUbahStatus('${x.id}','siap')">Buka Lagi</button>`;
     return `<tr>
       <td>${esc2(x.judul)}<br><span class="muted">${esc2(mapel)} &bull; kode cadangan <code>${esc2(x.kode_akses||'-')}</code>${x.remedial_batas ? ' &bull; sampai '+esc2(new Date(x.remedial_batas).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})) : ''}</span></td>
@@ -6498,7 +6503,10 @@ function isiOpsiTaDaftar(){
   sel.innerHTML = '<option value="">Semua tahun ajaran</option>' + ta.map(t=>`<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
   sel.value = ta.includes(sebelum) ? sebelum : '';
 }
+// Menutup paket yang melewati pukul 00.00 (cadangan bila jadwal database terlambat).
+async function tutupPaketKedaluwarsa(){ try{ await supa.rpc('tutup_paket_kedaluwarsa'); }catch(e){} }
 async function loadDaftarPaket(){
+  await tutupPaketKedaluwarsa();
   const tampilArsip = !!(document.getElementById('daftar-tampil-arsip')||{}).checked;
   const { data, error } = await ambilSemuaBaris(()=>{
     let q = supa.from('paket_ujian').select('*, mata_pelajaran(nama)').order('created_at', { ascending:false }).order('id');
@@ -6537,6 +6545,24 @@ function urutkanDaftarPaket(arr){
   else if(mode==='kelas') kopi.sort((a,b)=>k(a)-k(b) || cmp(a.mata_pelajaran?.nama,b.mata_pelajaran?.nama) || cmp(a.judul,b.judul));
   else if(mode==='status') kopi.sort((a,b)=>(urutStatus[statusPaketTeks(a)]??9)-(urutStatus[statusPaketTeks(b)]??9) || cmp(a.judul,b.judul));
   return kopi;
+}
+// Satu kartu per paket online (per mapel), mengikuti pencarian & filter Daftar Paket.
+async function cetakKodeAkses(){
+  const win = window.open('', '_blank'); // dibuka sebelum await agar tidak diblokir
+  if(!win) return alert('Izinkan pop-up untuk mencetak.');
+  await loadDaftarPaket();
+  const data = saringDaftarPaket(false).hasil.filter(p=>p.status==='siap' && !p.diarsipkan && p.kode_akses)
+    .sort((a,b)=>[a.kelas, a.program, a.mata_pelajaran?.nama].join('|').localeCompare([b.kelas, b.program, b.mata_pelajaran?.nama].join('|'), 'id', { numeric:true }));
+  if(!data.length){ win.close(); return alert('Tidak ada paket online yang cocok dengan filter.'); }
+  const e = t=>escapeHtml(String(t||'-'));
+  const kartu = data.map(p=>`<div class="k"><b>${e(SEKOLAH.nama_lembaga)}</b><h3>${e(p.mata_pelajaran?.nama)}</h3>
+    <div>${e(p.judul)}</div><div>Kelas ${e(p.kelas)} / ${e(p.program)} &bull; ${e(p.durasi_menit)} menit</div>
+    <div class="kode">${e(p.kode_akses)}</div><small>Buka ${e(location.origin)}/ujian.html<br>Berlaku sampai pukul 00.00 WIB hari paket diaktifkan.</small></div>`).join('');
+  win.document.write(`<!doctype html><meta charset="utf-8"><title>Kode Akses Ujian</title><style>
+    body{font-family:Arial,sans-serif;margin:10mm}.g{display:grid;grid-template-columns:1fr 1fr;gap:5mm}
+    .k{border:1px dashed #000;padding:4mm;text-align:center;break-inside:avoid;font-size:12px}h3{margin:2mm 0}
+    .kode{font:bold 28px monospace;letter-spacing:3px;margin:3mm 0}</style><div class="g">${kartu}</div>`);
+  win.document.close(); win.focus(); win.print();
 }
 function renderDaftarPaket(reset){
   if(reset===true) daftarBatas = DAFTAR_HALAMAN;
@@ -6584,6 +6610,8 @@ function renderDaftarPaket(reset){
           ? `<button class="btn gold" style="padding:5px 10px;" onclick="aktifkanPaket('${p.id}')">Aktifkan Online</button>`
           : p.status==='siap'
           ? `<button class="btn danger" style="padding:5px 10px;" onclick="tutupPaket('${p.id}')">Tutup</button>`
+          : p.ditutup_otomatis && !ADALAH_SUPER
+          ? '<span class="muted">Ditutup otomatis &bull; hanya Super Admin yang bisa mengaktifkan</span>'
           : `<button class="btn gold" style="padding:5px 10px;" onclick="aktifkanKembaliPaket('${p.id}')">Aktifkan Kembali</button>`}
         ${p.status!=='siap' ? `<button class="btn outline" style="padding:5px 10px;" title="Sembunyikan dari daftar. Nilai tetap masuk laporan, rapor, dan nilai akhir." onclick="arsipkanPaket('${p.id}')">Arsipkan</button>` : ''}
         <button class="btn danger" style="padding:5px 10px;" onclick="hapusPaket('${p.id}')">Hapus</button>`}
@@ -6665,7 +6693,8 @@ async function pulihkanPaket(id){
 }
 async function aktifkanPaket(id){
   if(!confirm('Aktifkan paket ini untuk ujian online? Siswa akan bisa mengakses dengan kode akses.')) return;
-  await supa.from('paket_ujian').update({ status:'siap' }).eq('id', id);
+  const { error } = await supa.from('paket_ujian').update({ status:'siap' }).eq('id', id);
+  if(error) return alert(error.message);
   loadDaftarPaket();
 }
 async function tutupPaket(id){

@@ -370,3 +370,9 @@ File yang berubah: `index.html`, `netlify/functions/generate-soal.js`. Tidak ada
 - **Daftar Hadir** tidak lagi bergantung pada centang kartu: berisi siswa yang memenuhi syarat/diizinkan, dan hanya kelas yang dipilih bila filter Kelas aktif.
 - **Filter Kelas digabung per tingkat** (Paket B & C): 7A/7B menjadi *Kelas 7*, 10 IPA/IPS menjadi *Kelas 10*, dst. Berlaku untuk tabel, cetak hasil filter, dan Daftar Hadir.
 - **Data Siswa**: filter Kelas juga digabung per tingkat (termasuk SD).
+
+## v28
+Jalankan `migrasi-v28-tutup-otomatis.sql` SEKALI, lalu deploy ulang.
+- Paket online tertutup otomatis pukul 00.00 WIB; hanya Super Admin yang bisa mengaktifkan kembali.
+- Dashboard langsung tampil saat masuk.
+- Daftar & Cetak: tombol Cetak Kode Akses.

@@ -306,6 +306,7 @@ function kunciPeriode(r) {
 }
 
 async function daftarRemedialSiswa(nisn) {
+  await tutupPaketKedaluwarsa();
   const n = encodeURIComponent(String(nisn).trim());
   let arsip;
   try {
@@ -549,6 +550,7 @@ function profilKelasSiswa(siswa) {
   };
 }
 async function daftarUjianSiswa(nisn, siswa, jenis) {
+  await tutupPaketKedaluwarsa();
   const jns = JENIS_IKUTI[String(jenis || '').toUpperCase()];
   if (!jns) throw new Error('Jenis ujian tidak dikenali.');
   const prof = profilKelasSiswa(siswa);
@@ -803,7 +805,13 @@ function ringkasSyarat(cfg, items) {
   return { aktif: cfg.aktif, min_persen: cfg.min_persen, total, selesai, persen, status, items };
 }
 
+// Tutup paket yang melewati pukul 00.00 WIB. Diabaikan bila migrasi v28 belum dijalankan.
+async function tutupPaketKedaluwarsa() {
+  try { await sb('rpc/tutup_paket_kedaluwarsa', { method: 'POST', body: '{}' }); } catch (e) {}
+}
+
 module.exports = {
+  tutupPaketKedaluwarsa,
   daftarUjianSiswa,daftarRemedialSiswa, cekPesertaRemedial, cekSyaratKehadiran, verifikasiSiswa,
   hitungSyaratRapor, bacaSyaratRapor, ambilSiswaAktif, sbSemua, potong, hitungKata, taSemesterBerjalan, profilKelasSiswa, pisahSmtTa,
   UUID, BATAS_PELANGGARAN, adaKonfigurasi, sb, pastikanLogin, hitungNilai, nilaiDanSimpanSesi,
