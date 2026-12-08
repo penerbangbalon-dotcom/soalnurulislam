@@ -398,7 +398,7 @@ async function daftarRemedialSiswa(nisn) {
       else if (belumDikerjakan) item.status = 'tersedia';
       else if (cocok.length) item.status = 'semua_sudah';            // semua paket sudah dikerjakan, masih di bawah KKM
       else item.status = 'belum_ada_paket';
-      if (pilih) item.paket = { id: pilih.id, judul: pilih.judul, durasi_menit: pilih.durasi_menit, kode_akses: pilih.kode_akses, batas: pilih.remedial_batas || null };
+      if (pilih) item.paket = { id: pilih.id, judul: pilih.judul, durasi_menit: pilih.durasi_menit, batas: pilih.remedial_batas || null };
       hasil.push(item);
     }
   }
@@ -583,14 +583,14 @@ async function daftarUjianSiswa(nisn, siswa, jenis) {
     const item = {
       paket_id: p.id, judul: p.judul, mapel: (p.mata_pelajaran && p.mata_pelajaran.nama) || p.judul,
       jenis: jns, durasi_menit: p.durasi_menit || 90, semester: nt.smt, tahun_ajaran: nt.ta,
-      status: 'tersedia', nilai: null, kode_akses: null,
+      status: 'tersedia', nilai: null,
     };
     if (!sesi) {
       const syarat = await cekSyaratKehadiran(nisn, { ...p, jenis_ujian: jns, program: prof.program }, siswa, cacheHadir);
       if (!syarat.ok) { item.status = 'terkunci_hadir'; item.pesan = syarat.pesan; }
-      else { item.status = 'tersedia'; item.kode_akses = p.kode_akses; }
+      else item.status = 'tersedia';
     }
-    else if (sesi.status === 'berlangsung') { item.status = 'berlangsung'; item.kode_akses = p.kode_akses; }
+    else if (sesi.status === 'berlangsung') item.status = 'berlangsung';
     else if (sesi.status === 'selesai') item.status = 'menunggu_nilai';
     else { item.status = 'selesai'; item.nilai = sesi.total_skor != null ? Number(sesi.total_skor) : null; }
     hasil.push(item);
@@ -810,7 +810,19 @@ async function tutupPaketKedaluwarsa() {
   try { await sb('rpc/tutup_paket_kedaluwarsa', { method: 'POST', body: '{}' }); } catch (e) {}
 }
 
+// Kode akses hanya berlaku untuk siswa dari program, kelas, dan jurusan paket tersebut.
+async function cekSasaranPaket(nisn, paket) {
+  if (!['Paket B', 'Paket C'].includes(paket.program)) return { ok: true };
+  const r = await sb(`students?nisn=eq.${encodeURIComponent(String(nisn).trim())}&select=kelas,program`);
+  const prof = profilKelasSiswa(r && r[0]);
+  const jur = await sb(`paket_jurusan?paket_ujian_id=eq.${paket.id}&select=jurusan`).catch(() => []);
+  const j = jur && jur[0] && jur[0].jurusan;
+  const ok = prof.program === paket.program && (!paket.kelas || paket.kelas === 'SEMUA' || prof.kelas === paket.kelas) && !(j && prof.jurusan && j !== prof.jurusan);
+  return ok ? { ok: true } : { ok: false, pesan: 'Kode akses ini bukan untuk kelas/program kamu. Hubungi guru.' };
+}
+
 module.exports = {
+  cekSasaranPaket,
   tutupPaketKedaluwarsa,
   daftarUjianSiswa,daftarRemedialSiswa, cekPesertaRemedial, cekSyaratKehadiran, verifikasiSiswa,
   hitungSyaratRapor, bacaSyaratRapor, ambilSiswaAktif, sbSemua, potong, hitungKata, taSemesterBerjalan, profilKelasSiswa, pisahSmtTa,

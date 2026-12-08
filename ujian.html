@@ -528,26 +528,18 @@ async function cekUjianJenis(){
     btn.disabled = false; btn.textContent = `Lihat Mata Pelajaran ${jenis}`;
   }
 }
-// Langsung masuk ke paket mata pelajaran yang dipilih. Kesalahan (mis. ujian ditutup) ditampilkan di panel ini.
-async function mulaiDariDaftar(i){
-  const d = jenisDaftar[i]; if(!d || !d.kode_akses) return;
-  const nisn = document.getElementById('jn-nisn').value.trim();
-  const pin = document.getElementById('jn-pin').value.trim();
-  const err = document.getElementById('jn-error');
-  err.textContent = '';
-  if(d.status==='tersedia' && !confirm(`Mulai ${d.jenis} ${d.mapel} sekarang? Waktu ${d.durasi_menit} menit langsung berjalan dan tidak bisa dihentikan.`)) return;
-  siapkanAlarm();
-  document.querySelectorAll('#jn-daftar button').forEach(b=>b.disabled=true);
-  try{
-    const res = await fetch('/api/mulai-ujian', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ kode_akses: d.kode_akses, nisn, pin }) });
-    const data = await res.json();
-    if(!res.ok) throw new Error(data.error || 'Gagal memuat ujian');
-    sesiData = data;
-    tampilkanUjian();
-  }catch(e){
-    err.textContent = e.message;
-    document.querySelectorAll('#jn-daftar button').forEach(b=>b.disabled=false);
-  }
+// Siswa wajib mengetik kode akses dari guru: pindah ke tab Ujian dengan NISN/PIN terisi.
+function isiKodeDulu(nisn, pin){
+  document.getElementById('input-kode').value = '';
+  document.getElementById('input-nisn').value = nisn;
+  document.getElementById('input-pin').value = pin;
+  gantiMode('ujian');
+  document.getElementById('input-kode').focus();
+  alert('Masukkan KODE AKSES dari guru untuk mata pelajaran ini, lalu tekan tombol mulai.');
+}
+function mulaiDariDaftar(i){
+  if(!jenisDaftar[i]) return;
+  isiKodeDulu(document.getElementById('jn-nisn').value.trim(), document.getElementById('jn-pin').value.trim());
 }
 let remedialDaftar = [];
 async function cekRemedial(){
@@ -587,12 +579,8 @@ async function cekRemedial(){
   }
 }
 function mulaiRemedial(i){
-  const d = remedialDaftar[i]; if(!d || !d.paket) return;
-  document.getElementById('input-kode').value = d.paket.kode_akses;
-  document.getElementById('input-nisn').value = document.getElementById('rm-nisn').value.trim();
-  document.getElementById('input-pin').value = document.getElementById('rm-pin').value.trim();
-  gantiMode('ujian');
-  mulaiUjian();
+  if(!remedialDaftar[i] || !remedialDaftar[i].paket) return;
+  isiKodeDulu(document.getElementById('rm-nisn').value.trim(), document.getElementById('rm-pin').value.trim());
 }
 
 // ================= TUGAS TULIS =================
