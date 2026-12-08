@@ -6550,14 +6550,49 @@ function urutkanDaftarPaket(arr){
   else if(mode==='status') kopi.sort((a,b)=>(urutStatus[statusPaketTeks(a)]??9)-(urutStatus[statusPaketTeks(b)]??9) || cmp(a.judul,b.judul));
   return kopi;
 }
-// Satu kartu per paket online (per mapel), mengikuti pencarian & filter Daftar Paket.
+// Kotak pilihan: centang paket yang sedang dibuka, lalu cetak satu kartu kode akses per paket.
+let kodeDaftar = [];
 async function cetakKodeAkses(){
-  const win = window.open('', '_blank'); // dibuka sebelum await agar tidak diblokir
-  if(!win) return alert('Izinkan pop-up untuk mencetak.');
   await loadDaftarPaket();
-  const data = saringDaftarPaket(false).hasil.filter(p=>p.status==='siap' && !p.diarsipkan && p.kode_akses)
+  kodeDaftar = daftarPaketData.filter(p=>p.status==='siap' && !p.diarsipkan && p.kode_akses)
     .sort((a,b)=>[a.kelas, a.program, a.mata_pelajaran?.nama].join('|').localeCompare([b.kelas, b.program, b.mata_pelajaran?.nama].join('|'), 'id', { numeric:true }));
-  if(!data.length){ win.close(); return alert('Tidak ada paket online yang cocok dengan filter.'); }
+  if(!kodeDaftar.length) return alert('Tidak ada paket yang sedang dibuka.');
+  tutupKotakKode();
+  const e = t=>escapeHtml(String(t||'-'));
+  const el = document.createElement('div');
+  el.id = 'kotak-kode';
+  el.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;';
+  el.innerHTML = `<div class="card" style="width:560px;max-width:100%;max-height:90vh;display:flex;flex-direction:column;margin:0;">
+    <h3 style="margin:0 0 10px;">Cetak Kode Akses (${kodeDaftar.length} paket dibuka)</h3>
+    <input type="text" placeholder="Cari mapel / judul / kelas..." oninput="saringKotakKode(this.value)">
+    <label style="display:flex;gap:8px;align-items:center;margin:10px 0;"><input type="checkbox" style="width:auto;" onchange="pilihSemuaKode(this.checked)"> Pilih semua yang tampil</label>
+    <div style="overflow:auto;flex:1;border-top:1px solid var(--line);">${kodeDaftar.map((p,i)=>`<label class="baris-kode" style="display:flex;gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line);">
+      <input type="checkbox" style="width:auto;" value="${i}" onchange="hitungKotakKode()"><span><b>${e(p.mata_pelajaran?.nama)}</b> &bull; Kelas ${e(p.kelas)} / ${e(p.program)}<br><span class="muted">${e(p.judul)}</span></span></label>`).join('')}</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+      <button class="btn" onclick="tutupKotakKode()">Batal</button>
+      <button class="btn gold" id="btn-cetak-kode" disabled onclick="cetakKodeTerpilih()">Cetak (0)</button></div></div>`;
+  document.body.appendChild(el);
+}
+function tutupKotakKode(){ document.getElementById('kotak-kode')?.remove(); }
+function saringKotakKode(q){
+  const kata = q.toLowerCase().split(/\s+/).filter(Boolean);
+  document.querySelectorAll('#kotak-kode .baris-kode').forEach(b=>{ b.style.display = kata.every(k=>b.textContent.toLowerCase().includes(k)) ? 'flex' : 'none'; });
+}
+function pilihSemuaKode(ya){
+  document.querySelectorAll('#kotak-kode .baris-kode').forEach(b=>{ if(b.style.display!=='none') b.querySelector('input').checked = ya; });
+  hitungKotakKode();
+}
+function hitungKotakKode(){
+  const n = document.querySelectorAll('#kotak-kode .baris-kode input:checked').length;
+  const btn = document.getElementById('btn-cetak-kode');
+  btn.disabled = !n; btn.textContent = `Cetak (${n})`;
+}
+function cetakKodeTerpilih(){
+  const data = [...document.querySelectorAll('#kotak-kode .baris-kode input:checked')].map(c=>kodeDaftar[Number(c.value)]);
+  if(!data.length) return;
+  const win = window.open('', '_blank');
+  if(!win) return alert('Izinkan pop-up untuk mencetak.');
+  tutupKotakKode();
   const e = t=>escapeHtml(String(t||'-'));
   const kartu = data.map(p=>`<div class="k"><b>${e(SEKOLAH.nama_lembaga)}</b><h3>${e(p.mata_pelajaran?.nama)}</h3>
     <div>${e(p.judul)}</div><div>Kelas ${e(p.kelas)} / ${e(p.program)} &bull; ${e(p.durasi_menit)} menit</div>
