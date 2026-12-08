@@ -158,13 +158,13 @@ ketikan beberapa detik terakhir. Jawaban juga otomatis dipulihkan bila siswa pin
 > Catatan biaya: tiap siswa ±3 panggilan function per menit selama ujian (mis. 40 siswa × 90 menit ≈ 11 ribu
 > panggilan). Kalau kuota Netlify terbatas, naikkan `HEARTBEAT_MS` ke 30000.
 
-## Versi 7 — Ulangan Harian, Rekap/Leger/Transkrip Nilai, KKM
+## Versi 7 — Ulangan Harian, Raport/Leger/Transkrip Nilai, KKM
 
 **Untuk instalasi lama**: jalankan `migrasi-v7.sql` SEKALI di Supabase SQL Editor (aman dijalankan ulang; hanya menambah tabel
 baru dan melonggarkan aturan jenis ujian). Pastikan `migrasi-arsip-nilai.sql` juga sudah pernah dijalankan.
 
 Menu baru (di bawah Laporan Siswa):
-- **Rekap Nilai Siswa** — cari nama/NISN atau dropdown; nilai UH, UTS, UAS, Tugas, Praktik, Nilai Akhir, KKM, status Tuntas; unduh Excel.
+- **Raport Siswa** — cari nama/NISN atau dropdown; nilai UH, UTS, UAS, Tugas, Praktik, Nilai Akhir, KKM, status Tuntas; unduh Excel.
 - **Leger Nilai (Excel)** — per jenjang/kelas/tahun ajaran/semester; kolom per mapel + Jumlah, Rata-rata, Peringkat, Sikap, S/I/A,
   jumlah nilai di bawah KKM. Excel berisi sheet Leger, Di Bawah KKM (calon remedial), dan Keterangan.
 - **Transkrip Nilai** — akumulasi semua semester & tahun ajaran per siswa (cetak / Excel), termasuk sikap & kehadiran.
@@ -176,7 +176,7 @@ Aturan hitung: UH = rata-rata semua ulangan harian di mapel itu; UTS/UAS = nilai
 Bobot bawaan 30/30/40 (Tugas & Praktik 0%, jadi Nilai Akhir lama tidak berubah). Hanya nilai **final** yang dihitung.
 
 Ulangan Harian: pilihan baru di *Buat Paket Ujian → Jenis Ujian*. Ulangan Harian **tidak** ikut menu Laporan Siswa/Rapor/peringkat lama
-(perilaku menu lama tetap seperti sebelumnya); ia tampil di Rekap Nilai Siswa, Leger, dan Transkrip.
+(perilaku menu lama tetap seperti sebelumnya); ia tampil di Raport Siswa, Leger, dan Transkrip.
 
 Soal terpakai: saat menyimpan paket, aplikasi memeriksa ulang ke database dan MENOLAK bila ada soal yang sudah dipakai di paket lain
 (berlaku walau centang "Sembunyikan soal yang sudah dipakai" dimatikan). Paket lama yang sudah berisi soal bersama tetap bisa diedit.
@@ -380,3 +380,14 @@ Jalankan `migrasi-v28-tutup-otomatis.sql` SEKALI, lalu deploy ulang.
 - Semua masuk ujian (termasuk UTS/UAS/UH dan Remedial) wajib mengetik kode akses; kode tidak lagi dikirim ke HP siswa; kode ditolak untuk kelas/program lain.
 - Bank soal & jendela ujian membaca pangkat/indeks (x^2, x^{10}, x_{1}); impor Word mempertahankan superscript.
 - Cetak Kode Akses: kotak pilihan paket yang sedang dibuka.
+
+## Versi 29 — Alur Laporan Nilai
+
+Tidak perlu migrasi database. Cukup unggah `index.html` yang baru lalu deploy ulang.
+
+- Urutan menu mengikuti alur kerja: Sikap & Disiplin, Olah Nilai, Raport & Kenaikan, Riwayat.
+- "Rekap Nilai Siswa" berganti nama menjadi **Raport Siswa**.
+- Pilihan Jenjang/Kelas/Tahun Ajaran/Semester terbawa antar menu; ada tombol langkah sebelumnya/berikutnya.
+- Pintasan: Pelanggaran → Surat Panggilan, Syarat Rapor → Raport Siswa, Perlu Remedial → Input Remedial.
+- Perbaikan: Input Nilai Tambahan tidak bisa lagi tersimpan ke kelas/mapel lain bila pilihan diubah setelah tabel dimuat;
+  cetak surat/rapor/kenaikan tidak gagal karena pop-up diblokir; tanggal bawaan memakai waktu setempat; keterangan remedial (UTS/UAS).

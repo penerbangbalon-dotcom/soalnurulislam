@@ -396,6 +396,12 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
 .prog{grid-template-columns:200px minmax(0,1fr)}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+nav.sidebar .subs .subjudul{padding:10px 10px 3px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.55);}
+nav.sidebar.mencari .subjudul{display:none;}
+.alur{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px;font-size:12.5px;}
+.alur .btn{padding:4px 10px;font-size:12.5px;}
+</style>
 </head>
 <body>
 
@@ -480,17 +486,21 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
     <div class="group" data-group="nilai">
       <div class="ghead" onclick="toggleGroup('nilai')"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Laporan Nilai</span><span class="chev">&#9656;</span></div>
       <div class="subs">
-        <div class="item" data-tab="syaratrapor" onclick="showTab('syaratrapor')">Syarat Rapor</div>
+        <div class="subjudul">1. Sikap &amp; Disiplin</div>
         <div class="item" data-tab="pelanggaran" onclick="showTab('pelanggaran')">Catatan Pelanggaran</div>
         <div class="item" data-tab="suratpanggilan" onclick="showTab('suratpanggilan')">Surat Panggilan Orang Tua</div>
-        <div class="item" data-tab="kenaikan" onclick="showTab('kenaikan')">Kenaikan Kelas</div>
-        <div class="item" data-tab="laporan" onclick="showTab('laporan')">Laporan Siswa</div>
-        <div class="item" data-tab="rekapnilai" onclick="showTab('rekapnilai')">Rekap Nilai Siswa</div>
-        <div class="item" data-tab="leger" onclick="showTab('leger')">Leger Nilai (Excel)</div>
+        <div class="subjudul">2. Olah Nilai</div>
+        <div class="item" data-tab="inputnilai" onclick="showTab('inputnilai')">Input Nilai Tambahan</div>
         <div class="item" data-tab="remedial" onclick="showTab('remedial')">Perlu Remedial (di bawah KKM)</div>
+        <div class="item" data-tab="leger" onclick="showTab('leger')">Leger Nilai (Excel)</div>
+        <div class="subjudul">3. Raport &amp; Kenaikan</div>
+        <div class="item" data-tab="syaratrapor" onclick="showTab('syaratrapor')">Syarat Rapor</div>
+        <div class="item" data-tab="rekapnilai" onclick="showTab('rekapnilai')">Raport Siswa</div>
+        <div class="item" data-tab="kenaikan" onclick="showTab('kenaikan')">Kenaikan Kelas</div>
+        <div class="subjudul">Riwayat</div>
+        <div class="item" data-tab="laporan" onclick="showTab('laporan')">Laporan Siswa</div>
         <div class="item" data-tab="transkrip" onclick="showTab('transkrip')">Transkrip Nilai</div>
         <div class="item" data-tab="arsip" onclick="showTab('arsip')">Arsip Nilai</div>
-        <div class="item" data-tab="inputnilai" onclick="showTab('inputnilai')">Input Nilai Tambahan</div>
       </div>
     </div>
     <div class="group" data-group="atur">
@@ -1289,9 +1299,9 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
         </div>
       </div>
     </section>
-    <!-- ===== TAB: REKAP NILAI SISWA (Ulangan Harian + UTS + UAS + Tugas + Praktik) ===== -->
+    <!-- ===== TAB: RAPORT SISWA (Ulangan Harian + UTS + UAS + Tugas + Praktik) ===== -->
     <section id="tab-rekapnilai" class="hidden">
-      <h2>Rekap Nilai Siswa</h2>
+      <h2>Raport Siswa</h2>
       <p class="muted">Gabungan nilai <b>Ulangan Harian</b>, <b>UTS</b>, <b>UAS</b>, serta <b>Tugas</b> &amp; <b>Praktik</b> (bila diisi) seorang siswa per mata pelajaran,
         lengkap dengan Nilai Akhir dan status KKM. Nilai ujian diambil dari Arsip Nilai (permanen), jadi tetap utuh walau paket ujian sudah dihapus.</p>
       <div class="card">
@@ -1412,8 +1422,8 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
     <!-- ===== TAB: PERLU REMEDIAL ===== -->
     <section id="tab-remedial" class="hidden">
       <h2>Perlu Remedial (Belum Tuntas KKM)</h2>
-      <p class="muted">Daftar siswa yang nilainya di bawah KKM per kelas atau per mata pelajaran, lengkap dengan komponen (UH/UTS/UAS) yang perlu diremedial dan status remedialnya.
-        Nilai remedial diisi di menu Input Nilai Tambahan &rarr; Remedial; siswa yang setelah remedial sudah tuntas otomatis hilang dari daftar ini.</p>
+      <p class="muted">Daftar siswa yang nilainya di bawah KKM per kelas atau per mata pelajaran, lengkap dengan komponen (UTS/UAS) yang perlu diremedial dan status remedialnya.
+        Nilai remedial diisi di <a href="#" onclick="bukaInputRemedial();return false;">Input Nilai Tambahan &rarr; Remedial</a>; siswa yang setelah remedial sudah tuntas otomatis hilang dari daftar ini.</p>
       <div class="card">
         <div class="grid3">
           <div class="field"><label>Jenjang</label>
@@ -1431,7 +1441,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
           <div class="field"><label>Yang dianggap perlu remedial</label>
             <select id="rm-dasar" onchange="renderRemedial()">
               <option value="na">Nilai akhir di bawah KKM</option>
-              <option value="komp">Nilai akhir ATAU salah satu UH/UTS/UAS di bawah KKM</option>
+              <option value="komp">Nilai akhir ATAU UTS/UAS di bawah KKM</option>
             </select></div>
           <div class="field"><label>Kelompokkan menurut</label>
             <select id="rm-kelompok" onchange="renderRemedial()">
@@ -1515,7 +1525,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
     <!-- ===== TAB: PENGATURAN NILAI ===== -->
     <section id="tab-pengnilai" class="hidden">
       <h2>Pengaturan Nilai</h2>
-      <p class="muted">Bobot Nilai Akhir dan KKM. Disimpan di database, jadi sama untuk semua guru dan berlaku untuk Rekap Nilai Siswa, Leger Nilai, dan Transkrip Nilai.</p>
+      <p class="muted">Bobot Nilai Akhir dan KKM. Disimpan di database, jadi sama untuk semua guru dan berlaku untuk Raport Siswa, Leger Nilai, dan Transkrip Nilai.</p>
       <div id="pn-banner" style="margin-bottom:8px;"></div>
       <div class="card">
         <h3>Bobot Nilai Akhir (%)</h3>
@@ -3123,10 +3133,6 @@ function showTab(tab){
   if(tab==='pengpa') PA.bukaPengaturan();
   if(tab==='tugas') loadTugasGuru();
   if(tab==='nilaitugas') loadPenilaianTugas();
-  if(tab==='syaratrapor') loadSyaratRapor();
-  if(tab==='pelanggaran') loadPelanggaran();
-  if(tab==='suratpanggilan') loadSuratPanggilan();
-  if(tab==='kenaikan') loadKenaikan();
   if(tab==='terlaksana') loadTerlaksana();
   if(tab==='paketremedial') loadPaketRemedial();
   if(tab==='pending') loadPerluDinilai();
@@ -3138,21 +3144,116 @@ function showTab(tab){
   if(tab==='belumujian') loadBelumUjian();
   if(tab==='jadwal') jdBuka();
   if(tab==='kartupeserta') kpBuka();
-  if(tab==='laporan') loadDaftarSiswaLaporan();
-  if(tab==='rekapnilai') loadRekapNilai();
-  if(tab==='leger') loadLeger();
-  if(tab==='remedial') loadRemedial();
-  if(tab==='transkrip') loadTranskrip();
-  if(tab==='inputnilai') loadInputNilai();
   if(tab==='pengnilai') loadPengaturanNilai();
   if(tab==='rekap') loadRekapBankSoal();
-  if(tab==='arsip') loadArsipNilai();
+  bukaMenuNilai(tab);
   if(tab==='paket' && document.getElementById('pk-mapel').value) loadSoalUntukPaket();
   if(tab==='ttd') loadTabTtd();
   if(tab==='sekolah') isiFormSekolah();
   if(tab==='user') loadDaftarUser();
   if(tab==='siswa') loadSiswaTerbaru();
 }
+
+// ---------- ALUR LAPORAN NILAI: pilihan terbawa antar menu ----------
+const MUAT_NILAI = {
+  pelanggaran:()=>loadPelanggaran(), suratpanggilan:()=>loadSuratPanggilan(), inputnilai:()=>loadInputNilai(), remedial:()=>loadRemedial(),
+  leger:()=>loadLeger(), syaratrapor:()=>loadSyaratRapor(), rekapnilai:()=>loadRekapNilai(), kenaikan:()=>loadKenaikan(),
+  laporan:()=>loadDaftarSiswaLaporan(), transkrip:()=>loadTranskrip(), arsip:()=>loadArsipNilai() };
+const AWALAN_MENU = { pelanggaran:'pl', suratpanggilan:'sp', inputnilai:'in', remedial:'rm', leger:'lg', syaratrapor:'sr', rekapnilai:'rn', kenaikan:'kn', transkrip:'tk', laporan:'lap' };
+const konteksNilai = {};   // { program, kelas, ta, smt } yang terakhir DIPILIH pengguna
+const programDariKelas = k => ['VII','VIII','IX'].includes(k) ? 'Paket B' : ['X','XI','XII'].includes(k) ? 'Paket C' : '';
+function ingatPilihan(medan, nilai){
+  if(nilai) konteksNilai[medan] = nilai; else delete konteksNilai[medan];
+  if(medan==='program' && konteksNilai.kelas && programDariKelas(konteksNilai.kelas)!==nilai) delete konteksNilai.kelas;
+  if(medan==='kelas' && nilai) konteksNilai.program = programDariKelas(nilai);
+}
+document.addEventListener('change', e=>{
+  const m = /^(?:(pl|sp|in|rm|lg|sr|rn|kn|tk)-(program|kelas|ta|smt)|lap-filter-(kelas))$/.exec(e.target.id||'');
+  if(m) ingatPilihan(m[2]||m[3], e.target.value);
+});
+// Mengisi filter menu dengan pilihan terakhir. Hanya yang berbeda yang diubah.
+function terapkanKonteks(tab){
+  const p = AWALAN_MENU[tab]; if(!p) return;
+  if(p==='in' && inCtx) return;   // tabel isian sedang terbuka: jangan diganti diam-diam
+  const el = n => document.getElementById(p==='lap' ? 'lap-filter-'+n : p+'-'+n);
+  const setel = (n, v)=>{ const x = el(n); if(!x || !v || x.value===v || ![...x.options].some(o=>o.value===v)) return false; x.value = v; return true; };
+  let ubah = false;
+  if(setel('program', konteksNilai.program)){
+    ubah = true;
+    ({ pl:()=>isiKelasPel('pl'), sp:()=>isiKelasPel('sp'), kn:()=>isiKelasPel('kn'), lg:isiKelasLeger, rm:isiKelasRemedial, in:isiKelasInput, sr:isiOpsiKelasSyarat })[p]?.();
+  }
+  if(setel('kelas', konteksNilai.kelas)) ubah = true;
+  if(setel('ta', konteksNilai.ta)) ubah = true;
+  if(setel('smt', konteksNilai.smt)) ubah = true;
+  if(!ubah) return;
+  if(p==='lg') isiMapelLeger();
+  if(p==='rm') isiMapelRemedial();
+  if(p==='in') isiMapelInput();
+  if(p==='rn'){ saringPickerSiswa('rn'); renderRekapNilai(); }
+  if(p==='tk'){ saringPickerSiswa('tk'); renderTranskrip(); }
+  if(p==='lap') saringDaftarSiswaLaporan();
+}
+// Bila jenjang, kelas, dan periode sudah dipilih, tabel langsung tampil tanpa menekan "Tampilkan".
+function tampilOtomatis(tab){
+  const p = AWALAN_MENU[tab];
+  if(!konteksNilai.kelas || !['pl','sp','lg','kn'].includes(p)) return;
+  const v = n => (document.getElementById(p+'-'+n)||{}).value || '';
+  if(!v('program') || v('kelas')!==konteksNilai.kelas || !v('ta')) return;
+  const data = { pl:plData, sp:spData, lg:legerAktif, kn:knData }[p];
+  if(data && data.program===v('program') && data.kelas===v('kelas') && data.ta===v('ta') && (p==='kn' || data.smt===v('smt'))) return;
+  ({ pl:tampilkanPelanggaran, sp:tampilkanDaftarSurat, lg:tampilkanLeger, kn:tampilkanKenaikan })[p]();
+}
+async function bukaMenuNilai(tab){
+  if(!MUAT_NILAI[tab]) return;
+  pasangAlur(tab);
+  await MUAT_NILAI[tab]();
+  if(document.getElementById('tab-'+tab).classList.contains('hidden')) return;   // sudah pindah menu
+  terapkanKonteks(tab);
+  tampilOtomatis(tab);
+}
+// Tombol "sebelumnya / berikutnya" mengikuti urutan menu di sidebar (langkah kerja, tanpa Riwayat).
+function pasangAlur(tab){
+  const urut = ['pelanggaran','suratpanggilan','inputnilai','remedial','leger','syaratrapor','rekapnilai','kenaikan'];
+  const i = urut.indexOf(tab), sec = document.getElementById('tab-'+tab);
+  if(i<0 || sec.querySelector('.alur')) return;
+  const nama = t => document.querySelector(`nav.sidebar .item[data-tab="${t}"]`).textContent.trim();
+  const tombol = (t, teks) => t ? `<button type="button" class="btn outline" onclick="showTab('${t}')">${teks.replace('%', escapeHtml(nama(t)))}</button>` : '';
+  sec.insertAdjacentHTML('afterbegin', `<div class="alur">${tombol(urut[i-1], '&lsaquo; %')}<span class="muted">Langkah ${i+1} dari ${urut.length}</span>${tombol(urut[i+1], '% &rsaquo;')}</div>`);
+}
+// Pintasan antar menu
+async function bukaSuratDariPelanggaran(nisn){
+  if(!plData) return;
+  const c = { program:plData.program, kelas:plData.kelas, ta:plData.ta, smt:plData.smt };
+  Object.assign(konteksNilai, c);
+  showTab('suratpanggilan');
+  if(!await siapkanFilterPel('sp')) return;
+  terapkanKonteks('suratpanggilan');
+  await tampilkanDaftarSurat();
+  bukaFormSurat(nisn);
+}
+function bukaRaportSiswa(nisn){
+  const f = syaratData && syaratData.filter, s = syaratData && syaratData.siswa.find(x=>x.nisn===nisn);
+  if(!f || !s) return;
+  Object.assign(konteksNilai, { program:s.program, kelas:s.kelas, ta:f.ta, smt:f.smt });
+  siswaDituju = nisn;
+  showTab('rekapnilai');
+}
+let siswaDituju = null;
+
+// ---------- JENDELA CETAK ----------
+// Browser (terutama di HP) sering memblokir pop-up bila dibuka setelah menunggu data; beri tombol untuk membukanya.
+function bukaJendelaCetak(){
+  const w = window.open('', '_blank');
+  if(w) return Promise.resolve(w);
+  return new Promise(res=>{
+    const m = document.createElement('div'); m.className = 'modal-bg';
+    m.innerHTML = '<div class="modal" style="max-width:420px;"><h3 style="margin-top:0;">Dokumen sudah siap</h3><p class="muted">Klik tombol di bawah untuk membukanya.</p><div style="display:flex;gap:8px;"><button class="btn gold" data-a="buka">Buka dokumen</button><button class="btn outline" data-a="batal">Batal</button></div></div>';
+    document.body.appendChild(m);
+    m.querySelector('[data-a="buka"]').onclick = ()=>{ const x = window.open('', '_blank'); m.remove(); if(!x) alert('Pop-up masih diblokir. Izinkan pop-up untuk situs ini di pengaturan browser.'); res(x); };
+    m.querySelector('[data-a="batal"]').onclick = ()=>{ m.remove(); res(null); };
+  });
+}
+function tanggalLokal(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 
 // ---------- MENU BERKELOMPOK (SIDEBAR) ----------
 function toggleGroup(gid){
@@ -6697,7 +6798,7 @@ async function hapusPermanenPaket(id){
   loadDaftarPaket();
 }
 // ARSIPKAN = sembunyikan paket dari Daftar & Cetak (dan paket ditutup untuk siswa). Nilai TIDAK berubah:
-// tetap tampil di Laporan Siswa, Rapor, Leger, Rekap Nilai, dan tetap dihitung di syarat/akumulasi nilai akhir.
+// tetap tampil di Laporan Siswa, Rapor, Leger, Raport Siswa, dan tetap dihitung di syarat/akumulasi nilai akhir.
 async function arsipkanPaket(id){
   const p = daftarPaketData.find(x=>x.id===id);
   if(!p) return;
@@ -8687,7 +8788,7 @@ async function tampilkanLaporanSiswa(){
   if(ePaket) return alert(ePaket.message);
 
   // Kalau paket ujiannya sudah dihapus, sesi ikut tidak relevan lagi — abaikan.
-  // Ulangan Harian tidak ikut Laporan Siswa/Rapor (ditampilkan di Rekap Nilai Siswa, Leger, dan Transkrip).
+  // Ulangan Harian tidak ikut Laporan Siswa/Rapor (ditampilkan di Raport Siswa, Leger, dan Transkrip).
   // Paket yang sudah DIARSIPKAN tetap ikut: arsip hanya menyembunyikan paket dari Daftar & Cetak,
   // nilainya tetap tampil di Laporan Siswa, Rapor, Leger, dan akumulasi nilai akhir.
   // Ulangan Harian ikut dimuat supaya bisa dipilih lewat filter Jenis Ujian (mis. cetak kartu UH),
@@ -9115,7 +9216,7 @@ async function cetakRapor(){
   const jenisRekap = tentukanJenisUjianRekap(rows);
   const peringkat = await hitungPeringkatKelas(p0.kelas, p0.program, ta, smt, nisn, document.getElementById('lap-filter-jenis').value || null);
   const rekapHadir = await ambilRekapKehadiran(nisn, p0.program, p0.kelas, ta, smt);
-  const judulRekap = jenisRekap ? `REKAP NILAI ${jenisRekap}` : 'REKAP NILAI UJIAN ONLINE (TRANSKRIP)';
+  const judulRekap = jenisRekap ? `RAPORT SISWA ${jenisRekap}` : 'RAPORT SISWA UJIAN ONLINE (TRANSKRIP)';
   const periodeRapor = formatPeriode(escapeHtml(smt), escapeHtml(ta), 'Semua Tahun Ajaran &amp; Semester');
   const [ttdKepala, ttdWali] = await Promise.all([ambilTtd('kepala_pkbm',''), ambilTtd('wali_kelas', p0.kelas)]);
 
@@ -9235,7 +9336,7 @@ async function cetakPiagam(){
   const nomorPiagam = await ambilNomorPiagamBerikutnya(nisn, nama, p0.kelas, p0.program);
   if(!nomorPiagam) return; // dibatalkan / gagal, pesan sudah ditampilkan di dalam fungsi
   const jenisRekap = tentukanJenisUjianRekap(rows);
-  const judulRekap = `Rekap Nilai ${jenisRekap ? jenisRekap : 'Ujian Online'}`;
+  const judulRekap = `Raport Siswa ${jenisRekap ? jenisRekap : 'Ujian Online'}`;
   const periodePiagam = formatPeriode(escapeHtml(smt), escapeHtml(ta), 'seluruh periode ujian yang telah diikuti');
   const ttdKepala = await ambilTtd('kepala_pkbm', '');
 
@@ -9300,7 +9401,7 @@ async function cetakPiagam(){
 }
 
 // ============================================================
-// REKAP NILAI SISWA, LEGER NILAI, TRANSKRIP NILAI, INPUT NILAI TAMBAHAN & PENGATURAN NILAI (v7)
+// RAPORT SISWA, LEGER NILAI, TRANSKRIP NILAI, INPUT NILAI TAMBAHAN & PENGATURAN NILAI (v7)
 // Fitur tambahan — tidak mengubah menu/fungsi lama.
 // Nilai ujian dibaca dari tabel arsip_nilai (salinan permanen). Bobot, KKM, nilai Tugas/Praktik,
 // sikap & kehadiran disimpan di database (lihat migrasi-v7.sql).
@@ -9580,7 +9681,7 @@ function opsiTahunAjaranNilai(){
   return [...set].sort();
 }
 function taBerjalan(){ return `${tahunAjaranSekarang()}/${tahunAjaranSekarang()+1}`; }
-// Opsi "Semua siswa" muncul di dropdown Pilih Siswa begitu sebuah kelas dipilih (Laporan Siswa, Rekap Nilai, Transkrip).
+// Opsi "Semua siswa" muncul di dropdown Pilih Siswa begitu sebuah kelas dipilih (Laporan Siswa, Raport Siswa, Transkrip).
 const SEMUA_SISWA = '__SEMUA__';
 function opsiSemuaSiswaHtml(kelas, jumlah){
   return (kelas && jumlah>0) ? `<option value="${SEMUA_SISWA}">★ Semua siswa Kelas ${esc2(kelas)} (${jumlah} siswa)</option>` : '';
@@ -9704,7 +9805,7 @@ function teksCatatan(c){
 }
 
 // ============================================================
-// REKAP NILAI SISWA
+// RAPORT SISWA
 // ============================================================
 async function loadRekapNilai(){
   if(!await siapkanDataNilai()) return;
@@ -9712,6 +9813,15 @@ async function loadRekapNilai(){
   const selTa = document.getElementById('rn-ta'); const prevTa = selTa.value;
   selTa.innerHTML = '<option value="">Semua Tahun Ajaran</option>' + opsiTahunAjaranNilai().map(t=>`<option>${esc2(t)}</option>`).join('');
   selTa.value = prevTa;
+  if(!selTa.dataset.diatur){   // rapor dicetak per semester: langsung pilih periode berjalan
+    selTa.value = taBerjalan(); document.getElementById('rn-smt').value = semesterBerjalan(); selTa.dataset.diatur = '1';
+  }
+  if(siswaDituju){
+    terapkanKonteks('rekapnilai');
+    document.getElementById('rn-cari').value = '';
+    saringPickerSiswa('rn');
+    document.getElementById('rn-siswa').value = siswaDituju; siswaDituju = null;
+  }
   document.getElementById('rn-info-bobot').textContent = teksBobotNilai() + ' — ubah di menu Pengaturan Nilai.';
   renderRekapNilai();
 }
@@ -9851,7 +9961,7 @@ const CSS_RAPOR = `
       .halaman{page-break-after:always;} .halaman:last-child{page-break-after:auto;}
       .halaman + .halaman{margin-top:40px;} @media print{ .halaman + .halaman{margin-top:0;} }`;
 // ---------- RAPOR SEMESTER: format "Laporan Hasil Belajar (Rapor)" ----------
-// Format ini HANYA dipakai oleh Cetak Rapor Semester di menu Rekap Nilai Siswa (header: logo saja, tanpa nama & alamat sekolah).
+// Format ini HANYA dipakai oleh Cetak Rapor Semester di menu Raport Siswa (header: logo saja, tanpa nama & alamat sekolah).
 // Laporan lain (Leger, Transkrip, Laporan Siswa, dll.) tetap memakai kopSekolahHTML() seperti semula.
 const KELAS_TERBILANG = { VII:'tujuh', VIII:'delapan', IX:'sembilan', X:'sepuluh', XI:'sebelas', XII:'dua belas' };
 const judulNama = n => String(n||'').toLowerCase().replace(/(^|[\s.'’-])([a-zà-ÿ])/g, (m,p,c)=>p+c.toUpperCase());
@@ -9901,7 +10011,7 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
   const nama = s ? s.nama : nisn;
   if(!rows.length) return null;
   const kelas = rows[0].kelas, program = rows[0].program;
-  // Mapel yang diatur "Tidak tampil" di Rekap Nilai Siswa (atau belum bernilai & di luar jurusan) tidak dicetak
+  // Mapel yang diatur "Tidak tampil" di Raport Siswa (atau belum bernilai & di luar jurusan) tidak dicetak
   for(let i=rows.length-1;i>=0;i--) if(!tampilDiRapor(nisn, rows[i])) rows.splice(i,1);
   const [hadirRek, ttdWali, nipd, capaian, ekskul] = await Promise.all([
     ambilRekapKehadiran(nisn, program, kelas, ta, smt), ambilWali(kelas), nipdSiswa(nisn), capaianKompetensiRapor(nama, nisn, ta, smt, rows),
@@ -9992,8 +10102,7 @@ async function cetakRaporSemester(){
   const ttdKepala = await ambilTtd('kepala_pkbm','');
   const isi = await htmlRaporSiswa(nisn, ta, smt, ttdKepala, pembuatTtdWali());
   if(!isi) return alert('Rapor tidak dapat dibuat: siswa ini tidak aktif dan belum punya nilai pada semester tersebut.');
-  const win = window.open('', '_blank');
-  if(!win) return alert('Pop-up diblokir browser. Izinkan pop-up untuk mencetak.');
+  const win = await bukaJendelaCetak(); if(!win) return;
   const s = daftarSiswaNilai.find(x=>x.nisn===nisn);
   bukaDokumenRapor(win, 'Rapor - '+(s?s.nama:nisn), `<div class="halaman">${isi}</div>`);
 }
@@ -10034,28 +10143,28 @@ function unduhRekapNilaiSiswa(){
   if(nisn===SEMUA_SISWA){
     const ta = document.getElementById('rn-ta').value, smt = document.getElementById('rn-smt').value;
     const kelas = document.getElementById('rn-kelas').value;
-    const aoa = [[`REKAP NILAI SISWA — KELAS ${kelas}`], [teksBobotNilai()], [],
+    const aoa = [[`RAPORT SISWA — KELAS ${kelas}`], [teksBobotNilai()], [],
       ['No','Nama','NISN','Tahun Ajaran','Semester','Kelas','Mata Pelajaran','Ulangan Harian (rata-rata)','Jumlah UH','UTS','UAS','Tugas','Praktik','Nilai Akhir','Predikat','KKM','Keterangan']];
     let no = 0;
     daftarPickerSiswa('rn').forEach(s=>susunNilaiSiswa(s.nisn, ta, smt).forEach(r=>aoa.push([++no, s.nama, s.nisn, r.ta, labelSmt(r.smt), r.kelas, r.mapel, bulat1(r.uh), r.uhList.length, bulat1(r.uts), bulat1(r.uas), bulat1(r.tugas), bulat1(r.praktik), bulat1(r.na), r.na==null?'':predikatNilai(r.na), r.kkm, ketTuntas(r.tuntas)])));
     if(!no) return alert('Tidak ada nilai untuk diunduh.');
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!cols'] = [5,30,14,12,18,8,34,14,10,8,8,8,8,11,20,7,14].map(w=>({ wch:w }));
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Rekap Nilai');
-    return XLSX.writeFile(wb, `rekap-nilai-kelas-${namaFileAman(kelas)}.xlsx`);
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Raport Siswa');
+    return XLSX.writeFile(wb, `raport-siswa-kelas-${namaFileAman(kelas)}.xlsx`);
   }
   const rows = susunNilaiSiswa(nisn, document.getElementById('rn-ta').value, document.getElementById('rn-smt').value);
   if(!rows.length) return alert('Tidak ada nilai untuk diunduh.');
   const s = daftarSiswaNilai.find(x=>x.nisn===nisn);
   const aoa = [
-    ['REKAP NILAI SISWA'], [`Nama: ${s?s.nama:nisn}`], [`NISN: ${nisn}`], [teksBobotNilai()], [],
+    ['RAPORT SISWA'], [`Nama: ${s?s.nama:nisn}`], [`NISN: ${nisn}`], [teksBobotNilai()], [],
     ['No','Tahun Ajaran','Semester','Kelas','Mata Pelajaran','Ulangan Harian (rata-rata)','Jumlah UH','UTS','UAS','Tugas','Praktik','Nilai Akhir','Predikat','KKM','Keterangan'],
     ...rows.map((r,i)=>[i+1, r.ta, labelSmt(r.smt), r.kelas, r.mapel, bulat1(r.uh), r.uhList.length, bulat1(r.uts), bulat1(r.uas), bulat1(r.tugas), bulat1(r.praktik), bulat1(r.na), r.na==null?'':predikatNilai(r.na), r.kkm, ketTuntas(r.tuntas)])
   ];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws['!cols'] = [5,12,18,8,34,14,10,8,8,8,8,11,20,7,14].map(w=>({ wch:w }));
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Rekap Nilai');
-  XLSX.writeFile(wb, `rekap-nilai-${namaFileAman(s?s.nama:nisn)}.xlsx`);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Raport Siswa');
+  XLSX.writeFile(wb, `raport-siswa-${namaFileAman(s?s.nama:nisn)}.xlsx`);
 }
 
 // ============================================================
@@ -10635,6 +10744,13 @@ async function cetakTranskripMassal(){
 // INPUT NILAI TAMBAHAN (Tugas, Praktik, Sikap, Kehadiran)
 // ============================================================
 let inRoster = [];
+let inCtx = null;   // pilihan saat tabel dimuat
+function ctxMasihSama(c){
+  if(!inCtx) return false;
+  const k = x => [x.program, x.kelas, x.ta, x.smt, x.mode, (x.mode==='tugas'||x.mode==='remedial') ? x.mapel : '', x.mode==='ekskul' ? x.ekskul.toLowerCase() : ''].join('|');
+  return k(c)===k(inCtx);
+}
+const PESAN_CTX_BEDA = 'Pilihan di atas sudah berubah sejak tabel dimuat, jadi dibatalkan agar data tidak masuk ke kelas/mapel yang salah.\n\nKlik "Muat Siswa" lagi, atau kembalikan pilihan seperti semula.';
 // ---------- EKSTRAKURIKULER (tabel ekstrakurikuler_siswa, migrasi-v18-ekskul-nip.sql) ----------
 const NAMA_PREDIKAT_EKSKUL = { A:'Sangat Baik', B:'Baik', C:'Cukup', D:'Kurang' };
 const ekskulCache = new Map();   // program##kelas##ta##smt -> Promise<{data,error}>
@@ -10692,6 +10808,9 @@ function isiMapelInput(){
   const list = currentMapelList.filter(m=>m.program===pr && m.kelas===kl && !m.tidak_diujikan);
   document.getElementById('in-mapel').innerHTML = list.length ? list.map(m=>`<option value="${esc2(m.nama)}">${esc2(m.nama)}</option>`).join('') : '<option value="">— belum ada mapel —</option>';
 }
+function bukaInputRemedial(){
+  inCtx = null; document.getElementById('in-mode').value = 'remedial'; ubahModeInput(); showTab('inputnilai');
+}
 function ubahModeInput(){
   const mode = document.getElementById('in-mode').value;
   document.getElementById('in-wrap-mapel').classList.toggle('hidden', mode==='sikap' || mode==='ekskul');
@@ -10699,6 +10818,7 @@ function ubahModeInput(){
   if(mode==='ekskul') isiSaranEkskul();
   document.getElementById('in-tabel').innerHTML = '';
   document.getElementById('in-simpan-bar').classList.add('hidden');
+  inCtx = null;
 }
 async function loadInputNilai(){
   if(!await siapkanDataNilai()) return;
@@ -10725,6 +10845,7 @@ async function muatInputNilai(){
   if(!await siapkanDataNilai()) return;
   inRoster = daftarSiswaNilai.filter(s=>!s.nonaktif && s.kelasRomawi===c.kelas && s.programLabel===c.program);
   const tabel = document.getElementById('in-tabel'), bar = document.getElementById('in-simpan-bar');
+  inCtx = inRoster.length ? c : null;
   if(!inRoster.length){
     tabel.innerHTML = '<p class="muted">Tidak ada siswa aktif pada jenjang/kelas ini di database absensi.</p>'; bar.classList.add('hidden'); return;
   }
@@ -10814,6 +10935,7 @@ function rentangDefaultAbsensi(ta, smt){
 async function tarikAbsensiKeInput(){
   const c = ctxInput(); if(!c) return;
   if(c.mode!=='sikap' || !inRoster.length) return alert('Klik "Muat Siswa" dulu.');
+  if(!ctxMasihSama(c)) return alert(PESAN_CTX_BEDA);
   const awal = document.getElementById('in-abs-awal').value, akhir = document.getElementById('in-abs-akhir').value;
   if(!awal || !akhir || awal>akhir) return alert('Isi rentang tanggal absensi dengan benar.');
   const adaIsian = inRoster.some((s,i)=>['in-h-','in-s-','in-i-','in-a-'].some(p=>document.getElementById(p+i).value!==''));
@@ -10843,6 +10965,7 @@ async function tarikAbsensiKeInput(){
 async function simpanInputNilai(){
   const c = ctxInput(); if(!c) return;
   if(!inRoster.length) return alert('Klik "Muat Siswa" dulu.');
+  if(!ctxMasihSama(c)) return alert(PESAN_CTX_BEDA);
   const btn = document.getElementById('in-simpan-btn'); btn.disabled = true;
   try{
     if(c.mode==='ekskul'){
@@ -10978,7 +11101,7 @@ async function simpanPengaturanNilai(){
     if(!error) alert('Pengaturan nilai tersimpan, tetapi poin pelanggaran BELUM tersimpan: jalankan migrasi-v19-pelanggaran.sql di Supabase SQL Editor dulu.');
   }
   if(error) return alert('Gagal menyimpan: '+error.message+(/syarat_rapor/i.test(error.message)?' — jalankan migrasi-v16-tugas-syarat-rapor.sql di Supabase SQL Editor dulu.':/remedial/i.test(error.message)?' — jalankan migrasi-v14-remedial.sql di Supabase SQL Editor dulu.':''));
-  alert('Pengaturan nilai tersimpan. Berlaku untuk Rekap Nilai, Leger, Transkrip, Rapor, dan Syarat Rapor.'); syaratCache.clear();
+  alert('Pengaturan nilai tersimpan. Berlaku untuk Raport Siswa, Leger, Transkrip, Rapor, dan Syarat Rapor.'); syaratCache.clear();
   await loadPengaturanNilai();
 }
 
@@ -11319,7 +11442,7 @@ function renderSyaratRapor(){
   const k = (fn)=>semua.filter(fn).length;
   document.getElementById('sr-ringkas').innerHTML = `<div class="kotak"><b>${semua.length}</b>Siswa</div><div class="kotak"><b style="color:#1F5A25;">${ok}</b>Memenuhi syarat</div><div class="kotak"><b style="color:#b3261e;">${semua.length-ok}</b>Belum memenuhi</div><div class="kotak"><b>${k(s=>s.ujian.status==='kurang')}</b>Kurang ujian</div><div class="kotak"><b>${k(s=>s.tugas.status==='kurang')}</b>Kurang tugas</div><div class="kotak"><b>${k(s=>s.hadir.status==='kurang')}</b>Kehadiran kurang</div>`;
   document.getElementById('sr-body').innerHTML = tampil.length ? tampil.map((s,i)=>`<tr${s.memenuhi?'':' class="bu-perlu"'}>
-    <td>${i+1}</td><td style="white-space:nowrap;">${esc2(s.nama)}<br><span class="muted">${esc2(s.nisn)}</span></td><td>${esc2(s.kelasAsli||s.kelas)}</td>
+    <td>${i+1}</td><td style="white-space:nowrap;">${esc2(s.nama)}<br><span class="muted">${esc2(s.nisn)}</span><br><a href="#" onclick="bukaRaportSiswa('${esc2(s.nisn)}');return false;">Buka raport &rsaquo;</a></td><td>${esc2(s.kelasAsli||s.kelas)}</td>
     <td>${selSyarat(s.ujian, `${s.ujian.selesai}/${s.ujian.total}`)}</td><td>${selSyarat(s.tugas, `${s.tugas.selesai}/${s.tugas.total}`)}</td>
     <td>${s.hadir.aktif ? (s.hadir.ada ? `<span style="color:${s.hadir.status==='lulus'?'#1F5A25':'#b3261e'};font-weight:600;">${fmtN(s.hadir.persen)}%</span>` : '<span class="muted">belum ada data</span>') : '<span class="muted">tidak dipakai</span>'}</td>
     <td>${s.memenuhi ? '<span class="badge siap">Memenuhi</span>' : '<span class="badge draft" style="color:#b3261e;">Belum</span>'}</td>
@@ -11823,13 +11946,13 @@ function renderTabelPelanggaran(){
     rows.map((d,i)=>`<tr${d.total>0?'':' style="color:#777;"'}><td>${i+1}</td><td>${esc2(d.nama)}<br><span class="muted">${esc2(d.nisn)}</span></td>
       <td>${d.adaAbsensi?d.alpa:'<span class="muted">-</span>'}</td><td>${d.adaAbsensi?d.terlambat:'<span class="muted">-</span>'}</td><td>${d.pelUjian||0}x</td><td>${d.pelTugas||0}x</td><td>${d.manual.length}</td>
       <td><b>${d.total}</b></td><td>${badgeSikap(d.sikap)}</td>
-      <td><button class="btn outline" onclick="bukaRincianPel('${esc2(d.nisn)}')">Rincian / Catat</button></td></tr>`).join('') + '</tbody></table></div>';
+      <td style="white-space:nowrap;"><button class="btn outline" onclick="bukaRincianPel('${esc2(d.nisn)}')">Rincian / Catat</button> <button class="btn outline" onclick="bukaSuratDariPelanggaran('${esc2(d.nisn)}')">✉ Surat</button></td></tr>`).join('') + '</tbody></table></div>';
 }
 function bukaRincianPel(nisn){
   const d = plData && plData.peta.get(nisn); if(!d) return;
   const el = document.getElementById('pl-rincian');
   const li = a => a.length ? `<ul style="margin:4px 0 0;padding-left:18px;">${a.join('')}</ul>` : '<span class="muted">Tidak ada.</span>';
-  const hari = new Date().toISOString().slice(0,10);
+  const hari = tanggalLokal(new Date());
   el.innerHTML = `<div class="card"><h3 style="margin-top:0;">${esc2(d.nama)} <span class="muted" style="font-weight:normal;">(${esc2(d.nisn)}) &bull; Kelas ${esc2(plData.kelas)} &bull; ${esc2(labelSmt(plData.smt))} ${esc2(plData.ta)}</span></h3>
     <p style="margin:0 0 8px;">Total <b>${d.total} poin</b> (absensi ${d.poinAbsensi} + ujian/tugas ${d.poinSistem} + manual ${d.poinManual}${d.bonus?` &minus; bonus tidak pernah alpa ${d.bonus}`:''}) &rarr; Sikap otomatis ${badgeSikap(d.sikap)}</p>
     <p style="margin:6px 0 2px;"><b>Absensi:</b> ${d.adaAbsensi ? `alpa ${d.alpa} hari, terlambat ${d.terlambat} kali` : '<span class="muted">belum ada data absensi pada periode ini</span>'}</p>
@@ -11942,14 +12065,14 @@ function uraianPelanggaranSurat(d){
   if(d.terlambat>0) b.push(`terlambat hadir sebanyak ${d.terlambat} kali`);
   if(d.pelUjian>0) b.push(`melakukan ${d.pelUjian} kali pelanggaran tata tertib saat mengerjakan ujian (berpindah halaman/aplikasi atau menempel jawaban)`);
   if(d.pelTugas>0) b.push(`melakukan ${d.pelTugas} kali pelanggaran tata tertib saat mengerjakan tugas daring`);
-  d.manual.forEach(x=>b.push(x.keterangan.replace(/[.\s]+$/,'')));
+  d.manual.forEach(x=>b.push(String(x.keterangan||'').replace(/[.\s]+$/,'')));
   return b.length ? 'tercatat '+b.join('; ')+'.' : 'perlu dibicarakan bersama pihak lembaga terkait perkembangan belajar dan kedisiplinannya.';
 }
 function bukaFormSurat(nisn){
   const d = spData && spData.peta.get(nisn); if(!d) return;
   spSiswa = d;
   const t = new Date(); t.setDate(t.getDate()+3);
-  const tgl = t.toISOString().slice(0,10);
+  const tgl = tanggalLokal(t);
   document.getElementById('sp-form').innerHTML = `<div class="card"><h3 style="margin-top:0;">Surat Panggilan &mdash; ${esc2(d.nama)}</h3>
     <p class="muted" style="margin:0 0 8px;">Tanggal surat otomatis mengikuti hari saat surat dicetak. Tanda tangan Wali Kelas dan Ketua/Kepala PKBM diambil dari menu Tanda Tangan.</p>
     <div class="grid3">
@@ -11972,7 +12095,7 @@ async function cetakSuratPanggilan(){
   const d = spSiswa, c = spData; if(!d || !c) return;
   const v = id => document.getElementById(id).value.trim();
   const [ttdKepala, ttdWali] = await Promise.all([ambilTtd('kepala_pkbm',''), ambilTtd('wali_kelas', c.kelas)]);
-  const win = window.open('', '_blank'); if(!win) return alert('Pop-up diblokir browser. Izinkan pop-up untuk mencetak.');
+  const win = await bukaJendelaCetak(); if(!win) return;
   const ke = v('sp-ke');
   const html = `${kopSekolahHTML()}
     <table class="surat-meta"><tr><td style="width:90px;">Nomor</td><td>: ${esc2(v('sp-no')) || '......................................'}</td><td style="text-align:right;">${tglTtd()}</td></tr>
@@ -12215,7 +12338,7 @@ async function cetakDaftarKenaikan(){
   const { kelas, ta, program, baris, akhir } = knData;
   const [ttdKepala, ttdWali] = await Promise.all([ambilTtd('kepala_pkbm',''), ambilTtd('wali_kelas', kelas)]);
   const rows = baris.map((b,i)=>{ const k = keputusanDipilih(i); return { b, k }; });
-  const win = window.open('', '_blank'); if(!win) return alert('Pop-up diblokir browser. Izinkan pop-up untuk mencetak.');
+  const win = await bukaJendelaCetak(); if(!win) return;
   win.document.write(`<html><head><title>Daftar Kenaikan Kelas ${esc2(kelas)}</title><style>${CSS_TRANSKRIP} body{max-width:900px;} @media print{ @page{ margin:12mm; } }</style></head><body>
     <button onclick="window.print()" style="position:fixed;top:10px;right:10px;">Cetak / Simpan PDF</button>
     ${kopSekolahHTML()}<h1>DAFTAR KEPUTUSAN ${akhir?'KELULUSAN':'KENAIKAN KELAS'}</h1>
@@ -13255,6 +13378,7 @@ async function kpCetak(hanyaFilter, idxList){
   const teks=el=>el.textContent.toLowerCase();
   q.addEventListener('input',()=>{
     const k=q.value.trim().toLowerCase();
+    nav.classList.toggle('mencari',!!k);
     nav.querySelectorAll('.item').forEach(i=>i.classList.toggle('cari-tdk',!!k&&!teks(i).includes(k)));
     nav.querySelectorAll('.group').forEach(g=>{
       const cocokGrup=!k||teks(g.querySelector('.ghead')).includes(k);
