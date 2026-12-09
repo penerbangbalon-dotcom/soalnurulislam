@@ -419,8 +419,8 @@ nav.sidebar.mencari .subjudul{display:none;}
       <button type="button" id="login-tab-guru" class="btn" style="flex:1;justify-content:center;" onclick="setModeLogin('guru')">Guru / Admin</button>
       <button type="button" id="login-tab-super" class="btn outline" style="flex:1;justify-content:center;" onclick="setModeLogin('super')">Super Admin</button>
     </div>
-    <div class="field"><label>Email</label><input type="email" id="login-email" /></div>
-    <div class="field"><label>Kata sandi</label><input type="password" id="login-pass" /></div>
+    <div class="field"><label>Email</label><input type="email" id="login-email" onkeydown="if(event.key==='Enter'){event.preventDefault();login();}" /></div>
+    <div class="field"><label>Kata sandi</label><input type="password" id="login-pass" onkeydown="if(event.key==='Enter'){event.preventDefault();login();}" /></div>
     <button class="btn" style="width:100%;justify-content:center" onclick="login()">Masuk</button>
     <div class="error" id="login-error"></div>
   </div>
@@ -1092,6 +1092,9 @@ nav.sidebar.mencari .subjudul{display:none;}
           <div class="field"><label>&nbsp;</label>
             <button class="btn gold" onclick="kpCetakHadir()">&#128424; Cetak Daftar Hadir</button>
             <small class="muted" id="kp-dh-info" style="display:block;margin-top:4px;"></small></div>
+        </div>
+        <div class="field" style="margin-top:6px;"><label>Pilih tanggal ujian yang dicetak</label>
+          <div id="kp-dh-tgl" style="display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;"><span class="muted">Pilih jadwal ujian terlebih dahulu.</span></div>
         </div>
       </div>
       <div class="card" style="overflow-x:auto;">
@@ -2474,13 +2477,18 @@ function setModeLogin(m){
   document.getElementById('login-mode-label').textContent = m==='super' ? 'Login Super Admin' : 'Login Guru';
   document.getElementById('login-error').textContent = '';
 }
+let _loginSibuk = false;
 async function login(){
-  const email = document.getElementById('login-email').value.trim();
-  const password = document.getElementById('login-pass').value;
-  const { error } = await supa.auth.signInWithPassword({ email, password });
-  if(error){ document.getElementById('login-error').textContent = error.message; return; }
-  try{ localStorage.removeItem('aktivitas_terakhir'); }catch(e){}
-  await boot();
+  if(_loginSibuk) return;   // cegah dobel kirim bila Enter ditekan berulang
+  _loginSibuk = true;
+  try{
+    const email = document.getElementById('login-email').value.trim();
+    const password = document.getElementById('login-pass').value;
+    const { error } = await supa.auth.signInWithPassword({ email, password });
+    if(error){ document.getElementById('login-error').textContent = error.message; return; }
+    try{ localStorage.removeItem('aktivitas_terakhir'); }catch(e){}
+    await boot();
+  } finally { _loginSibuk = false; }
 }
 async function logout(){
   const btn = document.querySelector('.logout');
@@ -12981,6 +12989,7 @@ async function kpBuka(){
 function kpPilihJadwal(){
   const j = jdTersimpan.find(x=>x.id===jdEl('kp-jadwal').value) || null;
   kp.jadwal = j; kp.siswa = [];
+  kpIsiTglHadir();
   if(!j){ if(jdTersimpan.length) jdEl('kp-body').innerHTML = '<tr><td colspan="12" class="muted">Pilih jadwal ujian terlebih dahulu.</td></tr>'; jdEl('kp-info').textContent = ''; return; }
   const rg = rentangDefaultAbsensi(j.tahun_ajaran, j.semester);
   const hariIni = jdIso(new Date());
@@ -13193,7 +13202,36 @@ async function kpResetCetak(){
   kpRender();
   await kpSimpanDicetak();
 }
+// ----- filter tanggal untuk Daftar Hadir Peserta Ujian -----
+function kpTglHadirDaftar(){
+  const j = kp.jadwal; if(!j) return [];
+  return [...new Set(jdBarisUrut(j.baris).map(r=>r.tanggal).filter(Boolean))].sort();
+}
+function kpIsiTglHadir(){
+  const box = jdEl('kp-dh-tgl'); if(!box) return;
+  const j = kp.jadwal, list = kpTglHadirDaftar();
+  const kunci = j ? String(j.id)+'|'+list.join(',') : '';
+  if(box.dataset.kunci === kunci) return;   // pilihan tidak direset kalau jadwal sama
+  box.dataset.kunci = kunci;
+  if(!j){ box.innerHTML = '<span class="muted">Pilih jadwal ujian terlebih dahulu.</span>'; return; }
+  if(!list.length){ box.innerHTML = '<span class="muted">Jadwal ini belum memiliki tanggal; daftar hadir dicetak dengan tanggal dikosongkan.</span>'; return; }
+  const lb = 'style="display:inline-flex;gap:5px;align-items:center;font-size:12.5px;font-weight:400;margin:0;"';
+  box.innerHTML = `<label ${lb}><input type="checkbox" id="kp-dh-tgl-semua" checked style="width:auto;" onchange="kpTglHadirSemua(this.checked)"> <b>Semua tanggal</b></label>`
+    + list.map(d=>`<label ${lb}><input type="checkbox" class="kp-dh-tgl-cb" value="${jdEsc(d)}" checked style="width:auto;" onchange="kpTglHadirSinkron()"> ${jdEsc(jdNamaHari(d))}, ${jdEsc(jdTglPanjang(d))}</label>`).join('');
+}
+function kpTglHadirSemua(v){ document.querySelectorAll('.kp-dh-tgl-cb').forEach(cb=>{ cb.checked = v; }); }
+function kpTglHadirSinkron(){
+  const cbs = [...document.querySelectorAll('.kp-dh-tgl-cb')], semua = jdEl('kp-dh-tgl-semua');
+  if(semua) semua.checked = cbs.length>0 && cbs.every(cb=>cb.checked);
+}
+// null = tidak ada filter (jadwal tanpa tanggal); selain itu daftar tanggal yang dicentang
+function kpTglHadirTerpilih(){
+  const cbs = [...document.querySelectorAll('.kp-dh-tgl-cb')];
+  if(!cbs.length) return null;
+  return cbs.filter(cb=>cb.checked).map(cb=>cb.value);
+}
 function kpRender(){
+  kpIsiTglHadir();
   const tb = jdEl('kp-body');
   if(!kp.siswa.length){ tb.innerHTML = '<tr><td colspan="13" class="muted">Tidak ada siswa aktif yang cocok dengan jadwal ini (cek Program dan Kelas siswa di aplikasi absensi).</td></tr>'; jdEl('kp-ringkas').textContent=''; return; }
   const tampil = kpFilterList();
@@ -13238,6 +13276,9 @@ async function kpCetakHadir(){
   if(!daftar.length){ info.textContent = ''; return alert('Tidak ada siswa yang memenuhi syarat / diizinkan' + (jdEl('kp-kelas').value ? ' pada kelas '+jdEl('kp-kelas').value : '') + '.'); }
   const ruang = (jdEl('kp-dh-ruang').value||'').trim();
   const baris = jdBarisUrut(j.baris);
+  kpIsiTglHadir();
+  const pilihTgl = kpTglHadirTerpilih();
+  if(pilihTgl && !pilihTgl.length) return alert('Pilih minimal satu tanggal ujian yang akan dicetak.');
   const ttdKepala = await ambilTtd('kepala_pkbm', '');
   const judul = { 'UTS':'DAFTAR HADIR PESERTA UJIAN TENGAH SEMESTER', 'UAS':'DAFTAR HADIR PESERTA UJIAN AKHIR SEMESTER', 'Ulangan Harian':'DAFTAR HADIR PESERTA ULANGAN HARIAN' }[j.jenis_ujian] || 'DAFTAR HADIR PESERTA UJIAN';
   // gabung per tingkat kelas (7, 8, 9, 10, 11, 12): tanpa pemisahan A/B maupun jurusan
@@ -13249,11 +13290,12 @@ async function kpCetakHadir(){
   tingkat.forEach(angka=>{
     const sis = grup.get(angka).slice().sort((a,b)=>String(a.nama).localeCompare(String(b.nama),'id'));
     const rom = kelasSiswaKeRomawi(angka);
-    const tgl = [...new Set(baris.filter(r=>{
+    const tglSemua = [...new Set(baris.filter(r=>{
       const ks = String(r.kelas||'').split(',').map(x=>x.trim()).filter(Boolean);
       return r.tanggal && (!ks.length || !rom || ks.includes(rom));
     }).map(r=>r.tanggal))].sort();
-    (tgl.length ? tgl : ['']).forEach(d=>{
+    const tgl = pilihTgl ? tglSemua.filter(d=>pilihTgl.includes(d)) : tglSemua;
+    (tglSemua.length ? tgl : ['']).forEach(d=>{
       const rows = sis.map((s,i)=>`<tr><td class="c">${i+1}</td><td>${jdEsc(s.nama)}</td><td class="c">${jdEsc(s.nisn||'-')}</td><td class="tt"><span style="float:${i%2?'right':'left'};">${i+1}. ..........</span></td><td></td></tr>`).join('');
       halaman.push(`<section class="hal"><div class="kop"><img src="${jdEsc(logoSekolah())}" alt=""><div><div class="t1">${jdEsc(judul)}</div><div class="t2">${jdEsc(SEKOLAH.nama_lembaga||SEKOLAH.nama_aplikasi||'')}</div><div class="t2">Semester ${jdEsc(j.semester||'')} &bull; Tahun Ajaran ${jdEsc(j.tahun_ajaran||'')}</div></div></div>
         <table class="meta"><tr><td>Kelas</td><td>: <b>${jdEsc(angka)}</b> (${jdEsc(j.program)})</td><td>Hari / Tanggal</td><td>: ${d ? jdEsc(jdNamaHari(d))+', '+jdEsc(jdTglPanjang(d)) : titik}</td></tr>
@@ -13263,6 +13305,7 @@ async function kpCetakHadir(){
         <div class="ttd"><div>Pengawas,<div class="sp"></div><div class="garis">(...........................)</div></div><div>${tglTtd()}<br>${blokTtd(SEKOLAH.jabatan_kepala||'Kepala', ttdKepala)}</div></div></section>`);
     });
   });
+  if(!halaman.length) return alert('Tidak ada daftar hadir untuk tanggal yang dipilih (kelas yang tampil tidak memiliki ujian pada tanggal tersebut).');
   info.textContent = `${daftar.length} siswa, ${tingkat.length} tingkat kelas, ${halaman.length} daftar dicetak (${kp.siswa.length-daftar.length} siswa tidak ikut: di bawah syarat dan belum diizinkan${jdEl('kp-kelas').value ? ', atau di luar kelas '+jdEl('kp-kelas').value : ''}).`;
   const win = window.open('', '_blank');
   if(!win) return alert('Pop-up diblokir browser. Izinkan pop-up untuk situs ini lalu coba lagi.');

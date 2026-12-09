@@ -156,15 +156,15 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
     <div class="card" id="panel-ujian">
       <div style="margin-bottom:14px;">
         <label>Kode Akses Ujian</label>
-        <input type="text" id="input-kode" placeholder="Contoh: 7F3K2A" style="text-transform:uppercase;" />
+        <input type="text" id="input-kode" onkeydown="if(event.key==='Enter'){event.preventDefault();mulaiUjian();}" placeholder="Contoh: 7F3K2A" style="text-transform:uppercase;" />
       </div>
       <div style="margin-bottom:14px;">
         <label>NISN</label>
-        <input type="text" id="input-nisn" placeholder="Masukkan NISN kamu" />
+        <input type="text" id="input-nisn" onkeydown="if(event.key==='Enter'){event.preventDefault();mulaiUjian();}" placeholder="Masukkan NISN kamu" />
       </div>
       <div style="margin-bottom:14px;">
         <label>PIN (jika diminta guru, mis. tanggal lahir)</label>
-        <input type="text" id="input-pin" placeholder="Kosongkan bila tidak diminta" />
+        <input type="text" id="input-pin" onkeydown="if(event.key==='Enter'){event.preventDefault();mulaiUjian();}" placeholder="Kosongkan bila tidak diminta" />
       </div>
       <button class="btn" onclick="mulaiUjian()" id="btn-mulai">Mulai Ujian</button>
       <div class="error" id="masuk-error"></div>
