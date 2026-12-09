@@ -1476,7 +1476,7 @@ nav.sidebar.mencari .subjudul{display:none;}
           <li><b>Tujuan.</b> Katrol dipakai untuk mengoreksi hasil yang tidak mencerminkan kemampuan siswa (soal terlalu sulit, waktu kurang, rata-rata kelas jauh di bawah kewajaran). Katrol bukan untuk menuntaskan siswa yang memang belum menguasai materi; mereka diarahkan ke <b>remedial</b>.</li>
           <li><b>Satu kelompok, satu rumus.</b> Rumus yang sama berlaku bagi semua siswa pada kelompok itu. Tidak ada katrol untuk siswa tertentu saja.</li>
           <li><b>Hanya menaikkan.</b> Nilai tidak pernah diturunkan dan urutan peringkat tidak pernah terbalik (siswa yang nilainya lebih tinggi tidak akan berada di bawah siswa yang lebih rendah). Batas 100 atau batas kenaikan maksimal dapat membuat dua nilai berbeda menjadi sama; bila itu terjadi sistem memberi peringatan.</li>
-          <li><b>Ada batas.</b> Kenaikan per siswa paling banyak <b>10 poin</b> (dapat diatur sampai 15) dan nilai hasil katrol paling tinggi <b>95</b> (bawaan; dapat diatur sampai 100). Dengan batas 95, katrol tidak pernah menghasilkan nilai sempurna. Siswa yang nilai aslinya sudah di atas 95 tidak diubah dan tidak diturunkan. Kebutuhan kenaikan yang lebih besar berarti soal perlu dianalisis ulang.</li>
+          <li><b>Ada batas.</b> Kenaikan per siswa paling banyak <b>10 poin</b> (dapat diatur sampai 15) dan nilai hasil katrol paling tinggi <b>95</b> (bawaan; dapat diatur sampai 100). Dengan batas 95, katrol tidak pernah menghasilkan nilai sempurna. Nilai minimal (opsional) menarik siswa yang berada di bawahnya, tetapi tetap dibatasi kenaikan maksimal, sehingga siswa yang sangat rendah tidak otomatis mencapainya dan perlu remedial. Siswa yang nilai aslinya sudah di atas 95 tidak diubah dan tidak diturunkan. Kebutuhan kenaikan yang lebih besar berarti soal perlu dianalisis ulang.</li>
           <li><b>Siswa tanpa nilai tidak dikatrol.</b> Siswa yang belum mengikuti ujian tidak mendapat nilai dari katrol.</li>
           <li><b>Katrol hanya pada Nilai Akhir.</b> Katrol dihitung setelah Nilai Akhir terbentuk (bobot UH/UTS/UAS dan remedial sudah masuk), sehingga yang berubah hanya Nilai Akhir yang dicetak di rapor. Nilai UH, UTS, dan UAS tetap apa adanya. Bila nilai asli berubah setelah katrol (mis. ada remedial atau ujian susulan baru), terapkan katrol ulang.</li>
           <li><b>Jangan dipakai bila nilai sudah baik.</b> Bila rata-rata kelas sudah di atas KKM dan mayoritas tuntas, sistem memberi peringatan.</li>
@@ -1504,6 +1504,7 @@ nav.sidebar.mencari .subjudul{display:none;}
             <select id="kt-metode" onchange="ktGantiMetode()"><option value="poin">Tambah poin tetap</option><option value="skala">Skala linier (min–maks)</option><option value="kkm">Tarik ke KKM (nilai hampir tuntas)</option></select></div>
           <div class="field"><label>Maks. kenaikan per siswa (poin, paling banyak 15)</label><input type="number" id="kt-maks" value="10" min="1" max="15" step="0.5" oninput="ktRender()" /></div>
           <div class="field"><label>Batas nilai tertinggi hasil katrol</label><input type="number" id="kt-plafon" value="95" min="1" max="100" step="1" oninput="ktRender()" /></div>
+          <div class="field"><label>Nilai minimal hasil katrol (opsional)</label><input type="number" id="kt-minimal" min="0" max="99" step="1" placeholder="kosong = tidak dipakai" oninput="ktRender()" /></div>
           <div class="field" id="kt-f-poin"><label>Tambah poin</label><input type="number" id="kt-poin" value="5" min="1" max="15" step="0.5" oninput="ktRender()" /></div>
           <div class="field hidden" id="kt-f-tmin"><label>Nilai terendah baru</label><input type="number" id="kt-tmin" min="0" max="100" step="1" oninput="ktRender()" /></div>
           <div class="field hidden" id="kt-f-tmax"><label>Nilai tertinggi baru</label><input type="number" id="kt-tmax" min="0" max="100" step="1" oninput="ktRender()" /></div>
@@ -1670,6 +1671,13 @@ nav.sidebar.mencari .subjudul{display:none;}
         <p class="muted" style="margin-top:0;">KKM khusus per mata pelajaran (opsional). Kosongkan untuk memakai KKM standar.</p>
         <div style="max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:var(--radius);">
           <table><thead><tr><th>Mata Pelajaran</th><th>Jenjang</th><th>Kelas</th><th>KKM</th></tr></thead><tbody id="pn-kkm-body"></tbody></table>
+        </div>
+        <h3 style="margin-top:14px;">Katrol Nilai (angka bawaan)</h3>
+        <p class="muted" style="margin-top:0;">Angka bawaan yang otomatis terisi di menu Katrol Nilai. Tetap bisa diubah saat menerapkan katrol, dan angka yang dipakai tercatat di riwayat katrol.</p>
+        <div class="grid3">
+          <div class="field"><label>Batas nilai tertinggi hasil katrol (bawaan 95)</label><input type="number" id="pn-kt-plafon" min="1" max="100" step="1" /></div>
+          <div class="field"><label>Nilai minimal hasil katrol (opsional, kosong = tidak dipakai)</label><input type="number" id="pn-kt-minimal" min="0" max="99" step="1" placeholder="mis. 60" /></div>
+          <div class="field"><label>Maks. kenaikan per siswa (poin, paling banyak 15)</label><input type="number" id="pn-kt-maks" min="1" max="15" step="0.5" /></div>
         </div>
         <div class="toolbar" style="margin:14px 0 0;">
           <button class="btn gold" onclick="simpanPengaturanNilai()">💾 Simpan Pengaturan</button>
@@ -9478,11 +9486,17 @@ async function cetakPiagam(){
 // Nilai ujian dibaca dari tabel arsip_nilai (salinan permanen). Bobot, KKM, nilai Tugas/Praktik,
 // sikap & kehadiran disimpan di database (lihat migrasi-v7.sql).
 // ============================================================
-const DEF_PENG = { bobot:{ uh:30, uts:30, uas:40, tugas:0, praktik:0, hadir:0 }, mode:'sebagian', kkm:70, kkm_mapel:{}, remedial:{ mode:'kkm' },
+const DEF_PENG = { bobot:{ uh:30, uts:30, uas:40, tugas:0, praktik:0, hadir:0 }, mode:'sebagian', kkm:70, kkm_mapel:{}, remedial:{ mode:'kkm' }, katrol:{ maks:10, plafon:95, minimal:null },
   syarat:{ ujian:{ aktif:true, jenis:['UTS','UAS','Ulangan Harian'], min_persen:100 }, tugas:{ aktif:true, min_persen:100 }, hadir:{ aktif:true, min_persen:75 } } };
 function gabungSyarat(raw){
   const r = raw || {}, d = DEF_PENG.syarat;
   return { ujian:{ ...d.ujian, ...(r.ujian||{}) }, tugas:{ ...d.tugas, ...(r.tugas||{}) }, hadir:{ ...d.hadir, ...(r.hadir||{}) } };
+}
+// Angka bawaan katrol dari Pengaturan Nilai (kolom pengaturan_nilai.katrol, migrasi-v34): maks. kenaikan, batas nilai tertinggi, nilai minimal (opsional).
+function gabungKatrol(raw){
+  const r = raw || {}, d = DEF_PENG.katrol, n = v => (v===null || v===undefined || v==='' || isNaN(Number(v))) ? null : Number(v);
+  const maks = n(r.maks), plafon = n(r.plafon), minimal = n(r.minimal);
+  return { maks: (maks>0 && maks<=15) ? maks : d.maks, plafon: (plafon>1 && plafon<=100) ? plafon : d.plafon, minimal: (minimal!=null && minimal>=0 && minimal<100) ? minimal : null };
 }
 let pengNilai = JSON.parse(JSON.stringify(DEF_PENG));
 let dbV7Tersedia = true, sudahPeringatV7 = false;
@@ -9694,7 +9708,7 @@ async function siapkanDataNilai(){
       kkm: peng.data.kkm!=null ? Number(peng.data.kkm) : 70,
       kkm_mapel: peng.data.kkm_mapel || {},
       remedial: { mode:'kkm', ...(peng.data.remedial||{}) },
-      syarat: gabungSyarat(peng.data.syarat_rapor), pel: gabungPel(peng.data.pelanggaran)
+      syarat: gabungSyarat(peng.data.syarat_rapor), pel: gabungPel(peng.data.pelanggaran), katrol: gabungKatrol(peng.data.katrol)
     };
   }
   manualBaris = manual.error ? [] : (manual.data||[]);
@@ -9798,7 +9812,7 @@ async function pastikanPengNilaiTermuat(){
         kkm: data.kkm!=null ? Number(data.kkm) : 70,
         kkm_mapel: data.kkm_mapel || {},
         remedial: { mode:'kkm', ...(data.remedial||{}) },
-        syarat: gabungSyarat(data.syarat_rapor), pel: gabungPel(data.pelanggaran)
+        syarat: gabungSyarat(data.syarat_rapor), pel: gabungPel(data.pelanggaran), katrol: gabungKatrol(data.katrol)
       };
     }
     pengNilaiTermuat = true;
@@ -9904,6 +9918,7 @@ function katrolHitung(metode, nilai, p, st){
   if(metode==='poin') n2 = nilai + p.poin;
   else if(metode==='skala') n2 = p.tmin + (nilai - st.min) / (st.max - st.min) * (p.tmax - p.tmin);
   else if(metode==='kkm') n2 = (nilai < p.kkm && nilai >= p.kkm - p.selisih) ? p.kkm : nilai;
+  if(p.minimal!=null && nilai < p.minimal) n2 = Math.max(n2, p.minimal);   // lantai: siswa di bawah nilai minimal ditarik naik, tetap dibatasi kenaikan maksimal
   const batas = Math.min(nilai + p.maks, p.plafon);   // nilai asli yang sudah di atas plafon tidak diubah dan tidak diturunkan
   const kena = n2 > batas + 1e-9;
   let h = Math.round(Math.min(n2, batas) * 10) / 10;
@@ -9953,6 +9968,8 @@ async function loadKatrol(){
   const selSmt = ktEl('kt-smt');
   if(!selSmt.dataset.diatur){ selSmt.value = semesterBerjalan(); selSmt.dataset.diatur = '1'; }
   ktEl('kt-banner-db').innerHTML = dbKatrolTersedia ? '' : '<div class="card" style="border-color:#b3261e;"><b style="color:#b3261e;">Tabel katrol_nilai belum ada di database</b> — jalankan <code>migrasi-v29-katrol-nilai.sql</code> di Supabase SQL Editor dulu. Pratinjau tetap bisa dipakai, tetapi katrol belum bisa disimpan.</div>';
+  const kd = pengNilai.katrol || gabungKatrol(null);   // angka bawaan dari Pengaturan Nilai
+  ktEl('kt-plafon').value = kd.plafon; ktEl('kt-maks').value = kd.maks; ktEl('kt-minimal').value = kd.minimal!=null ? kd.minimal : '';
   ktEl('kt-aksi').classList.toggle('hidden', !ktBolehTerapkan());
   ktEl('kt-info-guru').classList.toggle('hidden', ktBolehTerapkan());
   ktIsiKelas();
@@ -10010,7 +10027,9 @@ function ktParam(c, d){
   if(!(maks>0) || maks>KATROL.POIN_BATAS) return { error:`Maksimal kenaikan per siswa harus lebih dari 0 dan paling banyak ${KATROL.POIN_BATAS} poin. Kenaikan lebih besar menandakan soal perlu dianalisis ulang atau siswa perlu remedial, bukan katrol.` };
   const plafon = num('kt-plafon');
   if(isNaN(plafon) || plafon<=d.kkm || plafon>100) return { error:`Batas nilai tertinggi hasil katrol harus lebih besar dari KKM (${fmtN(d.kkm)}) dan paling tinggi 100.` };
-  const p = { maks, kkm:d.kkm, plafon };
+  const tMin = String(ktEl('kt-minimal').value).trim().replace(',','.'), minimal = tMin==='' ? null : Number(tMin);
+  if(minimal!=null && (isNaN(minimal) || minimal<0 || minimal>=plafon)) return { error:`Nilai minimal hasil katrol harus antara 0 dan lebih kecil dari batas nilai tertinggi (${fmtN(plafon)}), atau kosongkan.` };
+  const p = { maks, kkm:d.kkm, plafon, minimal };
   if(c.metode==='poin'){
     p.poin = num('kt-poin');
     if(!(p.poin>0) || p.poin>KATROL.POIN_BATAS) return { error:`Tambahan poin harus lebih dari 0 dan paling banyak ${KATROL.POIN_BATAS}.` };
@@ -10028,7 +10047,7 @@ function ktParam(c, d){
 }
 function ktTeksParam(metode, p){
   const bag = metode==='poin' ? `+${fmtN(p.poin)} poin` : metode==='skala' ? `rentang baru ${fmtN(p.tmin)}–${fmtN(p.tmax)}` : `${fmtN(p.selisih)} poin di bawah KKM ${fmtN(p.kkm)} dinaikkan ke KKM`;
-  return `${bag}; maks. +${fmtN(p.maks)} poin; nilai katrol paling tinggi ${fmtN(p.plafon)}`;
+  return `${bag}; maks. +${fmtN(p.maks)} poin; nilai katrol paling tinggi ${fmtN(p.plafon)}${p.minimal!=null ? '; nilai minimal '+fmtN(p.minimal) : ''}`;
 }
 
 // ---------- tampilan ----------
@@ -10067,6 +10086,7 @@ function ktRender(){
   const nBeda0 = new Set(rows.map(r=>r.nilai)).size, nBeda1 = new Set(rows.map(r=>r.baru)).size;
   if(nBeda1 < nBeda0) saran.push(`Batas nilai katrol / kenaikan maksimal membuat <b>${nBeda0-nBeda1} nilai berbeda menjadi sama</b>, sehingga selisih antar siswa tidak lagi sepenuhnya proporsional. Turunkan nilai tertinggi baru atau naikkan batas kenaikan (paling banyak ${KATROL.POIN_BATAS} poin).`);
   if(rows.some(r=>r.dibatasi)) saran.push(`Sebagian siswa dibatasi oleh kenaikan maksimal ${fmtN(p.maks)} poin (ditandai &ldquo;dibatasi&rdquo;).`);
+  if(p.minimal!=null){ const tdkCapai = rows.filter(r=>r.baru < p.minimal).length; if(tdkCapai) saran.push(`<b>${tdkCapai} siswa</b> tetap di bawah nilai minimal ${fmtN(p.minimal)} karena kenaikannya dibatasi maksimal ${fmtN(p.maks)} poin. Mereka sebaiknya mengikuti remedial.`); }
   if(masihBawah) saran.push('Siswa yang tetap di bawah KKM tidak sebaiknya dipaksa tuntas lewat katrol; beri kesempatan remedial.');
   if(saran.length) ban.insertAdjacentHTML('beforeend', `<div class="card" style="background:#FFF8E5;border-color:#E0B64A;"><b>Catatan:</b><ul style="margin:6px 0 0 18px;">${saran.map(t=>`<li>${t}</li>`).join('')}</ul></div>`);
   isi.innerHTML = `<div class="card" style="overflow-x:auto;"><table><thead><tr><th>No</th><th>Nama Siswa</th><th>NISN</th><th>${esc2(NAMA_KOMP_KATROL[c.komp])} asli</th><th>Setelah katrol</th><th>Selisih</th><th>Status KKM</th><th>Catatan</th></tr></thead><tbody>` +
@@ -11401,6 +11421,8 @@ async function loadPengaturanNilai(){
   document.getElementById('pn-mode').value = pengNilai.mode;
   document.getElementById('pn-rem-mode').value = (pengNilai.remedial && pengNilai.remedial.mode) || 'kkm';
   document.getElementById('pn-kkm').value = pengNilai.kkm;
+  const kd = pengNilai.katrol || gabungKatrol(null);
+  document.getElementById('pn-kt-plafon').value = kd.plafon; document.getElementById('pn-kt-maks').value = kd.maks; document.getElementById('pn-kt-minimal').value = kd.minimal!=null ? kd.minimal : '';
   isiFormPoinPel();
   document.getElementById('pn-banner').innerHTML = dbV7Tersedia ? '' : '<b style="color:#b3261e;">Tabel pengaturan belum ada di database — jalankan migrasi-v7.sql di Supabase SQL Editor dulu.</b>';
   const urut = currentMapelList.filter(m=>!m.tidak_diujikan).slice().sort((a,c)=>(a.program+a.kelas+a.nama).localeCompare(c.program+c.kelas+c.nama,'id'));
@@ -11439,14 +11461,24 @@ async function simpanPengaturanNilai(){
     if(syarat.ujian.aktif && !jenis.length) throw new Error('Pilih minimal satu jenis ujian (UTS / UAS / Ulangan Harian) untuk syarat ujian, atau matikan syarat ujian.');
   }catch(e){ return alert(e.message); }
   let pel; try{ pel = bacaFormPoinPel(); }catch(e){ return alert(e.message); }
+  const ktPlafon = angkaAtauNull(document.getElementById('pn-kt-plafon').value), ktMin = angkaAtauNull(document.getElementById('pn-kt-minimal').value), ktMaks = angkaAtauNull(document.getElementById('pn-kt-maks').value);
+  if(ktPlafon==null || Number.isNaN(ktPlafon) || ktPlafon<=kkm || ktPlafon>100) return alert(`Batas nilai tertinggi hasil katrol harus lebih besar dari KKM standar (${kkm}) dan paling tinggi 100.`);
+  if(Number.isNaN(ktMin) || (ktMin!=null && (ktMin<0 || ktMin>=ktPlafon))) return alert('Nilai minimal hasil katrol harus antara 0 dan lebih kecil dari batas nilai tertinggi (kosongkan bila tidak dipakai).');
+  if(ktMaks==null || Number.isNaN(ktMaks) || ktMaks<=0 || ktMaks>KATROL.POIN_BATAS) return alert(`Maks. kenaikan katrol harus lebih dari 0 dan paling banyak ${KATROL.POIN_BATAS} poin.`);
+  const katrolCfg = { maks:ktMaks, plafon:ktPlafon, minimal:ktMin };
   const payloadPeng = { id:'umum', bobot, mode:document.getElementById('pn-mode').value, kkm, kkm_mapel:kkmMapel, remedial:{ mode:document.getElementById('pn-rem-mode').value }, syarat_rapor:syarat, updated_at:new Date().toISOString() };
-  let { error } = await supa.from('pengaturan_nilai').upsert({ ...payloadPeng, pelanggaran:pel });
+  let { error } = await supa.from('pengaturan_nilai').upsert({ ...payloadPeng, pelanggaran:pel, katrol:katrolCfg });
+  let katrolTakTersimpan = false;
+  if(error && /katrol/i.test(error.message||'')){   // migrasi-v34 belum dijalankan: simpan tanpa angka bawaan katrol
+    katrolTakTersimpan = true;
+    ({ error } = await supa.from('pengaturan_nilai').upsert({ ...payloadPeng, pelanggaran:pel }));
+  }
   if(error && /pelanggaran/i.test(error.message||'')){   // migrasi-v19 belum dijalankan: simpan pengaturan lama saja
     ({ error } = await supa.from('pengaturan_nilai').upsert(payloadPeng));
     if(!error) alert('Pengaturan nilai tersimpan, tetapi poin pelanggaran BELUM tersimpan: jalankan migrasi-v19-pelanggaran.sql di Supabase SQL Editor dulu.');
   }
   if(error) return alert('Gagal menyimpan: '+error.message+(/syarat_rapor/i.test(error.message)?' — jalankan migrasi-v16-tugas-syarat-rapor.sql di Supabase SQL Editor dulu.':/remedial/i.test(error.message)?' — jalankan migrasi-v14-remedial.sql di Supabase SQL Editor dulu.':''));
-  alert('Pengaturan nilai tersimpan. Berlaku untuk Raport Siswa, Leger, Transkrip, Rapor, dan Syarat Rapor.'); syaratCache.clear();
+  alert('Pengaturan nilai tersimpan. Berlaku untuk Raport Siswa, Leger, Transkrip, Rapor, dan Syarat Rapor.' + (katrolTakTersimpan ? '\n\nCatatan: angka bawaan Katrol Nilai BELUM tersimpan. Jalankan migrasi-v34-katrol-pengaturan.sql di Supabase SQL Editor dulu, lalu simpan lagi.' : '')); syaratCache.clear();
   await loadPengaturanNilai();
 }
 

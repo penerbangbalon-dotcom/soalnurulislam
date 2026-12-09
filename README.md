@@ -398,3 +398,5 @@ Menu **Laporan Nilai → Olah Nilai → Katrol Nilai**. Jalankan `migrasi-v29-ka
 sekali sebelum memakai (tanpa migrasi, pratinjau tetap jalan tetapi katrol belum bisa disimpan).
 Katrol dihitung sebelum remedial, hanya menaikkan, maksimal +10 poin (dapat diatur sampai 15), alasan wajib,
 dan dapat dibatalkan. Hanya Admin / Super Admin yang dapat menerapkan. Tanda **K** pada Raport / Leger menandai nilai hasil katrol.
+
+Angka bawaan katrol (batas nilai tertinggi 95, nilai minimal opsional, maks. kenaikan) diatur di **Pengaturan Nilai**; jalankan `migrasi-v34-katrol-pengaturan.sql` sekali.
