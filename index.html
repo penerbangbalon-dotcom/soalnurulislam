@@ -491,6 +491,7 @@ nav.sidebar.mencari .subjudul{display:none;}
         <div class="item" data-tab="suratpanggilan" onclick="showTab('suratpanggilan')">Surat Panggilan Orang Tua</div>
         <div class="subjudul">2. Olah Nilai</div>
         <div class="item" data-tab="inputnilai" onclick="showTab('inputnilai')">Input Nilai Tambahan</div>
+        <div class="item" data-tab="katrol" onclick="showTab('katrol')">Katrol Nilai</div>
         <div class="item" data-tab="remedial" onclick="showTab('remedial')">Perlu Remedial (di bawah KKM)</div>
         <div class="item" data-tab="leger" onclick="showTab('leger')">Leger Nilai (Excel)</div>
         <div class="subjudul">3. Raport &amp; Kenaikan</div>
@@ -1463,6 +1464,68 @@ nav.sidebar.mencari .subjudul{display:none;}
       <div id="rm-info" style="margin-bottom:8px;"></div>
       <div id="rm-chip"></div>
       <div id="rm-isi"></div>
+    </section>
+
+    <!-- ===== TAB: KATROL NILAI ===== -->
+    <section id="tab-katrol" class="hidden">
+      <h2>Katrol Nilai</h2>
+      <p class="muted">Penyesuaian nilai untuk <b>satu kelompok utuh</b> (satu mata pelajaran, satu kelas, satu semester, satu komponen) ketika hasil ujian tidak wajar, misalnya soal terlalu sulit. Pilih kelompok, lihat pratinjau sebelum dan sesudah, lalu terapkan. Hasilnya otomatis dipakai di Raport, Leger, Transkrip, dan daftar remedial.</p>
+      <details class="card" open>
+        <summary style="cursor:pointer;"><b>Ketentuan Katrol Nilai</b> <span class="muted">(berlaku otomatis; sebagian dikunci oleh sistem)</span></summary>
+        <ol style="margin:10px 0 0 18px;line-height:1.55;">
+          <li><b>Tujuan.</b> Katrol dipakai untuk mengoreksi hasil yang tidak mencerminkan kemampuan siswa (soal terlalu sulit, waktu kurang, rata-rata kelas jauh di bawah kewajaran). Katrol bukan untuk menuntaskan siswa yang memang belum menguasai materi; mereka diarahkan ke <b>remedial</b>.</li>
+          <li><b>Satu kelompok, satu rumus.</b> Rumus yang sama berlaku bagi semua siswa pada kelompok itu. Tidak ada katrol untuk siswa tertentu saja.</li>
+          <li><b>Hanya menaikkan.</b> Nilai tidak pernah diturunkan dan urutan peringkat tidak pernah terbalik (siswa yang nilainya lebih tinggi tidak akan berada di bawah siswa yang lebih rendah). Batas 100 atau batas kenaikan maksimal dapat membuat dua nilai berbeda menjadi sama; bila itu terjadi sistem memberi peringatan.</li>
+          <li><b>Ada batas.</b> Kenaikan per siswa paling banyak <b>10 poin</b> (dapat diatur sampai 15) dan nilai hasil katrol paling tinggi <b>95</b> (bawaan; dapat diatur sampai 100). Dengan batas 95, katrol tidak pernah menghasilkan nilai sempurna. Siswa yang nilai aslinya sudah di atas 95 tidak diubah dan tidak diturunkan. Kebutuhan kenaikan yang lebih besar berarti soal perlu dianalisis ulang.</li>
+          <li><b>Siswa tanpa nilai tidak dikatrol.</b> Siswa yang belum mengikuti ujian tidak mendapat nilai dari katrol.</li>
+          <li><b>Katrol hanya pada Nilai Akhir.</b> Katrol dihitung setelah Nilai Akhir terbentuk (bobot UH/UTS/UAS dan remedial sudah masuk), sehingga yang berubah hanya Nilai Akhir yang dicetak di rapor. Nilai UH, UTS, dan UAS tetap apa adanya. Bila nilai asli berubah setelah katrol (mis. ada remedial atau ujian susulan baru), terapkan katrol ulang.</li>
+          <li><b>Jangan dipakai bila nilai sudah baik.</b> Bila rata-rata kelas sudah di atas KKM dan mayoritas tuntas, sistem memberi peringatan.</li>
+          <li><b>Transparan.</b> Alasan wajib ditulis (minimal 15 karakter) dan dicatat bersama pelaksana, waktu, metode, dan nilai asli. Nilai asli tidak hilang, dan katrol dapat dibatalkan kapan saja.</li>
+          <li><b>Kewenangan.</b> Hanya Admin / Super Admin yang dapat menerapkan atau membatalkan. Guru dapat melihat pratinjau untuk diajukan. Metode skala linier memerlukan minimal 5 siswa bernilai.</li>
+        </ol>
+      </details>
+      <div id="kt-banner-db"></div>
+      <div class="card">
+        <div class="grid3">
+          <div class="field"><label>Jenjang</label>
+            <select id="kt-program" onchange="ktIsiKelas()"><option value="">— pilih jenjang —</option><option>Paket B</option><option>Paket C</option></select></div>
+          <div class="field"><label>Kelas</label><select id="kt-kelas" onchange="ktIsiMapel()"><option value="">— pilih kelas —</option></select></div>
+          <div class="field"><label>Mata Pelajaran</label><select id="kt-mapel" onchange="ktMuat()"><option value="">— pilih mata pelajaran —</option></select></div>
+        </div>
+        <div class="grid3">
+          <div class="field"><label>Tahun Ajaran</label><select id="kt-ta" onchange="ktIsiMapel()"></select></div>
+          <div class="field"><label>Semester</label>
+            <select id="kt-smt" onchange="ktIsiMapel()"><option value="Ganjil">Semester 1 (Ganjil)</option><option value="Genap">Semester 2 (Genap)</option></select></div>
+          <div class="field"><label>Yang dikatrol</label>
+            <select id="kt-komp" onchange="ktMuat()"><option value="na">Nilai Akhir (nilai yang masuk rapor)</option></select></div>
+        </div>
+        <div class="grid3">
+          <div class="field"><label>Metode</label>
+            <select id="kt-metode" onchange="ktGantiMetode()"><option value="poin">Tambah poin tetap</option><option value="skala">Skala linier (min–maks)</option><option value="kkm">Tarik ke KKM (nilai hampir tuntas)</option></select></div>
+          <div class="field"><label>Maks. kenaikan per siswa (poin, paling banyak 15)</label><input type="number" id="kt-maks" value="10" min="1" max="15" step="0.5" oninput="ktRender()" /></div>
+          <div class="field"><label>Batas nilai tertinggi hasil katrol</label><input type="number" id="kt-plafon" value="95" min="1" max="100" step="1" oninput="ktRender()" /></div>
+          <div class="field" id="kt-f-poin"><label>Tambah poin</label><input type="number" id="kt-poin" value="5" min="1" max="15" step="0.5" oninput="ktRender()" /></div>
+          <div class="field hidden" id="kt-f-tmin"><label>Nilai terendah baru</label><input type="number" id="kt-tmin" min="0" max="100" step="1" oninput="ktRender()" /></div>
+          <div class="field hidden" id="kt-f-tmax"><label>Nilai tertinggi baru</label><input type="number" id="kt-tmax" min="0" max="100" step="1" oninput="ktRender()" /></div>
+          <div class="field hidden" id="kt-f-selisih"><label>Jangkauan di bawah KKM (poin)</label><input type="number" id="kt-selisih" value="5" min="1" max="10" step="0.5" oninput="ktRender()" /></div>
+        </div>
+        <p class="muted" id="kt-rumus" style="margin:0 0 10px;"></p>
+        <div id="kt-aksi">
+          <div class="field"><label>Alasan katrol (wajib, tercatat)</label><textarea id="kt-alasan" rows="2" placeholder="mis. Soal UAS terlalu sulit: rata-rata kelas 48 dan hanya 12% siswa tuntas."></textarea></div>
+          <div class="toolbar" style="margin:0;">
+            <button class="btn gold" id="btn-kt-terapkan" onclick="ktTerapkan()" disabled>Terapkan Katrol</button>
+            <button class="btn outline" onclick="loadKatrol()">↻ Muat Ulang Data</button>
+          </div>
+        </div>
+        <p class="muted hidden" id="kt-info-guru" style="margin:0;">Anda dapat melihat pratinjau. Penerapan katrol dilakukan oleh Admin / Super Admin.</p>
+      </div>
+      <div id="kt-banner"></div>
+      <div id="kt-stat"></div>
+      <div id="kt-isi"></div>
+      <div class="card">
+        <h3 style="margin:0 0 8px;">Riwayat Katrol (tahun ajaran &amp; semester terpilih)</h3>
+        <div id="kt-riwayat" style="overflow-x:auto;"></div>
+      </div>
     </section>
 
     <!-- ===== TAB: TRANSKRIP NILAI ===== -->
@@ -3127,7 +3190,7 @@ function showTab(tab){
   if((tab==='user' || tab==='cadangan') && !ADALAH_SUPER) return; // khusus Super Admin (server juga menolak)
   if((tab==='sekolah' || tab==='siswa' || tab==='monsiswa') && !(ADALAH_ADMIN || ADALAH_SUPER)) return; // khusus admin / super admin
   document.querySelectorAll('nav .item').forEach(i=>i.classList.toggle('active', i.dataset.tab===tab));
-  ['dashboard','jadwal','kartupeserta','bank','cptp','rpp','modul','lkpd','pengpa','tugas','nilaitugas','syaratrapor','pelanggaran','suratpanggilan','kenaikan','paket','daftar','paketremedial','terlaksana','pending','manual','monitor','monsiswa','hasil','belumujian','mapel','laporan','rekapnilai','leger','remedial','transkrip','inputnilai','pengnilai','rekap','arsip','ttd','user','cadangan','sekolah','siswa'].forEach(t=>{
+  ['dashboard','jadwal','kartupeserta','bank','cptp','rpp','modul','lkpd','pengpa','tugas','nilaitugas','syaratrapor','pelanggaran','suratpanggilan','kenaikan','paket','daftar','paketremedial','terlaksana','pending','manual','monitor','monsiswa','hasil','belumujian','mapel','laporan','rekapnilai','leger','remedial','katrol','transkrip','inputnilai','pengnilai','rekap','arsip','ttd','user','cadangan','sekolah','siswa'].forEach(t=>{
     document.getElementById('tab-'+t).classList.toggle('hidden', t!==tab);
   });
   document.querySelectorAll('nav .group').forEach(g=>{
@@ -3153,6 +3216,7 @@ function showTab(tab){
   if(tab==='jadwal') jdBuka();
   if(tab==='kartupeserta') kpBuka();
   if(tab==='pengnilai') loadPengaturanNilai();
+  if(tab==='katrol') loadKatrol();
   if(tab==='rekap') loadRekapBankSoal();
   bukaMenuNilai(tab);
   if(tab==='paket' && document.getElementById('pk-mapel').value) loadSoalUntukPaket();
@@ -9594,7 +9658,7 @@ async function toggleRaporMapel(i){
 
 async function siapkanDataNilai(){
   kosongkanCachePel();   // poin pelanggaran dihitung ulang setelah data/pengaturan dimuat
-  const [arsip, manual, cat, peng, tgs, tjw] = await Promise.all([
+  const [arsip, manual, cat, peng, tgs, tjw, katr] = await Promise.all([
     (async ()=>{
       const kolom = 'siswa_nisn, siswa_nama, paket_id, paket_judul, jenis_ujian, mapel_nama, program, kelas, semester, tahun_ajaran, status, total_skor, waktu_selesai';
       let r = await ambilSemuaBaris(()=>supa.from('arsip_nilai').select(kolom+', remedial_komponen').order('id'));
@@ -9606,8 +9670,12 @@ async function siapkanDataNilai(){
     ambilSemuaBaris(()=>supa.from('catatan_siswa_semester').select('*').order('id')),
     supa.from('pengaturan_nilai').select('*').eq('id','umum').maybeSingle(),
     ambilSemuaBaris(()=>supa.from('tugas').select('id, kelas, program, jurusan, semester, tahun_ajaran, mapel_nama, status, batas_waktu, wajib, nilai_maks').order('id')),
-    ambilSemuaBaris(()=>supa.from('tugas_jawaban').select('tugas_id, siswa_nisn, status, skor').order('id'))
+    ambilSemuaBaris(()=>supa.from('tugas_jawaban').select('tugas_id, siswa_nisn, status, skor').order('id')),
+    ambilSemuaBaris(()=>supa.from('katrol_nilai').select('*').order('id'))
   ]);
+  dbKatrolTersedia = !katr.error;   // tabel belum ada (migrasi-v29 belum dijalankan): tanpa katrol, tanpa peringatan
+  katrolBaris = katr.error ? [] : (katr.data||[]);
+  katrolBangunMap();
   if(arsip.error){
     dataNilaiSiap = false;
     alert('Gagal memuat Arsip Nilai: '+arsip.error.message+' (sudah menjalankan migrasi-arsip-nilai.sql?)');
@@ -9751,7 +9819,7 @@ function terapkanRemedial(asli, rem, kkm){
 // nilai itu tetap ikut Nilai Akhir dengan bobot ini (dihitung proporsional bersama komponen lain). Isi bobot Tugas > 0
 // di Pengaturan Nilai untuk memakai bobot sendiri. Ubah angkanya di sini bila perlu.
 const BOBOT_TUGAS_OTOMATIS = 20;
-function hitungMapel(list, man, kkm){
+function hitungMapel(list, man, kkm, kat){
   const b = { ...pengNilai.bobot };
   const uhs = list.filter(r=>r.komp==='uh').map(r=>r.skor);
   const terbaru = k => {
@@ -9760,6 +9828,9 @@ function hitungMapel(list, man, kkm){
   };
   const uh = uhs.length ? uhs.reduce((a,c)=>a+c,0)/uhs.length : null;
   const v = { uh, uts:terbaru('uts'), uas:terbaru('uas'), tugas: man && man.tugas!=null ? man.tugas : null, praktik: man && man.praktik!=null ? man.praktik : null, hadir: man && man.hadir!=null ? man.hadir : null };
+  // KATROL (v29): menaikkan UH/UTS/UAS yang sudah ada nilainya; dihitung SEBELUM remedial supaya siswa yang tuntas karena katrol tidak perlu remedial.
+  const katInfo = {};
+  if(kat) ['uh','uts','uas'].forEach(k=>{ if(kat[k]!=null && v[k]!=null && kat[k]>v[k]){ katInfo[k] = { asli:v[k], katrol:kat[k] }; v[k] = kat[k]; } });
   const rem = {};   // komponen yang memakai nilai remedial: { uts:{ asli, rem } }
   ['uts','uas'].forEach(k=>{   // remedial hanya untuk UTS dan UAS (UH tidak diremedial)
     const eff = man ? terapkanRemedial(v[k], man['rem_'+k]!=null ? man['rem_'+k] : null, kkm) : null;
@@ -9774,7 +9845,9 @@ function hitungMapel(list, man, kkm){
     const w = ada.reduce((a,k)=>a+b[k],0);
     na = ada.reduce((a,k)=>a+v[k]*b[k],0)/w;
   }
-  return { ...v, uhList:uhs, na, rem: Object.keys(rem).length ? rem : null };
+  // Katrol Nilai Akhir (hanya menaikkan)
+  if(kat && na!=null && katrolMode!=='tanpa_na' && kat.na!=null && kat.na>na){ katInfo.na = { asli:na, katrol:kat.na }; na = kat.na; }
+  return { ...v, uhList:uhs, na, rem: Object.keys(rem).length ? rem : null, katrol: Object.keys(katInfo).length ? katInfo : null };
 }
 // Penanda remedial di sel nilai: "R" + nilai asli sebagai tooltip
 function tandaRem(r, k){
@@ -9794,12 +9867,276 @@ function susunNilaiSiswa(nisn, ta, smt){
   const hasil = [...grup.entries()].map(([k, list])=>{
     const [t, sm, kl, pr, mp] = k.split('||');
     const kkm = ambilKKM(pr, kl, mp);
-    const h = hitungMapel(list, manEfektif(`${nisn}##${k}`), kkm);
+    const h = hitungMapel(list, manEfektif(`${nisn}##${k}`), kkm, katEfektif(`${nisn}##${k}`));
     return { ta:t, smt:sm, kelas:kl, program:pr, mapel:mp, ...h, kkm, tuntas: h.na==null ? null : h.na>=kkm };
   });
   hasil.sort((a,c)=>a.ta.localeCompare(c.ta) || urutSmt(a.smt)-urutSmt(c.smt) || a.mapel.localeCompare(c.mapel,'id'));
   return hasil;
 }
+// ============================================================
+// KATROL NILAI (v29) — tabel katrol_nilai (migrasi-v29-katrol-nilai.sql)
+// Katrol disimpan per siswa sebagai "snapshot" (nilai asli + nilai katrol + alasan + pelaksana) supaya bisa diaudit dan dibatalkan.
+// Urutan pengolahan di hitungMapel: nilai asli -> KATROL komponen (UH/UTS/UAS) -> remedial (bila masih < KKM) -> Nilai Akhir -> KATROL Nilai Akhir.
+// Katrol HANYA menaikkan nilai (nilai efektif = yang lebih tinggi antara hasil hitung dan nilai katrol).
+// ============================================================
+const KATROL = { PLAFON_DEFAULT:95, POIN_DEFAULT:10, POIN_BATAS:15, SELISIH_DEFAULT:5, SELISIH_BATAS:10, MIN_ALASAN:15, MIN_SISWA_SKALA:5 };
+let katrolMap = new Map(), katrolBaris = [], dbKatrolTersedia = true;
+let katrolMode = 'semua';   // 'semua' | 'tanpa_na' (abaikan katrol Nilai Akhir) | 'tanpa' (abaikan semua katrol; dipakai saat pratinjau)
+const NAMA_METODE_KATROL = { poin:'Tambah poin tetap', skala:'Skala linier (min–maks)', kkm:'Tarik ke KKM (nilai hampir tuntas)' };
+const NAMA_KOMP_KATROL = { uh:'Ulangan Harian (rata-rata)', uts:'UTS', uas:'UAS', na:'Nilai Akhir' };
+function katEfektif(kunci){ return katrolMode==='tanpa' ? null : (katrolMap.get(kunci)||null); }
+function tandaKat(r, k){
+  return (r.katrol && r.katrol[k]) ? ` <sup title="Dikatrol. Nilai sebelum katrol: ${fmtN(r.katrol[k].asli)}" style="color:#1F5A8C;font-weight:700;">K</sup>` : '';
+}
+function katrolBangunMap(){
+  katrolMap = new Map();
+  katrolBaris.forEach(r=>{
+    const k = `${r.siswa_nisn}##${[r.tahun_ajaran, r.semester, r.kelas, r.program, r.mapel_nama].join('||')}`;
+    if(!katrolMap.has(k)) katrolMap.set(k, {});
+    katrolMap.get(k)[r.komponen] = Number(r.nilai_katrol);
+  });
+}
+
+// ---------- rumus ----------
+// Semua metode dibatasi: tidak pernah menurunkan, maksimal +p.maks poin, maksimal p.plafon (bawaan 95), dan urutan peringkat tidak terbalik.
+function katrolHitung(metode, nilai, p, st){
+  let n2 = nilai;
+  if(metode==='poin') n2 = nilai + p.poin;
+  else if(metode==='skala') n2 = p.tmin + (nilai - st.min) / (st.max - st.min) * (p.tmax - p.tmin);
+  else if(metode==='kkm') n2 = (nilai < p.kkm && nilai >= p.kkm - p.selisih) ? p.kkm : nilai;
+  const batas = Math.min(nilai + p.maks, p.plafon);   // nilai asli yang sudah di atas plafon tidak diubah dan tidak diturunkan
+  const kena = n2 > batas + 1e-9;
+  let h = Math.round(Math.min(n2, batas) * 10) / 10;
+  if(h <= nilai) h = nilai;
+  return { hasil:h, dibatasi: kena && h > nilai };
+}
+function katStat(arr, kkm){
+  const a = arr.slice().sort((x,y)=>x-y), n = a.length;
+  if(!n) return null;
+  const rata = a.reduce((s,v)=>s+v,0)/n, med = n%2 ? a[(n-1)/2] : (a[n/2-1]+a[n/2])/2;
+  return { n, rata, med, min:a[0], max:a[n-1], tuntas:a.filter(v=>v>=kkm).length };
+}
+
+// ---------- data dasar kelompok ----------
+let kt = { dasar:null, hasil:null, riwayat:[] };
+const ktEl = id => document.getElementById(id);
+function ktBolehTerapkan(){ return !!(ADALAH_ADMIN || ADALAH_SUPER); }
+function ktCtx(){
+  const c = { program:ktEl('kt-program').value, kelas:ktEl('kt-kelas').value, ta:ktEl('kt-ta').value, smt:ktEl('kt-smt').value,
+    mapel:ktEl('kt-mapel').value, komp:ktEl('kt-komp').value, metode:ktEl('kt-metode').value };
+  return (c.program && c.kelas && c.ta && c.smt && c.mapel) ? c : null;
+}
+function katrolDasar(c){
+  const roster = daftarSiswaNilai.filter(s=>!s.nonaktif && s.kelasRomawi===c.kelas && s.programLabel===c.program);
+  const lama = katrolMode; katrolMode = c.komp==='na' ? 'tanpa_na' : 'tanpa';
+  const baris = []; let tanpaNilai = 0;
+  try{
+    roster.forEach(s=>{
+      const r = susunNilaiSiswa(s.nisn, c.ta, c.smt).find(x=>x.mapel===c.mapel && x.program===c.program && x.kelas===c.kelas);
+      let nilai = null;
+      // Dasar katrol = nilai ASLI sebelum remedial (remedial dihitung sesudah katrol).
+      if(r) nilai = (c.komp!=='na' && r.rem && r.rem[c.komp]) ? r.rem[c.komp].asli : r[c.komp];
+      if(nilai==null || isNaN(nilai)){ tanpaNilai++; return; }
+      baris.push({ nisn:s.nisn, nama:s.nama, nilai:Number(nilai) });
+    });
+  } finally { katrolMode = lama; }
+  baris.sort((a,b)=>a.nama.localeCompare(b.nama,'id'));
+  return { baris, tanpaNilai, jumlahSiswa:roster.length, kkm:ambilKKM(c.program, c.kelas, c.mapel) };
+}
+
+// ---------- filter ----------
+async function loadKatrol(){
+  if(!await siapkanDataNilai()) return;
+  const selTa = ktEl('kt-ta'), prevTa = selTa.value, opsi = opsiTahunAjaranNilai();
+  selTa.innerHTML = opsi.map(t=>`<option>${esc2(t)}</option>`).join('');
+  selTa.value = opsi.includes(prevTa) ? prevTa : taBerjalan();
+  const selSmt = ktEl('kt-smt');
+  if(!selSmt.dataset.diatur){ selSmt.value = semesterBerjalan(); selSmt.dataset.diatur = '1'; }
+  ktEl('kt-banner-db').innerHTML = dbKatrolTersedia ? '' : '<div class="card" style="border-color:#b3261e;"><b style="color:#b3261e;">Tabel katrol_nilai belum ada di database</b> — jalankan <code>migrasi-v29-katrol-nilai.sql</code> di Supabase SQL Editor dulu. Pratinjau tetap bisa dipakai, tetapi katrol belum bisa disimpan.</div>';
+  ktEl('kt-aksi').classList.toggle('hidden', !ktBolehTerapkan());
+  ktEl('kt-info-guru').classList.toggle('hidden', ktBolehTerapkan());
+  ktIsiKelas();
+}
+function ktIsiKelas(){
+  const pr = ktEl('kt-program').value, sel = ktEl('kt-kelas'), prev = sel.value;
+  const opsi = pr ? (KELAS_PER_PROGRAM[pr]||[]) : [];
+  sel.innerHTML = '<option value="">— pilih kelas —</option>' + opsi.map(k=>`<option value="${k}">Kelas ${k}</option>`).join('');
+  if(opsi.includes(prev)) sel.value = prev;
+  ktIsiMapel();
+}
+function ktIsiMapel(){
+  const pr = ktEl('kt-program').value, kl = ktEl('kt-kelas').value, ta = ktEl('kt-ta').value, smt = ktEl('kt-smt').value;
+  const set = new Set();
+  if(pr && kl){
+    nilaiArsip.forEach(r=>{ if(r.program===pr && r.kelas===kl && r.ta===ta && r.smt===smt && r.mapel_nama) set.add(r.mapel_nama); });
+    manualBaris.forEach(r=>{ if(r.program===pr && r.kelas===kl && r.tahun_ajaran===ta && r.semester===smt && r.mapel_nama) set.add(r.mapel_nama); });
+  }
+  const sel = ktEl('kt-mapel'), prev = sel.value;
+  sel.innerHTML = '<option value="">— pilih mata pelajaran —</option>' + [...set].sort((a,c)=>a.localeCompare(c,'id')).map(m=>`<option>${esc2(m)}</option>`).join('');
+  if(set.has(prev)) sel.value = prev;
+  ktMuat();
+}
+function ktGantiMetode(){
+  const m = ktEl('kt-metode').value;
+  ktEl('kt-f-poin').classList.toggle('hidden', m!=='poin');
+  ktEl('kt-f-tmin').classList.toggle('hidden', m!=='skala');
+  ktEl('kt-f-tmax').classList.toggle('hidden', m!=='skala');
+  ktEl('kt-f-selisih').classList.toggle('hidden', m!=='kkm');
+  ktEl('kt-rumus').innerHTML = {
+    poin:'Nilai baru = nilai asli + poin tetap. Sederhana; semua siswa naik sama besar kecuali yang terpotong batas nilai katrol.',
+    skala:'Nilai baru = nilai terendah baru + (nilai &minus; terendah asli) &divide; (tertinggi asli &minus; terendah asli) &times; (tertinggi baru &minus; terendah baru). Paling proporsional: selisih antar siswa mengecil/membesar dengan faktor yang sama untuk semua.',
+    kkm:'Siswa yang nilainya kurang dari KKM tetapi berada dalam jangkauan poin tertentu di bawah KKM dinaikkan menjadi KKM. Siswa lain tidak berubah. Perhatian: siswa tepat di luar jangkauan tidak ikut naik (efek tangga), jadi metode ini paling kurang proporsional.'
+  }[m];
+  ktRender();
+}
+function ktMuat(){
+  const c = ktCtx();
+  kt.dasar = null; kt.hasil = null;
+  if(c && dataNilaiSiap){
+    kt.dasar = katrolDasar(c);
+    // nilai awal parameter skala dari sebaran nilai kelompok
+    if(kt.dasar.baris.length){
+      const nil = kt.dasar.baris.map(b=>b.nilai), mn = Math.min(...nil), mx = Math.max(...nil);
+      ktEl('kt-tmin').value = Math.round(Math.min(kt.dasar.kkm, mn + KATROL.POIN_DEFAULT));
+      ktEl('kt-tmax').value = Math.round(Math.min(Number(ktEl('kt-plafon').value)||KATROL.PLAFON_DEFAULT, mx + 5));
+    }
+  }
+  ktGantiMetode();   // memanggil ktRender
+  ktRenderRiwayat();
+}
+function ktParam(c, d){
+  const num = id => { const t = String(ktEl(id).value).trim().replace(',','.'); return t==='' ? NaN : Number(t); };
+  const maks = num('kt-maks');
+  if(!(maks>0) || maks>KATROL.POIN_BATAS) return { error:`Maksimal kenaikan per siswa harus lebih dari 0 dan paling banyak ${KATROL.POIN_BATAS} poin. Kenaikan lebih besar menandakan soal perlu dianalisis ulang atau siswa perlu remedial, bukan katrol.` };
+  const plafon = num('kt-plafon');
+  if(isNaN(plafon) || plafon<=d.kkm || plafon>100) return { error:`Batas nilai tertinggi hasil katrol harus lebih besar dari KKM (${fmtN(d.kkm)}) dan paling tinggi 100.` };
+  const p = { maks, kkm:d.kkm, plafon };
+  if(c.metode==='poin'){
+    p.poin = num('kt-poin');
+    if(!(p.poin>0) || p.poin>KATROL.POIN_BATAS) return { error:`Tambahan poin harus lebih dari 0 dan paling banyak ${KATROL.POIN_BATAS}.` };
+  } else if(c.metode==='skala'){
+    p.tmin = num('kt-tmin'); p.tmax = num('kt-tmax');
+    if(isNaN(p.tmin) || isNaN(p.tmax) || p.tmin<0 || p.tmax>p.plafon || p.tmin>=p.tmax) return { error:`Nilai terendah baru harus lebih kecil dari nilai tertinggi baru, dan nilai tertinggi baru paling tinggi sama dengan batas nilai katrol (${fmtN(p.plafon)}).` };
+    if(d.baris.length < KATROL.MIN_SISWA_SKALA) return { error:`Metode skala linier memerlukan minimal ${KATROL.MIN_SISWA_SKALA} siswa bernilai (sekarang ${d.baris.length}). Pada kelompok kecil, gunakan metode Tambah poin atau Tarik ke KKM.` };
+    const nil = d.baris.map(b=>b.nilai);
+    if(Math.max(...nil) === Math.min(...nil)) return { error:'Semua siswa bernilai sama, skala linier tidak dapat dihitung.' };
+  } else {
+    p.selisih = num('kt-selisih');
+    if(!(p.selisih>0) || p.selisih>KATROL.SELISIH_BATAS) return { error:`Jangkauan di bawah KKM harus lebih dari 0 dan paling banyak ${KATROL.SELISIH_BATAS} poin.` };
+  }
+  return { p };
+}
+function ktTeksParam(metode, p){
+  const bag = metode==='poin' ? `+${fmtN(p.poin)} poin` : metode==='skala' ? `rentang baru ${fmtN(p.tmin)}–${fmtN(p.tmax)}` : `${fmtN(p.selisih)} poin di bawah KKM ${fmtN(p.kkm)} dinaikkan ke KKM`;
+  return `${bag}; maks. +${fmtN(p.maks)} poin; nilai katrol paling tinggi ${fmtN(p.plafon)}`;
+}
+
+// ---------- tampilan ----------
+function ktRender(){
+  const c = ktCtx(), isi = ktEl('kt-isi'), stat = ktEl('kt-stat'), ban = ktEl('kt-banner');
+  kt.hasil = null; ban.innerHTML = '';
+  const aksi = ktEl('btn-kt-terapkan'); if(aksi) aksi.disabled = true;
+  if(!c || !kt.dasar){ stat.innerHTML = ''; isi.innerHTML = '<div class="card muted">Pilih jenjang, kelas, tahun ajaran, semester, dan mata pelajaran untuk melihat pratinjau katrol.</div>'; return; }
+  const d = kt.dasar, nTotal = d.jumlahSiswa;
+  if(!d.baris.length){ stat.innerHTML = ''; isi.innerHTML = `<div class="card muted">Belum ada siswa yang memiliki nilai ${esc2(NAMA_KOMP_KATROL[c.komp])} pada kelompok ini.${nTotal?` (${nTotal} siswa aktif di kelas ini.)`:''}</div>`; return; }
+  const ada = katrolBaris.filter(r=>r.tahun_ajaran===c.ta && r.semester===c.smt && r.program===c.program && r.kelas===c.kelas && r.mapel_nama===c.mapel && r.komponen===c.komp);
+  if(ada.length){
+    const x = ada[0];
+    ban.innerHTML = `<div class="card" style="border-color:#1F5A8C;background:#EEF4FF;">Kelompok ini <b>sudah dikatrol</b> (${ada.length} siswa, metode ${esc2(NAMA_METODE_KATROL[x.metode]||x.metode)}) oleh ${esc2(x.diterapkan_oleh||'-')} pada ${esc2(fmtWaktuGuru(x.created_at))}. Alasan: <i>${esc2(x.alasan||'-')}</i><br><span class="muted">Pratinjau di bawah dihitung dari nilai asli. Menerapkan lagi akan <b>menggantikan</b> katrol sebelumnya.</span></div>`;
+  }
+  const pr = ktParam(c, d);
+  if(pr.error){ stat.innerHTML = ''; isi.innerHTML = `<div class="card" style="color:#b3261e;">${esc2(pr.error)}</div>`; return; }
+  const p = pr.p, nil = d.baris.map(b=>b.nilai), st = { min:Math.min(...nil), max:Math.max(...nil) };
+  const rows = d.baris.map(b=>{ const h = katrolHitung(c.metode, b.nilai, p, st); return { ...b, baru:h.hasil, dibatasi:h.dibatasi }; });
+  // pengaman: urutan peringkat tidak boleh terbalik
+  const urut = rows.slice().sort((a,b)=>a.nilai-b.nilai);
+  for(let i=1;i<urut.length;i++){
+    if(urut[i].nilai>urut[i-1].nilai && urut[i].baru < urut[i-1].baru - 1e-9){ stat.innerHTML=''; isi.innerHTML = '<div class="card" style="color:#b3261e;">Pengaturan ini membuat urutan peringkat terbalik, sehingga ditolak. Ubah parameter.</div>'; return; }
+  }
+  const s0 = katStat(rows.map(r=>r.nilai), d.kkm), s1 = katStat(rows.map(r=>r.baru), d.kkm);
+  const naik = rows.filter(r=>r.baru>r.nilai), rataNaik = naik.length ? naik.reduce((a,r)=>a+(r.baru-r.nilai),0)/naik.length : 0;
+  const masihBawah = rows.filter(r=>r.baru<d.kkm).length;
+  const pct = (a,n)=>Math.round(a/n*100);
+  stat.innerHTML = `<div class="card"><table><thead><tr><th></th><th>Jumlah</th><th>Rata-rata</th><th>Median</th><th>Terendah</th><th>Tertinggi</th><th>Tuntas (≥ KKM ${fmtN(d.kkm)})</th></tr></thead><tbody>
+    <tr><td><b>Sebelum katrol</b></td><td>${s0.n}</td><td>${fmtN(s0.rata)}</td><td>${fmtN(s0.med)}</td><td>${fmtN(s0.min)}</td><td>${fmtN(s0.max)}</td><td>${s0.tuntas} siswa (${pct(s0.tuntas,s0.n)}%)</td></tr>
+    <tr><td><b>Sesudah katrol</b></td><td>${s1.n}</td><td><b>${fmtN(s1.rata)}</b></td><td>${fmtN(s1.med)}</td><td>${fmtN(s1.min)}</td><td>${fmtN(s1.max)}</td><td><b>${s1.tuntas} siswa (${pct(s1.tuntas,s1.n)}%)</b></td></tr></tbody></table>
+    <p class="muted" style="margin:8px 0 0;">Dinaikkan: <b>${naik.length}</b> dari ${rows.length} siswa (rata-rata +${fmtN(rataNaik)} poin).${d.tanpaNilai?` ${d.tanpaNilai} siswa belum bernilai dan tidak dikatrol.`:''} Masih di bawah KKM setelah katrol: <b>${masihBawah}</b> siswa${masihBawah?' — arahkan ke remedial.':'.'}</p></div>`;
+  // saran / peringatan (tidak memblokir)
+  const saran = [];
+  if(s0.rata >= d.kkm + 5 && s0.tuntas/s0.n >= 0.8) saran.push('Rata-rata kelas sudah di atas KKM dan sebagian besar siswa sudah tuntas. Katrol <b>tidak disarankan</b>; nilai sudah mencerminkan capaian.');
+  const nBeda0 = new Set(rows.map(r=>r.nilai)).size, nBeda1 = new Set(rows.map(r=>r.baru)).size;
+  if(nBeda1 < nBeda0) saran.push(`Batas nilai katrol / kenaikan maksimal membuat <b>${nBeda0-nBeda1} nilai berbeda menjadi sama</b>, sehingga selisih antar siswa tidak lagi sepenuhnya proporsional. Turunkan nilai tertinggi baru atau naikkan batas kenaikan (paling banyak ${KATROL.POIN_BATAS} poin).`);
+  if(rows.some(r=>r.dibatasi)) saran.push(`Sebagian siswa dibatasi oleh kenaikan maksimal ${fmtN(p.maks)} poin (ditandai &ldquo;dibatasi&rdquo;).`);
+  if(masihBawah) saran.push('Siswa yang tetap di bawah KKM tidak sebaiknya dipaksa tuntas lewat katrol; beri kesempatan remedial.');
+  if(saran.length) ban.insertAdjacentHTML('beforeend', `<div class="card" style="background:#FFF8E5;border-color:#E0B64A;"><b>Catatan:</b><ul style="margin:6px 0 0 18px;">${saran.map(t=>`<li>${t}</li>`).join('')}</ul></div>`);
+  isi.innerHTML = `<div class="card" style="overflow-x:auto;"><table><thead><tr><th>No</th><th>Nama Siswa</th><th>NISN</th><th>${esc2(NAMA_KOMP_KATROL[c.komp])} asli</th><th>Setelah katrol</th><th>Selisih</th><th>Status KKM</th><th>Catatan</th></tr></thead><tbody>` +
+    rows.map((r,i)=>{
+      const tAsli = r.nilai>=d.kkm, tBaru = r.baru>=d.kkm;
+      const status = tAsli ? 'Tuntas' : tBaru ? '<span style="color:#1F5A25;font-weight:600;">Belum tuntas &rarr; tuntas</span>' : '<span style="color:#b3261e;font-weight:600;">Belum tuntas</span>';
+      return `<tr><td>${i+1}</td><td>${esc2(r.nama)}</td><td>${esc2(r.nisn)}</td><td${tAsli?'':' style="color:#b3261e;"'}>${fmtN(r.nilai)}</td><td><b>${fmtN(r.baru)}</b></td><td>${r.baru>r.nilai?'+'+fmtN(r.baru-r.nilai):'<span class="muted">0</span>'}</td><td>${status}</td><td>${r.dibatasi?'<span class="muted">dibatasi maks. +'+fmtN(p.maks)+'</span>':''}</td></tr>`;
+    }).join('') + '</tbody></table></div>';
+  kt.hasil = { rows, p, parameter:{ ...p } };
+  if(aksi) aksi.disabled = !(naik.length && ktBolehTerapkan());
+}
+function ktRenderRiwayat(){
+  const ta = ktEl('kt-ta').value, smt = ktEl('kt-smt').value, box = ktEl('kt-riwayat');
+  const grup = kelompokkan(katrolBaris.filter(r=>r.tahun_ajaran===ta && r.semester===smt), r=>[r.program,r.kelas,r.mapel_nama,r.komponen].join('||'));
+  kt.riwayat = [...grup.values()].map(rows=>({ rows, x:rows[0] }))
+    .sort((a,b)=>String(a.x.program).localeCompare(String(b.x.program)) || URUT_KELAS_RM.indexOf(a.x.kelas)-URUT_KELAS_RM.indexOf(b.x.kelas) || String(a.x.mapel_nama).localeCompare(String(b.x.mapel_nama),'id'));
+  if(!kt.riwayat.length){ box.innerHTML = '<p class="muted" style="margin:0;">Belum ada katrol pada tahun ajaran dan semester ini.</p>'; return; }
+  box.innerHTML = `<table><thead><tr><th>Jenjang / Kelas</th><th>Mata Pelajaran</th><th>Komponen</th><th>Metode</th><th>Siswa</th><th>Rata-rata naik</th><th>Alasan</th><th>Oleh</th><th>Waktu</th>${ktBolehTerapkan()?'<th></th>':''}</tr></thead><tbody>` +
+    kt.riwayat.map((g,i)=>{
+      const x = g.x, naik = g.rows.reduce((a,r)=>a+(Number(r.nilai_katrol)-Number(r.nilai_asli)),0)/g.rows.length;
+      return `<tr><td>${esc2(x.program)} / ${esc2(x.kelas)}</td><td>${esc2(x.mapel_nama)}</td><td>${esc2(NAMA_KOMP_KATROL[x.komponen]||x.komponen)}</td><td>${esc2(NAMA_METODE_KATROL[x.metode]||x.metode)}</td><td>${g.rows.length}</td><td>+${fmtN(naik)}</td><td>${esc2(x.alasan||'')}</td><td>${esc2(x.diterapkan_oleh||'-')}</td><td style="white-space:nowrap;">${esc2(fmtWaktuGuru(x.created_at))}</td>${ktBolehTerapkan()?`<td><button class="btn outline" style="padding:3px 10px;font-size:12px;color:#b3261e;border-color:#b3261e;" onclick="ktBatalkan(${i})">Batalkan</button></td>`:''}</tr>`;
+    }).join('') + '</tbody></table>';
+}
+
+// ---------- terapkan / batalkan ----------
+const KT_KONFLIK = 'siswa_nisn,tahun_ajaran,semester,kelas,program,mapel_nama,komponen';
+function ktPesanDb(error){
+  return /katrol_nilai|relation|does not exist/i.test(error.message||'') ? 'Tabel katrol_nilai belum ada di database. Jalankan migrasi-v29-katrol-nilai.sql di Supabase SQL Editor dulu.' : error.message;
+}
+async function ktTerapkan(){
+  if(!ktBolehTerapkan()) return alert('Hanya Admin / Super Admin yang dapat menerapkan katrol nilai. Guru dapat melihat pratinjau.');
+  if(!dbKatrolTersedia) return alert('Tabel katrol_nilai belum ada di database. Jalankan migrasi-v29-katrol-nilai.sql di Supabase SQL Editor dulu.');
+  const c = ktCtx(), h = kt.hasil; if(!c || !h) return alert('Lengkapi pilihan dan parameter terlebih dahulu.');
+  const alasan = ktEl('kt-alasan').value.trim();
+  if(alasan.length < KATROL.MIN_ALASAN) return alert(`Alasan katrol wajib diisi (minimal ${KATROL.MIN_ALASAN} karakter), mis. "Soal UAS terlalu sulit: rata-rata kelas 48 dan hanya 12% siswa tuntas."`);
+  const berubah = h.rows.filter(r=>r.baru>r.nilai);
+  if(!berubah.length) return alert('Tidak ada nilai yang berubah dengan pengaturan ini.');
+  if(!confirm(`Terapkan katrol?\n\n${c.mapel} — Kelas ${c.kelas} (${c.program}), ${labelSmt(c.smt)} ${c.ta}\nKomponen: ${NAMA_KOMP_KATROL[c.komp]}\nMetode: ${NAMA_METODE_KATROL[c.metode]} (${ktTeksParam(c.metode, h.p)})\nSiswa dinaikkan: ${berubah.length} dari ${h.rows.length}\n\nNilai asli tetap tersimpan dan katrol dapat dibatalkan kapan saja. Katrol ikut tampil di Raport, Leger, dan Transkrip.`)) return;
+  let oleh = '';
+  try{ const { data } = await supa.auth.getUser(); oleh = (data && data.user && data.user.email) || ''; }catch(e){}
+  const sekarang = new Date().toISOString();
+  const payload = berubah.map(r=>({ siswa_nisn:r.nisn, siswa_nama:r.nama, tahun_ajaran:c.ta, semester:c.smt, kelas:c.kelas, program:c.program, mapel_nama:c.mapel,
+    komponen:c.komp, nilai_asli:r.nilai, nilai_katrol:r.baru, metode:c.metode, parameter:h.parameter, alasan, diterapkan_oleh:oleh, created_at:sekarang }));
+  const { error } = await supa.from('katrol_nilai').upsert(payload, { onConflict:KT_KONFLIK });
+  if(error) return alert('Gagal menyimpan katrol: '+ktPesanDb(error));
+  // katrol lama pada kelompok yang sama untuk siswa yang kini tidak berubah dihapus
+  const baruSet = new Set(berubah.map(r=>r.nisn));
+  const basi = katrolBaris.filter(r=>r.tahun_ajaran===c.ta && r.semester===c.smt && r.program===c.program && r.kelas===c.kelas && r.mapel_nama===c.mapel && r.komponen===c.komp && !baruSet.has(r.siswa_nisn)).map(r=>r.siswa_nisn);
+  if(basi.length){
+    const r2 = await supa.from('katrol_nilai').delete().eq('tahun_ajaran',c.ta).eq('semester',c.smt).eq('program',c.program).eq('kelas',c.kelas).eq('mapel_nama',c.mapel).eq('komponen',c.komp).in('siswa_nisn', basi);
+    if(r2.error) alert('Katrol baru tersimpan, tetapi sisa katrol lama gagal dibersihkan: '+r2.error.message);
+  }
+  if(typeof syaratCache!=='undefined') syaratCache.clear();
+  ktEl('kt-alasan').value = '';
+  await siapkanDataNilai();
+  ktMuat();
+  alert(`Katrol diterapkan untuk ${berubah.length} siswa. Nilai Akhir, Raport, Leger, dan daftar remedial sudah memakai nilai hasil katrol.`);
+}
+async function ktBatalkan(i){
+  if(!ktBolehTerapkan()) return alert('Hanya Admin / Super Admin yang dapat membatalkan katrol.');
+  const g = kt.riwayat[i]; if(!g) return;
+  const x = g.x;
+  if(!confirm(`Batalkan katrol ${NAMA_KOMP_KATROL[x.komponen]||x.komponen} ${x.mapel_nama} Kelas ${x.kelas} (${g.rows.length} siswa)?\n\nNilai kembali ke nilai asli.`)) return;
+  const { error } = await supa.from('katrol_nilai').delete().eq('tahun_ajaran',x.tahun_ajaran).eq('semester',x.semester).eq('program',x.program).eq('kelas',x.kelas).eq('mapel_nama',x.mapel_nama).eq('komponen',x.komponen);
+  if(error) return alert('Gagal membatalkan: '+ktPesanDb(error));
+  if(typeof syaratCache!=='undefined') syaratCache.clear();
+  await siapkanDataNilai();
+  ktMuat();
+}
+
 function ketTuntas(t){ return t==null ? '-' : t ? 'Tuntas' : 'Belum Tuntas'; }
 function htmlTuntas(t){ return t==null ? '<span class="muted">-</span>' : t ? '<span class="badge siap">Tuntas</span>' : '<span class="badge draft" style="color:#b3261e;">Belum Tuntas</span>'; }
 function teksCatatan(c){
@@ -9857,8 +10194,8 @@ function renderRekapNilaiSemua(){
     return `<tr style="background:#F0EDE2;"><td colspan="12"><b>${i+1}. ${esc2(x.s.nama)}</b> <span class="muted">(${esc2(x.s.nisn)})</span>${belum?` &bull; <span style="color:#b3261e;">${belum} mapel belum tuntas KKM</span>`:''}</td></tr>` +
       x.rows.map(r=>`<tr${r.tuntas===false?' style="background:#FBEEEC;"':''}>
         <td>${esc2(r.mapel)}${ketMapelKosong(r)}</td><td>${esc2(labelSmt(r.smt))}<br><span class="muted">${esc2(r.ta)}</span></td><td>${esc2(r.kelas)}</td>
-        <td>${cel(r.uh)}${tandaRem(r,'uh')}</td><td>${cel(r.uts)}${tandaRem(r,'uts')}</td><td>${cel(r.uas)}${tandaRem(r,'uas')}</td><td>${cel(r.tugas)}</td><td>${cel(r.praktik)}</td>
-        <td><b>${r.na==null?'-':fmtN(r.na)}</b></td><td>${fmtN(r.kkm)}</td><td>${htmlTuntas(r.tuntas)}</td>${tombolRaporMapel(x.s.nisn, r)}</tr>`).join('');
+        <td>${cel(r.uh)}${tandaKat(r,'uh')}${tandaRem(r,'uh')}</td><td>${cel(r.uts)}${tandaKat(r,'uts')}${tandaRem(r,'uts')}</td><td>${cel(r.uas)}${tandaKat(r,'uas')}${tandaRem(r,'uas')}</td><td>${cel(r.tugas)}</td><td>${cel(r.praktik)}</td>
+        <td><b>${r.na==null?'-':fmtN(r.na)}</b>${tandaKat(r,'na')}</td><td>${fmtN(r.kkm)}</td><td>${htmlTuntas(r.tuntas)}</td>${tombolRaporMapel(x.s.nisn, r)}</tr>`).join('');
   }).join('');
   document.getElementById('rn-catatan').innerHTML = '<span class="muted">Ringkasan di atas = rata-rata dari rata-rata Nilai Akhir tiap siswa. Pilih satu siswa untuk melihat sikap &amp; kehadiran.</span>';
 }
@@ -9894,7 +10231,7 @@ function renderRekapNilai(){
       <td>${esc2(r.mapel)}${ketMapelKosong(r)}</td>
       <td>${esc2(labelSmt(r.smt))}<br><span class="muted">${esc2(r.ta)}</span></td>
       <td>${esc2(r.kelas)}</td>
-      <td>${uhTxt}${tandaRem(r,'uh')}</td><td>${cel(r.uts)}${tandaRem(r,'uts')}</td><td>${cel(r.uas)}${tandaRem(r,'uas')}</td><td>${cel(r.tugas)}</td><td>${cel(r.praktik)}</td>
+      <td>${uhTxt}${tandaKat(r,'uh')}${tandaRem(r,'uh')}</td><td>${cel(r.uts)}${tandaKat(r,'uts')}${tandaRem(r,'uts')}</td><td>${cel(r.uas)}${tandaKat(r,'uas')}${tandaRem(r,'uas')}</td><td>${cel(r.tugas)}</td><td>${cel(r.praktik)}</td>
       <td><b>${r.na==null?'-':fmtN(r.na)}</b>${r.na==null?'':`<br><span class="muted">${esc2(predikatNilai(r.na))}</span>`}</td>
       <td>${fmtN(r.kkm)}</td><td>${htmlTuntas(r.tuntas)}</td>${tombolRaporMapel(nisn, r)}
     </tr>`;
@@ -10238,7 +10575,7 @@ function bangunLeger(){
   const kkmMapel = mapel.map(m=>ambilKKM(program, kelas, m));
   const baris = siswa.map(s=>{
     const nilai = mapel.map((m,j)=>{
-      const h = hitungMapel(perSiswaMapel.get(s.nisn+'||'+m) || [], manEfektif(`${s.nisn}##${[ta, smt, kelas, program, m].join('||')}`), kkmMapel[j]);
+      const h = hitungMapel(perSiswaMapel.get(s.nisn+'||'+m) || [], manEfektif(`${s.nisn}##${[ta, smt, kelas, program, m].join('||')}`), kkmMapel[j], katEfektif(`${s.nisn}##${[ta, smt, kelas, program, m].join('||')}`));
       return { ...h, kkm:kkmMapel[j], tuntas: h.na==null ? null : h.na>=kkmMapel[j] };
     });
     const nas = nilai.map(n=>n.na).filter(x=>x!=null);
@@ -10271,7 +10608,7 @@ function tampilkanLeger(){
     ${s.nilai.map(n=>L.kolom.map((k,ix)=>{
       const v = k==='na' ? n.na : n[k];
       const merah = k==='na' && n.tuntas===false;
-      return `<td style="${ix===0?'border-left:1px solid var(--line);':''}${merah?'color:#b3261e;background:#FBEEEC;':''}">${k==='na'?`<b>${cel(v)}</b>`:cel(v)+tandaRem(n,k)}</td>`;
+      return `<td style="${ix===0?'border-left:1px solid var(--line);':''}${merah?'color:#b3261e;background:#FBEEEC;':''}">${k==='na'?`<b>${cel(v)}</b>${tandaKat(n,'na')}`:cel(v)+tandaKat(n,k)+tandaRem(n,k)}</td>`;
     }).join('')).join('')}
     <td><b>${cel(s.jumlah)}</b></td><td><b>${cel(s.rata)}</b></td><td>${s.peringkat||'-'}</td>
     <td>${s.catatan&&s.catatan.sikap?esc2(s.catatan.sikap):'-'}</td><td>${s.catatan&&s.catatan.hadir!=null?s.catatan.hadir:'-'}</td><td>${s.catatan?s.catatan.sakit:'-'}</td><td>${s.catatan?s.catatan.izin:'-'}</td><td>${s.catatan?s.catatan.alpa:'-'}</td>
@@ -10868,7 +11205,7 @@ async function muatInputNilai(){
         const m = manualMap.get(`${s.nisn}##${key}`) || {};
         const onl = remOnlineMap.get(`${s.nisn}##${key}`) || {};
         const rowsS = nilaiArsip.filter(r=>r.siswa_nisn===s.nisn && r.ta===c.ta && r.smt===c.smt && r.kelas===c.kelas && r.program===c.program && r.mapel_nama===c.mapel);
-        const asli = hitungMapel(rowsS, null);
+        const asli = hitungMapel(rowsS, null, kkm, katEfektif(`${s.nisn}##${key}`));
         const sel = (k, pre) => { const a = asli[k]; const rendah = a==null || a<kkm;
           return `<td${a!=null&&rendah?' style="color:#b3261e;font-weight:600;"':''}>${a==null?'<span class="muted">-</span>':fmtN(a)}</td><td><input type="text" inputmode="decimal" id="${pre}${i}" value="${m['rem_'+k]!=null?m['rem_'+k]:''}" />${onl['rem_'+k]!=null ? `<div class="muted" style="font-size:11px;margin-top:2px;">Online: <b>${fmtN(onl['rem_'+k])}</b>${m['rem_'+k]!=null ? ' (dikalahkan nilai manual)' : ' (dipakai)'}</div>` : ''}</td>`; };
         return `<tr><td>${i+1}</td><td>${esc2(s.nama)}</td><td>${esc2(s.nisn)}</td>${sel('uts','in-rt-')}${sel('uas','in-ra-')}</tr>`;

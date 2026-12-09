@@ -391,3 +391,10 @@ Tidak perlu migrasi database. Cukup unggah `index.html` yang baru lalu deploy ul
 - Pintasan: Pelanggaran → Surat Panggilan, Syarat Rapor → Raport Siswa, Perlu Remedial → Input Remedial.
 - Perbaikan: Input Nilai Tambahan tidak bisa lagi tersimpan ke kelas/mapel lain bila pilihan diubah setelah tabel dimuat;
   cetak surat/rapor/kenaikan tidak gagal karena pop-up diblokir; tanggal bawaan memakai waktu setempat; keterangan remedial (UTS/UAS).
+
+## Katrol Nilai (v29 → v31)
+
+Menu **Laporan Nilai → Olah Nilai → Katrol Nilai**. Jalankan `migrasi-v29-katrol-nilai.sql` di Supabase SQL Editor
+sekali sebelum memakai (tanpa migrasi, pratinjau tetap jalan tetapi katrol belum bisa disimpan).
+Katrol dihitung sebelum remedial, hanya menaikkan, maksimal +10 poin (dapat diatur sampai 15), alasan wajib,
+dan dapat dibatalkan. Hanya Admin / Super Admin yang dapat menerapkan. Tanda **K** pada Raport / Leger menandai nilai hasil katrol.
