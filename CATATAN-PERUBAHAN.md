@@ -1,11 +1,20 @@
 # Perubahan terbaru
 
+## v35 — Lembar Kerja dengan Gambar buatan AI (menu Kelola Tugas)
+**Jalankan `migrasi-v35-tugas-lembar-kerja.sql`** di Supabase SQL Editor (sekali; aman diulang). File berubah: `index.html`, `ujian.html`, `netlify/functions/generate-soal.js`, `netlify/functions/tugas-siswa.js`.
+- **Kolom perintah AI** di atas form Buat Tugas Baru. Contoh: *"Buat lembar kerja PJOK: gambar lapangan bulu tangkis, siswa menghitung luas dan ukuran tiap petak servis."* AI mengisi **judul, soal, kunci jawaban, dan gambar**; guru memeriksa dan mengubahnya sebelum disimpan.
+- **Gambar dibuat sebagai SVG** (tajam saat dicetak, jalan di semua penyedia AI yang sudah ada, tanpa biaya model gambar). Ada pratinjau, tombol **Buat ulang gambar**, dan **Hapus gambar**. Gambar selalu dibersihkan dari skrip/tautan luar dan hanya ditampilkan lewat `<img>`.
+- **Ukuran resmi** bulu tangkis, bola voli, basket, futsal, sepak bola, atletik, tenis meja, tenis lapangan, dan sepak takraw disisipkan otomatis ke perintah AI agar gambar dan kunci jawaban tidak mengarang angka (daftar ada di `UKURAN_RESMI`, `generate-soal.js`).
+- **Cetak**: *Cetak Lembar Siswa* (A4: kop PKBM, identitas, soal, gambar, garis jawaban), *Cetak + Kunci* (tambah halaman kunci khusus guru), dan *Unduh Word* yang bisa diedit. Tombol Cetak juga ada di daftar tugas.
+- **Siswa** melihat gambar di bawah instruksi tugas (`ujian.html`). **Kunci jawaban tidak pernah dikirim ke siswa.**
+- Tidak ada fungsi server baru (memakai mode `lembar_tugas` di `generate-soal.js`), jadi batas 12 fungsi Vercel tetap aman.
+- Tugas biasa (tanpa gambar/kunci) tetap bisa disimpan walau migrasi belum dijalankan.
+
 ## v26 — Menu Jadwal Ujian & Kartu Peserta Ujian
 **Jalankan `migrasi-v26-jadwal-ujian-kartu.sql`** di Supabase SQL Editor (sekali; aman diulang). File berubah: `index.html`, `netlify/functions/cadangan-data.js` (tabel baru ikut dicadangkan).
 - **Jadwal Ujian** (menu *Pelaksanaan Ujian*): pilih jenis (UTS/UAS/Ulangan Harian), Paket B atau Paket C, kelas (atau semua kelas), jurusan (Paket C), semester, tahun ajaran. Klik **Generate Jadwal Otomatis**: mapel diambil dari menu Mata Pelajaran (yang bertanda "Tidak diujikan" dilewati), lalu ditempatkan ke tanggal & jam sesi sesuai hari ujian, jam sesi, dan tanggal libur yang diisi.
 - Hasil generate bisa diedit: ubah tanggal/jam/nama mapel/keterangan (mis. ruang), **tukar urutan mapel** (panah), hapus baris, dan **Tambah Mapel** (dari daftar mapel atau ketik mapel lain). Bisa **Simpan**, **Cetak** (kop + tanda tangan Kepala), dan **Excel**. Jadwal tersimpan bisa dibuka lagi.
 - **Kartu Peserta Ujian** (menu baru): pilih jadwal tersimpan. Daftar siswa AKTIF (nama, NISN, kelas, foto) diambil dari data siswa aplikasi absensi; kehadiran dihitung dari absensi pada periode yang dipilih. Ada **syarat kehadiran minimal (%)** (0 = tidak dipakai; siswa di bawah syarat tidak dicentang otomatis, tetap bisa dicentang manual) dan pilihan mencantumkan persentase kehadiran di kartu. Tiap kartu memuat nomor peserta, jadwal lengkap sesuai kelas & jurusan siswa, dan tanda tangan.
-- Di tabel siswa Kartu Peserta ada **kotak pencarian** (nama, NISN, NIPD, kelas, atau No. Peserta). Centang "pilih semua" hanya berlaku untuk siswa yang sedang tampil; tombol Cetak tetap mencetak semua siswa yang dicentang, termasuk yang sedang disaring.
 - Kartu lama di menu *Ujian Cetak & Nilai Manual* dan *Laporan Siswa* tidak diubah.
 
 ## v15.14 — Mapel tidak diujikan lebih mudah dilihat dan diatur

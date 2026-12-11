@@ -787,6 +787,185 @@ Aturan:
 
 const { adaKonfigurasi, wajibLogin } = require('../lib/ujian-core');
 
+// ============================================================
+// LEMBAR KERJA DENGAN GAMBAR  (mode 'lembar_tugas')  — dipakai menu Kelola Tugas
+//   Input : { mode:'lembar_tugas', prompt, mapel?, program?, kelas?, sertakan_gambar?:bool (bawaan true),
+//             bagian?:'semua'|'gambar', instruksi? (dipakai saat bagian='gambar' agar gambar cocok dengan soal) }
+//   Output: { judul, instruksi, kunci_jawaban, gambar_svg, catatan?, provider, model }
+// Gambar dibuat sebagai SVG (teks), jadi jalan di SEMUA penyedia AI di atas, tajam saat dicetak, dan tidak
+// memerlukan model pembuat gambar. SVG selalu dibersihkan (tanpa script/tautan luar) sebelum dikirim balik.
+// ============================================================
+const BUDGET_LEMBAR_MS = parseInt(process.env.AI_BUDGET_LEMBAR_MS, 10) || 45000;
+
+// Ukuran resmi yang disisipkan ke perintah AI bila topiknya cocok, supaya gambar & kunci jawaban tidak "mengarang".
+const UKURAN_RESMI = [
+  { pola: /bulu\s*tangkis|badminton/i, teks: 'Bulu tangkis (BWF): panjang lapangan 13,40 m; lebar ganda 6,10 m; lebar tunggal 5,18 m (lajur samping 0,46 m di kiri dan kanan); garis servis pendek 1,98 m dari jaring; garis servis panjang untuk ganda 0,76 m dari garis belakang; garis tengah membagi dua petak servis (dari garis servis pendek sampai garis belakang); jaring tepat di tengah lapangan (6,70 m dari garis belakang). Petak servis tunggal 2,59 m x 4,72 m; petak servis ganda 3,05 m x 3,96 m. Tinggi jaring 1,55 m di tiang dan 1,524 m di tengah.' },
+  { pola: /bola\s*voli|\bvoli\b|volley/i, teks: 'Bola voli: lapangan 18 m x 9 m (tiap sisi 9 m x 9 m); jaring di garis tengah; garis serang 3 m dari sumbu jaring; daerah servis selebar 9 m di belakang garis belakang. Tinggi jaring putra 2,43 m, putri 2,24 m.' },
+  { pola: /bola\s*basket|\bbasket\b/i, teks: 'Bola basket (FIBA): lapangan 28 m x 15 m; lingkaran tengah berjari-jari 1,80 m; area terlarang (key) lebar 4,90 m dan panjang 5,80 m diukur dari garis akhir; garis lemparan bebas sepanjang 3,60 m, tepi terjauhnya 5,80 m dari garis akhir; garis tiga angka berjarak 6,75 m dari pusat ring; pusat ring 1,575 m dari garis akhir; tinggi ring 3,05 m.' },
+  { pola: /futsal/i, teks: 'Futsal (ukuran umum): lapangan 40 m x 20 m; gawang 3 m x 2 m; titik penalti 6 m dan titik penalti kedua 10 m dari garis gawang; lingkaran tengah berjari-jari 3 m.' },
+  { pola: /sepak\s*bola|sepakbola/i, teks: 'Sepak bola (FIFA): ukuran umum 105 m x 68 m; gawang 7,32 m x 2,44 m; kotak penalti 40,32 m x 16,5 m; kotak gawang 18,32 m x 5,5 m; titik penalti 11 m dari garis gawang; lingkaran tengah berjari-jari 9,15 m.' },
+  { pola: /atletik|lintasan|lari\b/i, teks: 'Lintasan atletik standar 400 m: dua lurusan masing-masing 84,39 m dan dua tikungan setengah lingkaran berjari-jari 36,50 m (tepi dalam); lebar tiap lajur 1,22 m. Panjang 400 m diukur pada garis 0,30 m dari tepi dalam lajur 1 (jari-jari 36,80 m).' },
+  { pola: /tenis\s*meja|pingpong|ping-pong/i, teks: 'Tenis meja: meja 2,74 m x 1,525 m, tinggi meja 76 cm; tinggi jaring 15,25 cm.' },
+  { pola: /tenis\s*lapangan|\btenis\b(?!\s*meja)/i, teks: 'Tenis lapangan: panjang 23,77 m; lebar tunggal 8,23 m; lebar ganda 10,97 m; garis servis 6,40 m dari jaring; tinggi jaring 0,914 m di tengah.' },
+  { pola: /takraw/i, teks: 'Sepak takraw: lapangan 13,40 m x 6,10 m; jaring di tengah; lingkaran servis berjari-jari 0,30 m; seperempat lingkaran berjari-jari 0,90 m di sudut dekat jaring.' },
+];
+function referensiUkuran(teks) {
+  const t = String(teks || '');
+  return UKURAN_RESMI.filter((u) => u.pola.test(t)).slice(0, 3).map((u) => `- ${u.teks}`).join('\n');
+}
+
+// Membersihkan SVG dari AI: hanya elemen gambar dasar. Dibuang: script, foreignObject, gambar/tautan luar, event handler.
+function bersihkanSvg(s) {
+  let t = String(s || '').trim();
+  const a = t.search(/<svg[\s>]/i);
+  const b = t.toLowerCase().lastIndexOf('</svg>');
+  if (a === -1 || b === -1 || b < a) return '';
+  t = t.slice(a, b + 6);
+  t = t.replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<\s*(script|foreignObject|iframe|object|embed|image|use|style|link|audio|video|animate\w*|set)\b[\s\S]*?(?:<\/\s*\1\s*>|\/>)/gi, '')
+    .replace(/<\s*\/?\s*(script|foreignObject|iframe|object|embed|image|use|style|link|audio|video|animate\w*|set)\b[^>]*>/gi, '')
+    .replace(/\son\w+\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi, '')
+    .replace(/\s(?:xlink:)?href\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi, '')
+    .replace(/javascript:/gi, '')
+    .replace(/url\(\s*['"]?\s*(?!#)[^)]*\)/gi, 'none');
+  if (t.length < 60 || t.length > 60000) return '';
+  if (!/<(rect|line|path|polyline|polygon|circle|ellipse)\b/i.test(t)) return '';
+  // pastikan xmlns dan viewBox ada (viewBox diturunkan dari width/height bila perlu)
+  t = t.replace(/^<svg\b([^>]*)>/i, (all, attrs) => {
+    let at = attrs;
+    if (!/\sxmlns\s*=/.test(' ' + at)) at += " xmlns='http://www.w3.org/2000/svg'";
+    if (!/viewBox\s*=/i.test(at)) {
+      const w = /\swidth\s*=\s*['"]?([\d.]+)/i.exec(at), h = /\sheight\s*=\s*['"]?([\d.]+)/i.exec(at);
+      if (!w || !h) return null;
+      at += ` viewBox='0 0 ${w[1]} ${h[1]}'`;
+    }
+    return `<svg${at}>`;
+  });
+  return /^<svg\b/i.test(t) ? t : '';
+}
+
+function ekstrakObjek(raw) {
+  const t = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+  let o;
+  try {
+    o = JSON.parse(t);
+  } catch (e) {
+    const c = t.indexOf('{'), d = t.lastIndexOf('}');
+    if (c === -1 || d <= c) throw new Error('Bukan JSON');
+    o = JSON.parse(t.slice(c, d + 1));
+  }
+  if (Array.isArray(o)) o = o[0];
+  if (!o || typeof o !== 'object') throw new Error('Struktur JSON tidak dikenali');
+  return o;
+}
+
+const SKEMA_LEMBAR = {
+  type: 'OBJECT',
+  properties: { judul: { type: 'STRING' }, instruksi: { type: 'STRING' }, kunci_jawaban: { type: 'STRING' }, gambar_svg: { type: 'STRING' } },
+  required: ['judul', 'instruksi'],
+};
+const SKEMA_GAMBAR = { type: 'OBJECT', properties: { gambar_svg: { type: 'STRING' } }, required: ['gambar_svg'] };
+
+const teksPolos = (v, maks) => String(v == null ? '' : v)
+  .replace(/\*\*|__/g, '').replace(/^#{1,6}\s*/gm, '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, maks);
+
+async function handleLembarTugas(body, kandidat) {
+  const perintah = String(body.prompt || '').trim().slice(0, 1200);
+  if (perintah.length < 10) return { statusCode: 400, body: JSON.stringify({ error: 'Tulis perintah untuk AI minimal 10 karakter.' }) };
+  const mapel = String(body.mapel || '').trim().slice(0, 80);
+  const program = String(body.program || '').trim().slice(0, 40);
+  const kelas = String(body.kelas || '').trim().slice(0, 10);
+  const hanyaGambar = body.bagian === 'gambar';
+  const sertakan = hanyaGambar ? true : body.sertakan_gambar !== false;
+  const instruksiAda = String(body.instruksi || '').trim().slice(0, 4000);
+  const ref = referensiUkuran(`${perintah} ${mapel} ${instruksiAda}`);
+
+  const konteks = `Kamu guru${mapel ? ` mata pelajaran ${mapel}` : ''} di sebuah PKBM (pendidikan kesetaraan) di Indonesia${program ? `, jenjang ${program}` : ''}${kelas ? `, kelas ${kelas}` : ''}.`;
+  const aturanSvg = `Aturan teknis untuk "gambar_svg":
+- Satu elemen <svg> lengkap. Mulai dengan: <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 H'> dengan H antara 300 dan 1000 sesuai bentuk gambar.
+- WAJIB memakai tanda kutip TUNGGAL (') untuk semua atribut SVG. Jangan memakai tanda kutip ganda di dalam SVG, agar JSON tidak rusak.
+- Hanya elemen dasar: rect, line, polyline, polygon, circle, ellipse, path, text, g. Tanpa script, tanpa gambar/tautan luar, tanpa foreignObject, tanpa CSS eksternal.
+- Latar putih (rect fill='white'), garis hitam/abu-abu, tebal garis 2-3. Gambar akan DICETAK hitam-putih, jadi jangan bergantung pada warna; boleh arsiran abu-abu muda.
+- Gambar BERSKALA: perbandingan panjang dan lebar gambar harus sesuai ukuran sebenarnya. Beri margin sekitar 60 px di tepi untuk tulisan ukuran.
+- Ukuran yang sudah DIKETAHUI ditulis dengan angka dan satuan (mis. 13,4 m). Ukuran yang HARUS DIHITUNG siswa diberi huruf (A, B, C, ...) atau tanda tanya. JANGAN menampilkan jawaban pada gambar.
+- Teks pakai font-family='Arial' dan font-size antara 16 dan 22, tidak saling menimpa, dan tidak keluar dari viewBox.
+- Beri garis ukur/panah sederhana (garis dengan label) untuk ukuran yang ditunjukkan.`;
+  const bagianRef = ref ? `\nUkuran resmi yang HARUS dipakai (jangan diubah):\n${ref}\n` : '\nBila memakai ukuran baku (mis. lapangan olahraga) dan kamu tidak yakin angkanya, jangan menulis angka itu pada gambar; gunakan huruf (A, B, C) lalu jelaskan ukurannya hanya bila kamu yakin.\n';
+
+  let dasar, promptGemini, promptOpenAI, skema, tokens, suhu;
+  if (hanyaGambar) {
+    dasar = `${konteks}
+Buat HANYA gambar pendukung (SVG) untuk lembar kerja siswa berikut.
+
+Permintaan guru:
+"""${perintah}"""
+${instruksiAda ? `\nTeks tugas yang sudah ada (gambar harus cocok dengannya: huruf/label yang dirujuk soal harus tampak pada gambar):\n"""${instruksiAda}"""\n` : ''}${bagianRef}
+${aturanSvg}`;
+    promptGemini = `${dasar}\n\nBalas HANYA dengan JSON object sesuai skema; isi field "gambar_svg".`;
+    promptOpenAI = `${dasar}\n\nBalas HANYA dengan satu JSON object: {"gambar_svg":"<svg ...>...</svg>"}. Tanpa teks tambahan, tanpa markdown/code fence.`;
+    skema = SKEMA_GAMBAR; tokens = 5000; suhu = 0.5;
+  } else {
+    dasar = `${konteks}
+Buat LEMBAR KERJA untuk siswa berdasarkan permintaan guru berikut.
+
+Permintaan guru:
+"""${perintah}"""
+${bagianRef}
+Aturan isi:
+- Bahasa Indonesia yang jelas dan ringkas, sesuai tingkat siswa PKBM.
+- "judul": singkat (maksimal 90 karakter).
+- "instruksi": teks polos (tanpa markdown, tanpa tanda bintang, tanpa HTML). Awali dengan 1-2 kalimat petunjuk pengerjaan, lalu soal/perintah bernomor (1., 2., 3., ...). ${sertakan ? 'Rujuk gambar dengan huruf/label yang ada pada gambar (mis. "panjang A"), dan sebutkan bahwa gambar ada di bawah/di atas soal.' : ''} Jika ada hitungan, tulis ukuran yang diketahui beserta satuannya dan minta siswa mencari yang lain. 3-6 soal sudah cukup kecuali guru meminta lain.
+- "kunci_jawaban": jawaban tiap nomor beserta langkah hitung singkat. Pastikan semua perhitungan BENAR dan konsisten dengan angka pada soal/gambar. Teks polos.
+${sertakan ? `- "gambar_svg": gambar pendukung yang sesuai permintaan guru.\n${aturanSvg}` : '- "gambar_svg": kosongkan (string kosong).'}`;
+    promptGemini = `${dasar}\n\nBalas HANYA dengan JSON object sesuai skema.`;
+    promptOpenAI = `${dasar}\n\nBalas HANYA dengan satu JSON object berbentuk:\n{"judul":"...","instruksi":"...","kunci_jawaban":"...","gambar_svg":"..."}\nBaris baru di dalam teks ditulis sebagai \\n. Tanpa teks tambahan, tanpa markdown/code fence.`;
+    skema = SKEMA_LEMBAR; tokens = sertakan ? 7500 : 3000; suhu = 0.4;
+  }
+
+  const mulai = Date.now();
+  const sisaWaktu = () => BUDGET_LEMBAR_MS - (Date.now() - mulai);
+  const log = [];
+  const providerKeyBermasalah = new Set();
+  for (const k of kandidat) {
+    if (providerKeyBermasalah.has(k.provider)) { log.push({ provider: k.provider, model: k.model, hasil: 'dilewati (API key ditolak)' }); continue; }
+    let percobaan = 0;
+    while (percobaan < 2) {
+      percobaan++;
+      const sisa = sisaWaktu();
+      if (sisa < 4000) { log.push({ provider: k.provider, model: k.model, hasil: 'dilewati (waktu habis)' }); break; }
+      try {
+        const ekstra = { schema: skema, tokens, temperature: suhu, sistem: 'Kamu guru yang membuat lembar kerja siswa beserta gambar SVG. Balas HANYA dengan JSON valid, tanpa teks lain.' };
+        const raw = k.jenis === 'gemini'
+          ? await panggilGemini(k, promptGemini, 0, Math.min(sisa - 500, 40000), ekstra)
+          : await panggilOpenAICompat(k, promptOpenAI, 0, Math.min(sisa - 500, 40000), ekstra);
+        const o = ekstrakObjek(raw);
+        const svg = sertakan ? bersihkanSvg(o.gambar_svg) : '';
+        if (hanyaGambar) {
+          if (!svg) throw new ErrorAI(422, 'AI tidak menghasilkan gambar yang valid');
+          log.push({ provider: k.provider, model: k.model, hasil: 'berhasil' });
+          return { statusCode: 200, body: JSON.stringify({ gambar_svg: svg, provider: k.provider, model: k.model, percobaan: log }) };
+        }
+        const judul = teksPolos(o.judul, 150).replace(/\n+/g, ' ');
+        const instruksi = teksPolos(o.instruksi, 6000);
+        const kunci = teksPolos(o.kunci_jawaban, 4000);
+        if (instruksi.length < 10) throw new ErrorAI(422, 'AI tidak menghasilkan isi tugas yang valid');
+        const catatan = sertakan && !svg ? 'Teks tugas sudah jadi, tetapi gambarnya belum berhasil dibuat. Klik "Buat ulang gambar".' : '';
+        log.push({ provider: k.provider, model: k.model, hasil: 'berhasil' });
+        return { statusCode: 200, body: JSON.stringify({ judul: judul || 'Lembar Kerja', instruksi, kunci_jawaban: kunci, gambar_svg: svg, catatan, provider: k.provider, model: k.model, percobaan: log }) };
+      } catch (err) {
+        const status = err.status || 0;
+        const kat = err instanceof SyntaxError || /JSON|Struktur|valid/.test(err.message) ? 'lainnya' : kategoriError(status, err.message);
+        log.push({ provider: k.provider, model: k.model, hasil: `gagal (${status || 'error'}): ${String(err.message).slice(0, 120)}` });
+        if (status === 401 || status === 403 || /api.?key|unauthori[sz]ed|permission.?denied|invalid.?key|authentication/i.test(err.message || '')) providerKeyBermasalah.add(k.provider);
+        if (kat === 'sementara' && percobaan < 2 && sisaWaktu() > 8000) { await new Promise((r) => setTimeout(r, 800)); continue; }
+        break;
+      }
+    }
+  }
+  const detail = log.filter((l) => !/^dilewati/.test(l.hasil)).map((l) => `• ${l.provider}/${l.model}: ${l.hasil}`).join('\n');
+  return { statusCode: 503, body: JSON.stringify({ error: `Semua penyedia AI gagal/sibuk. Coba lagi sebentar lagi.${detail ? `\n\nDetail:\n${detail}` : ''}`, percobaan: log }) };
+}
+
 exports.handler = async function (event) {
   if (event.httpMethod !== 'POST') {
     return { statusCode: 405, body: 'Method Not Allowed' };
@@ -824,6 +1003,9 @@ exports.handler = async function (event) {
   }
   if (body.mode === 'cp_tp_dari_soal') {
     return await handleCpDariSoal(body, kandidat);
+  }
+  if (body.mode === 'lembar_tugas') {
+    return await handleLembarTugas(body, kandidat);
   }
   if (body.mode === 'cp_tp' || body.mode === 'tp') {
     return await handleCpTp(body, kandidat);

@@ -1695,6 +1695,16 @@ nav.sidebar.mencari .subjudul{display:none;}
         yang belum dikumpulkan menjadi kekurangan pada <b>Syarat Rapor</b>. Atur bobot komponen Tugas di <b>Pengaturan Nilai</b>.</p>
       <div id="tg-banner"></div>
       <div class="card">
+        <h3 style="margin-top:0;">✨ Buat Lembar Kerja dengan AI</h3>
+        <p class="muted" style="margin-top:0;">Pilih <b>Jenjang, Kelas, dan Mata Pelajaran</b> di form di bawah, lalu ketik perintah. AI membuat judul, soal, kunci jawaban, dan <b>gambar</b> (mis. lapangan bulu tangkis berskala). Hasilnya mengisi form di bawah: periksa dan ubah dulu, lalu <b>Cetak</b> atau <b>Simpan Tugas</b>.</p>
+        <div class="field"><label>Perintah untuk AI</label><textarea id="tg-ai-prompt" rows="3" placeholder="mis. Buat lembar kerja PJOK: gambar lapangan bulu tangkis ganda. Siswa menghitung luas lapangan dan ukuran tiap petak servis."></textarea></div>
+        <div class="toolbar" style="gap:14px;margin:0;align-items:center;">
+          <label style="display:flex;align-items:center;gap:6px;margin:0;font-size:14px;color:var(--ink);"><input type="checkbox" id="tg-ai-gambar" checked style="width:auto;"> Sertakan gambar</label>
+          <button class="btn gold" id="tg-ai-btn" onclick="buatLembarAI()">✨ Buat dengan AI</button>
+          <span class="muted" id="tg-ai-status"></span>
+        </div>
+      </div>
+      <div class="card">
         <h3 id="tg-form-judul">Buat Tugas Baru</h3>
         <div class="grid3">
           <div class="field"><label>Jenjang (Program)</label><select id="tg-program" onchange="isiOpsiKelasTugas();isiOpsiMapelTugas()"><option>Paket B</option><option>Paket C</option></select></div>
@@ -1708,6 +1718,13 @@ nav.sidebar.mencari .subjudul{display:none;}
         </div>
         <div class="field"><label>Judul Tugas</label><input type="text" id="tg-judul" maxlength="150" placeholder="mis. Esai: Dampak Sampah Plastik bagi Lingkungan" /></div>
         <div class="field"><label>Instruksi / Pertanyaan untuk Siswa</label><textarea id="tg-instruksi" rows="6" placeholder="Tulis perintah tugas selengkap mungkin: apa yang harus ditulis, sudut pandang, contoh, dan kriteria penilaian."></textarea></div>
+        <div class="field"><label>Gambar lembar kerja (opsional)</label>
+          <div id="tg-gambar-prev" class="muted">Belum ada gambar.</div>
+          <div class="toolbar" style="margin:6px 0 0;gap:8px;">
+            <button class="btn outline" id="tg-gambar-ulang" onclick="buatUlangGambarAI()">🖼️ Buat gambar dengan AI</button>
+            <button class="btn danger hidden" id="tg-gambar-hapus" onclick="hapusGambarTugas()">Hapus gambar</button>
+          </div></div>
+        <div class="field"><label>Kunci jawaban &amp; langkah penyelesaian (hanya terlihat guru, tidak dikirim ke siswa)</label><textarea id="tg-kunci" rows="4" placeholder="Terisi otomatis bila dibuat dengan AI. Boleh diketik sendiri."></textarea></div>
         <div class="grid3">
           <div class="field"><label>Tenggat (opsional)</label><input type="datetime-local" id="tg-batas" /></div>
           <div class="field"><label>Minimal kata (0 = bebas)</label><input type="number" id="tg-min" min="0" value="0" /></div>
@@ -1724,6 +1741,9 @@ nav.sidebar.mencari .subjudul{display:none;}
           <label style="display:flex;align-items:center;gap:6px;margin:0;font-size:14px;color:var(--ink);"><input type="checkbox" id="tg-telat" checked style="width:auto;"> Terima pengumpulan terlambat (ditandai terlambat)</label>
         </div>
         <div class="toolbar" style="justify-content:flex-end;margin:0;">
+          <button class="btn outline" onclick="cetakTugasForm(false)" title="Cetak lembar kerja untuk siswa (A4, dengan kop dan gambar)">🖨️ Cetak Lembar Siswa</button>
+          <button class="btn outline" onclick="cetakTugasForm(true)" title="Cetak lembar siswa + halaman kunci jawaban (khusus guru)">🖨️ Cetak + Kunci</button>
+          <button class="btn outline" onclick="unduhWordTugasForm()" title="Unduh file Word yang bisa diedit">⬇️ Unduh Word</button>
           <button class="btn outline hidden" id="tg-batal-btn" onclick="batalEditTugas()">Batal Edit</button>
           <button class="btn gold" id="tg-simpan-btn" onclick="simpanTugasGuru()">💾 Simpan Tugas</button>
         </div>
@@ -1736,7 +1756,7 @@ nav.sidebar.mencari .subjudul{display:none;}
       </div>
       <div class="card" style="overflow-x:auto;">
         <table>
-          <thead><tr><th>Tugas</th><th>Kelas</th><th>Tenggat</th><th>Status</th><th>Pengumpulan</th><th style="width:230px;">Aksi</th></tr></thead>
+          <thead><tr><th>Tugas</th><th>Kelas</th><th>Tenggat</th><th>Status</th><th>Pengumpulan</th><th style="width:300px;">Aksi</th></tr></thead>
           <tbody id="tg-body"><tr><td colspan="6" class="muted">Memuat data...</td></tr></tbody>
         </table>
       </div>
@@ -11560,6 +11580,7 @@ function renderDaftarTugas(){
       <td><div class="mon-aksi">${aksiStatus}
         <button class="btn" style="padding:3px 8px;" onclick="bukaNilaiTugas('${t.id}')">Nilai</button>
         <button class="btn outline" style="padding:3px 8px;" onclick="editTugasGuru('${t.id}')">Edit</button>
+        <button class="btn outline" style="padding:3px 8px;" onclick="cetakTugasId('${t.id}',false)" title="Cetak lembar kerja untuk siswa">Cetak</button>${t.kunci_jawaban?`<button class="btn outline" style="padding:3px 8px;" onclick="cetakTugasId('${t.id}',true)" title="Cetak lembar siswa + halaman kunci jawaban (khusus guru)">Cetak+Kunci</button>`:''}
         <button class="btn danger" style="padding:3px 8px;" onclick="hapusTugasGuru('${t.id}')">Hapus</button></div></td></tr>`;
   }).join('');
 }
@@ -11574,10 +11595,14 @@ function bacaFormTugas(){
   const minK = angka('tg-min','Minimal kata',0), maksK = angka('tg-maks','Maksimal kata',0), pel = angka('tg-pel','Batas pelanggaran',0), nmaks = angka('tg-nilaimaks','Nilai maksimal',1);
   if(maksK>0 && minK>maksK) throw new Error('Minimal kata tidak boleh lebih besar dari maksimal kata.');
   const batas = val('tg-batas');
-  return { judul, instruksi, mapel_id:mapel.id, mapel_nama:mapel.nama, program:val('tg-program'), kelas:val('tg-kelas'), jurusan:val('tg-jurusan')||null,
+  const baris = { judul, instruksi, mapel_id:mapel.id, mapel_nama:mapel.nama, program:val('tg-program'), kelas:val('tg-kelas'), jurusan:val('tg-jurusan')||null,
     semester:val('tg-smt'), tahun_ajaran:val('tg-ta'), status:val('tg-status'), batas_waktu: batas ? new Date(batas).toISOString() : null,
     terima_terlambat:document.getElementById('tg-telat').checked, wajib:document.getElementById('tg-wajib').checked,
     nilai_maks:nmaks, min_kata:minK, maks_kata:maksK, batas_pelanggaran:pel, updated_at:new Date().toISOString() };
+  // Kolom gambar & kunci (migrasi v35) hanya dikirim bila dipakai, supaya tugas biasa tetap bisa disimpan sebelum migrasi dijalankan.
+  const kunci = val('tg-kunci').trim();
+  if(tugasGambarSvg || kunci || tugasEditId){ baris.gambar_svg = tugasGambarSvg || null; baris.kunci_jawaban = kunci || null; }
+  return baris;
 }
 async function simpanTugasGuru(){
   if(!tugasDbSiap) return alert('Jalankan migrasi-v16-tugas-syarat-rapor.sql di Supabase SQL Editor dulu.');
@@ -11593,7 +11618,7 @@ async function simpanTugasGuru(){
     }
     alert(tugasEditId ? 'Tugas diperbarui.' : 'Tugas tersimpan.' + (baris.status==='draft' ? ' Status masih Draft: klik Buka pada daftar agar siswa bisa mengerjakan.' : ''));
     batalEditTugas(true); await loadTugasGuru();
-  }catch(e){ alert('Gagal menyimpan: '+(e.message||e)); }
+  }catch(e){ alert('Gagal menyimpan: '+(e.message||e)+(/gambar_svg|kunci_jawaban/i.test(e.message||'')?' — jalankan migrasi-v35-tugas-lembar-kerja.sql di Supabase SQL Editor dulu.':'')); }
   finally{ btn.disabled = false; }
 }
 function editTugasGuru(id){
@@ -11605,6 +11630,7 @@ function editTugasGuru(id){
   set('tg-smt',t.semester); set('tg-jurusan',t.jurusan||''); set('tg-judul',t.judul); set('tg-instruksi',t.instruksi);
   set('tg-batas',tglLokalInput(t.batas_waktu)); set('tg-min',t.min_kata||0); set('tg-maks',t.maks_kata||0); set('tg-nilaimaks',t.nilai_maks); set('tg-pel',t.batas_pelanggaran); set('tg-status',t.status);
   document.getElementById('tg-wajib').checked = t.wajib!==false; document.getElementById('tg-telat').checked = t.terima_terlambat!==false;
+  tugasGambarSvg = t.gambar_svg || ''; set('tg-kunci', t.kunci_jawaban || ''); renderGambarTugas();
   document.getElementById('tg-form-judul').textContent = 'Edit Tugas'; document.getElementById('tg-batal-btn').classList.remove('hidden');
   window.scrollTo({ top:0, behavior:'smooth' });
 }
@@ -11614,6 +11640,7 @@ function batalEditTugas(diam){
   document.getElementById('tg-min').value = 0; document.getElementById('tg-maks').value = 0; document.getElementById('tg-nilaimaks').value = 100; document.getElementById('tg-pel').value = 3;
   document.getElementById('tg-status').value = 'draft'; document.getElementById('tg-jurusan').value = '';
   document.getElementById('tg-wajib').checked = true; document.getElementById('tg-telat').checked = true;
+  tugasGambarSvg = ''; document.getElementById('tg-kunci').value = ''; document.getElementById('tg-ai-prompt').value = ''; setAiSibuk(false, ''); renderGambarTugas();
   document.getElementById('tg-form-judul').textContent = 'Buat Tugas Baru'; document.getElementById('tg-batal-btn').classList.add('hidden');
 }
 async function ubahStatusTugas(id, status){
@@ -11634,6 +11661,194 @@ async function hapusTugasGuru(id){
   loadTugasGuru();
 }
 function bukaNilaiTugas(id){ showTab('nilaitugas'); setTimeout(()=>{ document.getElementById('nt-tugas').value = id; muatPenilaianTugas(); }, 0); }
+
+// ---------- LEMBAR KERJA DENGAN AI (v35): prompt -> judul + soal + kunci + GAMBAR (SVG), bisa dicetak / diunduh Word ----------
+let tugasGambarSvg = '', tugasAiSibuk = false;
+// Lapis pengaman: gambar SVG hanya pernah ditampilkan lewat <img> (skrip tidak jalan); ini membuang unsur berbahaya sekali lagi.
+function svgAmanKlien(s){
+  const t = String(s||'').trim();
+  if(!/^<svg[\s>]/i.test(t)) return '';
+  return t.replace(/<\s*(script|foreignObject|iframe|object|embed|image|use|style|link|audio|video|animate\w*|set)\b[\s\S]*?(?:<\/\s*\1\s*>|\/>)/gi,'')
+    .replace(/<\s*\/?\s*(script|foreignObject|iframe|object|embed|image|use|style|link|audio|video|animate\w*|set)\b[^>]*>/gi,'')
+    .replace(/\son\w+\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi,'')
+    .replace(/\s(?:xlink:)?href\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi,'')
+    .replace(/javascript:/gi,'');
+}
+function svgKeDataUrl(svg){ return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg))); }
+// Untuk Word: SVG diubah ke PNG lewat canvas (Word tidak menampilkan SVG dengan baik).
+function svgNormalUkuran(svg){
+  const m = /viewBox\s*=\s*['"]\s*([\d.\-]+)[\s,]+([\d.\-]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*['"]/i.exec(svg);
+  if(!m) return { svg, w:800, h:600 };
+  const w = Math.round(+m[3]) || 800, h = Math.round(+m[4]) || 600;
+  const s2 = svg.replace(/^<svg\b([^>]*)>/i, (all, at)=>`<svg${at.replace(/\s(width|height)\s*=\s*('[^']*'|"[^"]*")/gi,'')} width='${w}' height='${h}'>`);
+  return { svg:s2, w, h };
+}
+function svgKePng(svg){
+  const n = svgNormalUkuran(svg);
+  return new Promise((ok, gagal)=>{
+    const img = new Image();
+    img.onload = ()=>{
+      const skala = Math.min(2, 1600/n.w), c = document.createElement('canvas');
+      c.width = Math.round(n.w*skala); c.height = Math.round(n.h*skala);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height);
+      ok({ dataUrl:c.toDataURL('image/png'), w:n.w, h:n.h });
+    };
+    img.onerror = ()=>gagal(new Error('Gambar tidak bisa diproses'));
+    img.src = svgKeDataUrl(n.svg);
+  });
+}
+function renderGambarTugas(){
+  const box = document.getElementById('tg-gambar-prev'); if(!box) return;
+  const ada = !!tugasGambarSvg;
+  box.innerHTML = ada
+    ? `<div style="background:#fff;border:1px solid var(--line,#ccc);padding:6px;text-align:center;max-width:560px;"><img src="${svgKeDataUrl(svgAmanKlien(tugasGambarSvg))}" style="max-width:100%;height:auto;" alt="Pratinjau gambar tugas"></div>`
+    : 'Belum ada gambar. Buat lewat kolom AI di atas (centang "Sertakan gambar"), atau klik tombol di bawah ini.';
+  document.getElementById('tg-gambar-hapus').classList.toggle('hidden', !ada);
+  document.getElementById('tg-gambar-ulang').textContent = ada ? '🔄 Buat ulang gambar' : '🖼️ Buat gambar dengan AI';
+}
+function hapusGambarTugas(){ tugasGambarSvg = ''; renderGambarTugas(); }
+function setAiSibuk(sibuk, pesan, galat){
+  tugasAiSibuk = sibuk;
+  ['tg-ai-btn','tg-gambar-ulang'].forEach(id=>{ const b = document.getElementById(id); if(b) b.disabled = sibuk; });
+  const st = document.getElementById('tg-ai-status');
+  st.style.color = galat ? '#b3261e' : ''; st.textContent = pesan || '';
+}
+function infoKelasTugas(){
+  const sel = document.getElementById('tg-mapel');
+  return { mapel: sel.value && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : '', program: document.getElementById('tg-program').value, kelas: document.getElementById('tg-kelas').value };
+}
+async function buatLembarAI(){
+  if(tugasAiSibuk) return;
+  const perintah = document.getElementById('tg-ai-prompt').value.trim();
+  if(perintah.length < 10) return alert('Tulis perintah untuk AI dulu (minimal 10 karakter).\n\nContoh: Buat lembar kerja PJOK: gambar lapangan bulu tangkis, siswa menghitung luas lapangan dan ukuran tiap petak servis.');
+  const sudahIsi = document.getElementById('tg-judul').value.trim() || document.getElementById('tg-instruksi').value.trim() || tugasGambarSvg || document.getElementById('tg-kunci').value.trim();
+  if(sudahIsi && !confirm('Judul, instruksi, kunci jawaban, dan gambar pada form akan DIGANTI dengan hasil AI. Lanjutkan?')) return;
+  const sertakan = document.getElementById('tg-ai-gambar').checked;
+  setAiSibuk(true, 'AI sedang membuat lembar kerja' + (sertakan ? ' dan gambarnya' : '') + '... biasanya 10-40 detik, jangan tutup halaman.');
+  try{
+    const d = await panggilBatchAI({ mode:'lembar_tugas', prompt:perintah, sertakan_gambar:sertakan, ...infoKelasTugas() });
+    document.getElementById('tg-judul').value = d.judul || '';
+    document.getElementById('tg-instruksi').value = d.instruksi || '';
+    document.getElementById('tg-kunci').value = d.kunci_jawaban || '';
+    tugasGambarSvg = d.gambar_svg || ''; renderGambarTugas();
+    setAiSibuk(false, d.catatan || 'Selesai. Periksa judul, soal, kunci jawaban, dan gambar di form bawah (ukuran pada gambar sebaiknya dicocokkan dulu), lalu Cetak atau Simpan Tugas.', !!d.catatan);
+    document.getElementById('tg-form-judul').scrollIntoView({ behavior:'smooth', block:'start' });
+  }catch(e){ setAiSibuk(false, 'Gagal: ' + (e.message||e), true); }
+}
+async function buatUlangGambarAI(){
+  if(tugasAiSibuk) return;
+  const perintah = document.getElementById('tg-ai-prompt').value.trim(), judul = document.getElementById('tg-judul').value.trim();
+  const instruksi = document.getElementById('tg-instruksi').value.trim();
+  const dasar = ((perintah.length >= 10 ? perintah : (judul + '. ' + instruksi)).trim()).slice(0, 1200);
+  if(dasar.length < 10) return alert('Isi dulu perintah AI atau instruksi tugas, supaya AI tahu gambar apa yang harus dibuat.');
+  setAiSibuk(true, 'AI sedang membuat gambar... biasanya 10-30 detik.');
+  try{
+    const d = await panggilBatchAI({ mode:'lembar_tugas', bagian:'gambar', prompt:dasar, instruksi, ...infoKelasTugas() });
+    tugasGambarSvg = d.gambar_svg || ''; renderGambarTugas();
+    setAiSibuk(false, 'Gambar baru sudah dibuat. Periksa pratinjaunya; klik lagi bila kurang pas.');
+  }catch(e){ setAiSibuk(false, 'Gagal membuat gambar: ' + (e.message||e), true); }
+}
+function dataTugasDariForm(){
+  const val = id => document.getElementById(id).value;
+  const m = currentMapelList.find(x=>x.id===val('tg-mapel'));
+  return { judul: val('tg-judul').trim() || 'Lembar Kerja', mapel_nama: m ? m.nama : '', program: val('tg-program'), kelas: val('tg-kelas'),
+    semester: val('tg-smt'), tahun_ajaran: val('tg-ta'), instruksi: val('tg-instruksi').trim(), gambar_svg: tugasGambarSvg, kunci_jawaban: val('tg-kunci').trim() };
+}
+function cetakTugasForm(denganKunci){
+  const d = dataTugasDariForm();
+  if(!d.instruksi) return alert('Instruksi tugas masih kosong.');
+  if(denganKunci && !d.kunci_jawaban) alert('Kunci jawaban masih kosong, jadi yang dicetak hanya lembar siswa.');
+  cetakLembarKerja(d, denganKunci);
+}
+function unduhWordTugasForm(){
+  const d = dataTugasDariForm();
+  if(!d.instruksi) return alert('Instruksi tugas masih kosong.');
+  unduhWordTugas(d);
+}
+function cetakTugasId(id, denganKunci){ const t = tugasList.find(x=>x.id===id); if(t) cetakLembarKerja(t, denganKunci); }
+// Lembar kerja siap cetak (A4): kop PKBM, identitas siswa, instruksi, gambar, garis jawaban; opsional halaman kunci khusus guru.
+function cetakLembarKerja(t, denganKunci){
+  const gbr = t.gambar_svg ? svgKeDataUrl(svgAmanKlien(t.gambar_svg)) : '';
+  const jenjang = t.program==='Paket C' ? 'Paket C (Setara SMA/MA)' : 'Paket B (Setara SMP/MTs)';
+  const win = window.open('', '_blank');
+  if(!win) return alert('Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu coba lagi.');
+  const garis = n => Array.from({length:n}, ()=>'<div class="gr"></div>').join('');
+  const kunci = denganKunci && t.kunci_jawaban ? `<div class="kunci"><h1>KUNCI JAWABAN (KHUSUS GURU)</h1><div class="sub"><b>${esc2(t.judul)}</b></div>${gbr?`<div class="gbr"><img src="${gbr}" alt=""></div>`:''}<div class="instr">${esc2(t.kunci_jawaban)}</div></div>` : '';
+  win.document.write(`<html><head><meta charset="utf-8"><title>${esc2(t.judul)}</title><style>
+    @page{size:A4;margin:14mm 16mm;}
+    body{font-family:'Times New Roman',serif;color:#111;max-width:178mm;margin:0 auto;font-size:13pt;line-height:1.45;}
+    .kop{display:flex;align-items:center;gap:14px;box-sizing:border-box;width:100%;border-bottom:4px double #000;padding-bottom:6px;font-family:Arial,sans-serif;text-align:center;line-height:1.25;}
+    .kop img{width:96px;height:auto;flex:none;} .kop .t{flex:1;}
+    .kop .l1{font-size:17px;font-weight:bold;} .kop .l2{font-size:19px;font-weight:bold;} .kop .l3{font-size:32px;font-weight:bold;letter-spacing:1px;}
+    .kop .l4{font-size:15px;font-weight:bold;} .kop .l5{font-size:12px;} .kop .l6{font-size:8.5px;} .kop .l7{font-size:11px;}
+    h1{font-size:16pt;text-align:center;margin:12px 0 2px;letter-spacing:.5px;}
+    .sub{text-align:center;font-size:11.5pt;color:#222;margin-bottom:8px;}
+    table.id{width:100%;border-collapse:collapse;font-size:11.5pt;margin:6px 0 10px;} table.id td{padding:4px 4px;} table.id .k{white-space:nowrap;width:1%;font-weight:bold;}
+    .instr{white-space:pre-wrap;margin:8px 0;}
+    .gbr{text-align:center;margin:10px 0;page-break-inside:avoid;} .gbr img{max-width:100%;max-height:135mm;}
+    .gr{border-bottom:1px solid #444;height:8.5mm;} .jawab{page-break-inside:avoid;margin-top:10px;}
+    .kunci{page-break-before:always;}
+    @media print{ .tb{display:none;} }
+  </style></head><body>
+  <button class="tb" onclick="window.print()" style="position:fixed;top:10px;right:10px;">Cetak / Simpan PDF</button>
+  ${kopSekolahHTML()}
+  <h1>LEMBAR KERJA</h1>
+  <div class="sub"><b>${esc2(t.judul)}</b><br>${esc2(t.mapel_nama||'')} &bull; ${jenjang} &bull; Kelas ${esc2(t.kelas)} &bull; ${esc2(labelSmt(t.semester))} ${esc2(t.tahun_ajaran)}</div>
+  <table class="id"><tr><td class="k">Nama</td><td>: ..............................................</td><td class="k">Kelas</td><td>: ...............</td></tr>
+  <tr><td class="k">No. Absen</td><td>: ...............</td><td class="k">Tanggal</td><td>: ...............</td></tr></table>
+  <div class="instr">${esc2(t.instruksi)}</div>
+  ${gbr?`<div class="gbr"><img src="${gbr}" alt="Gambar tugas"></div>`:''}
+  <div class="jawab"><b>Jawaban:</b>${garis(6)}</div>
+  ${kunci}
+  </body></html>`);
+  win.document.close();
+}
+// Unduh Word (.doc) yang bisa diedit guru; gambar SVG dimasukkan sebagai PNG.
+async function unduhWordTugas(t){
+  let denganKunci = false;
+  if(t.kunci_jawaban) denganKunci = confirm('Sertakan halaman KUNCI JAWABAN (khusus guru) di akhir file?\n\nOK = sertakan\nBatal = file hanya berisi lembar siswa');
+  const imgs = [];
+  const tambahImg = d=>{ const m = /^data:(image\/[\w+.-]+);base64,(.*)$/.exec(d||''); if(!m) return '';
+    const nm = `img${imgs.length+1}.${m[1].split('/')[1].replace('jpeg','jpg')}`; imgs.push({ nm, type:m[1], b64:m[2] }); return 'file:///C:/'+nm; };
+  let logo = '';
+  try{ const b = await (await fetch(logoSekolah())).blob();
+    logo = tambahImg(await new Promise(r=>{ const fr = new FileReader(); fr.onload = ()=>r(fr.result); fr.readAsDataURL(b); })); }catch(e){}
+  let gbr = '';
+  if(t.gambar_svg){
+    try{ const png = await svgKePng(svgAmanKlien(t.gambar_svg)); const lebar = 520, tinggi = Math.round(lebar*png.h/png.w);
+      gbr = `<p align="center"><img src="${tambahImg(png.dataUrl)}" width="${lebar}" height="${tinggi}"></p>`;
+    }catch(e){ alert('Gambar tidak bisa dimasukkan ke Word. File tetap dibuat tanpa gambar.'); }
+  }
+  const esc = x=>escapeHtml(x||'').replace(/\n/g,'<br>');
+  const garis = n=>Array.from({length:n},()=>'<p style="border-bottom:1px solid #000;margin:0;height:24px">&nbsp;</p>').join('');
+  const jenjang = t.program==='Paket C' ? 'Paket C (Setara SMA/MA)' : 'Paket B (Setara SMP/MTs)';
+  const p = (cls,txt)=>`<p style="margin:0;text-align:center;font-family:Arial;${cls}">${txt}</p>`;
+  const gayaKop = {l1:'font-size:13pt;font-weight:bold;',l2:'font-size:14pt;font-weight:bold;',l3:'font-size:26pt;font-weight:bold;',l4:'font-size:11pt;font-weight:bold;',l5:'font-size:9pt;',l6:'font-size:6.5pt;',l7:'font-size:8.5pt;'};
+  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${esc(t.judul)}</title>
+<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->
+<style>@page{size:21cm 29.7cm;margin:1.6cm 2cm;} body{font-family:'Times New Roman',serif;font-size:12pt;} td{font-family:Arial;font-size:11pt;}</style></head><body>
+<table width="100%" cellspacing="0" style="border-bottom:4px double #000;"><tr>
+<td width="110" valign="middle">${logo?`<img src="${logo}" width="100">`:''}</td>
+<td align="center">${kopBaris().map(([k,tx])=>p(gayaKop[k], esc(tx))).join('')}</td></tr></table>
+<h2 style="text-align:center;margin:12px 0 2px;">LEMBAR KERJA</h2>
+<p style="text-align:center;margin:0 0 8px;"><b>${esc(t.judul)}</b><br>${esc(t.mapel_nama||'')} &bull; ${jenjang} &bull; Kelas ${esc(t.kelas)} &bull; ${esc(labelSmt(t.semester))} ${esc(t.tahun_ajaran)}</p>
+<table width="100%" cellspacing="0"><tr><td><b>Nama</b> : ..............................................</td><td><b>Kelas</b> : ...............</td></tr>
+<tr><td><b>No. Absen</b> : ...............</td><td><b>Tanggal</b> : ...............</td></tr></table>
+<p style="margin-top:10px;">${esc(t.instruksi)}</p>
+${gbr}
+<p><b>Jawaban:</b></p>${garis(6)}
+${denganKunci ? `<br clear="all" style="page-break-before:always"><h2 style="text-align:center;">KUNCI JAWABAN (KHUSUS GURU)</h2><p style="text-align:center;"><b>${esc(t.judul)}</b></p>${gbr}<p>${esc(t.kunci_jawaban)}</p>` : ''}
+</body></html>`;
+  const bd = '----=_NextPart_tugas_pkbm';
+  const wrap76 = s=>s.replace(/.{1,76}/g,'$&\r\n');
+  let bin = ''; new TextEncoder().encode(html).forEach(b=>{ bin += String.fromCharCode(b); });
+  let mh = `MIME-Version: 1.0\r\nContent-Type: multipart/related; type="text/html"; boundary="${bd}"\r\n\r\n--${bd}\r\nContent-Type: text/html; charset="utf-8"\r\nContent-Transfer-Encoding: base64\r\nContent-Location: file:///C:/tugas.htm\r\n\r\n${wrap76(btoa(bin))}\r\n`;
+  imgs.forEach(im=>{ mh += `--${bd}\r\nContent-Location: file:///C:/${im.nm}\r\nContent-Transfer-Encoding: base64\r\nContent-Type: ${im.type}\r\n\r\n${wrap76(im.b64)}\r\n`; });
+  mh += `--${bd}--`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([mh], { type:'application/msword' }));
+  a.download = (t.judul||'lembar-kerja').replace(/[\\/:*?"<>|]+/g,'-') + '.doc'; a.click();
+}
 
 // ---------- PENILAIAN TUGAS ----------
 let ntData = { tugas:null, rows:new Map(), roster:[], tampil:[] }, ntModal = null;

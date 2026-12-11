@@ -16,6 +16,18 @@ const MAKS_GAGAL_NISN = 5, MAKS_GAGAL_IP = 100, JENDELA_MENIT = 10;
 const MAKS_KARAKTER = 30000;       // batas panjang jawaban (jaga-jaga penyalahgunaan)
 const TOLERANSI_TENGGAT_MS = 60000; // toleransi selisih jam / jaringan lambat
 
+// Gambar tugas (SVG) dari guru: dibersihkan lagi sebelum dikirim ke siswa (lapis pengaman; di sisi siswa pun hanya ditampilkan lewat <img>).
+function svgAmanSiswa(s) {
+  let t = String(s || '').trim();
+  if (!/^<svg[\s>]/i.test(t) || t.length > 80000) return null;
+  t = t.replace(/<\s*(script|foreignObject|iframe|object|embed|image|use|style|link|audio|video|animate\w*|set)\b[\s\S]*?(?:<\/\s*\1\s*>|\/>)/gi, '')
+    .replace(/<\s*\/?\s*(script|foreignObject|iframe|object|embed|image|use|style|link|audio|video|animate\w*|set)\b[^>]*>/gi, '')
+    .replace(/\son\w+\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi, '')
+    .replace(/\s(?:xlink:)?href\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi, '')
+    .replace(/javascript:/gi, '');
+  return t;
+}
+
 const balas = (status, obj) => ({ statusCode: status, body: JSON.stringify(obj) });
 const polaTA = /^\d{4}\/\d{4}$/;
 
@@ -109,7 +121,7 @@ async function aksiSiswa(event, aksi, body) {
   }
   const bacaJawaban = async () => (await sb(`tugas_jawaban?tugas_id=eq.${tugasId}&siswa_nisn=eq.${encodeURIComponent(nisnStr)}&select=*`))[0] || null;
   let j = await bacaJawaban();
-  const info = { judul: t.judul, mapel: t.mapel_nama, instruksi: t.instruksi, min_kata: t.min_kata || 0, maks_kata: t.maks_kata || 0, batas_waktu: t.batas_waktu, nilai_maks: Number(t.nilai_maks) || 100, batas_pelanggaran: t.batas_pelanggaran };
+  const info = { judul: t.judul, mapel: t.mapel_nama, instruksi: t.instruksi, min_kata: t.min_kata || 0, maks_kata: t.maks_kata || 0, batas_waktu: t.batas_waktu, nilai_maks: Number(t.nilai_maks) || 100, batas_pelanggaran: t.batas_pelanggaran, gambar_svg: svgAmanSiswa(t.gambar_svg) };
   if (j && (j.status === 'dikumpulkan' || j.status === 'dinilai')) {
     return balas(200, { mode: 'lihat', ...infoSiswa, tugas: info, jawaban: j.jawaban, status: j.status, skor: j.status === 'dinilai' && j.skor != null ? Number(j.skor) : null, catatan_guru: j.catatan_guru || '', terlambat: j.terlambat, diakhiri_otomatis: j.diakhiri_otomatis, jumlah_kata: j.jumlah_kata, dikumpulkan_pada: j.dikumpulkan_pada });
   }

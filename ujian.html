@@ -55,6 +55,8 @@
   .syarat-box{border:2px solid var(--line);border-radius:4px;padding:14px 16px;margin-bottom:14px;} .syarat-box.ok{border-color:#2F6B34;background:#F2F9F1;} .syarat-box.bad{border-color:#B3261E;background:#FDF4F2;}
   .kurang-list{margin:6px 0 0;padding-left:18px;font-size:14px;} .kurang-list li{margin:2px 0;}
   #tg-isi{min-height:55vh;font-size:16px;line-height:1.6;}
+  #tg-gambar{text-align:center;background:#fff;border:1px solid #D9E0EC;border-radius:10px;padding:8px;margin:0 0 14px;}
+  #tg-gambar img{max-width:100%;height:auto;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;}
   .instruksi{white-space:pre-wrap;-webkit-user-select:none;user-select:none;background:#F5F8FD;border-left:4px solid var(--green);padding:12px 14px;margin:0 0 14px;font-size:15px;}
   #daftar-soal .card strong, #daftar-soal .card img{-webkit-user-select:none;user-select:none;}
 
@@ -238,6 +240,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--green);box-shadow:0 0
     </div>
     <div id="tg-info" class="banner-info hidden"></div>
     <div class="instruksi" id="tg-instruksi"></div>
+    <div id="tg-gambar" class="hidden"></div>
     <div id="tg-hasil-lihat" class="hidden"></div>
     <textarea id="tg-isi" placeholder="Ketik jawaban tugasmu di sini..." autocomplete="off" autocorrect="on" spellcheck="true"></textarea>
     <div id="tg-aksi" style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;">
@@ -661,6 +664,12 @@ function tampilkanTugas(data){
   document.getElementById('tg-judul').textContent = data.tugas.judul + ' — ' + data.tugas.mapel;
   document.getElementById('tg-nama').textContent = data.nama_siswa || '';
   document.getElementById('tg-instruksi').textContent = data.tugas.instruksi;
+  const boxGambar = document.getElementById('tg-gambar'); boxGambar.innerHTML = '';
+  if(data.tugas.gambar_svg){   // gambar dari guru (SVG): hanya lewat <img> sehingga skrip di dalamnya tidak pernah dijalankan
+    const im = new Image(); im.alt = 'Gambar tugas'; im.draggable = false;
+    im.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(data.tugas.gambar_svg)));
+    boxGambar.appendChild(im); boxGambar.classList.remove('hidden');
+  } else boxGambar.classList.add('hidden');
   const ta = document.getElementById('tg-isi'), info = document.getElementById('tg-info');
   document.getElementById('tg-submit-error').textContent = '';
   const badge = document.getElementById('tg-badge');
