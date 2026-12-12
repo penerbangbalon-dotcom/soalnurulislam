@@ -1,4 +1,18 @@
+## v37 — Hari efektif seragam & Capaian Kompetensi ringkas
+- **Hari efektif sama untuk semua kelas.** Menu *Rekap Absen Semester* kini menghitung hari efektif dari kalender semester: hari aktif sekolah (Senin–Jumat) dalam rentang semester dikurangi tabel hari libur (libur nasional, cuti bersama, libur kalender pendidikan). Isi tanggal mulai & selesai semester, lalu klik **Simpan Kalender Semester**. **Jalankan `migrasi-v37-hari-efektif.sql`** di Supabase SQL Editor sekali (sudah dijalankan di database PKBM Nurul Islam).
+- Rekap yang sudah tersimpan dengan jumlah hari berbeda per kelas perlu dibuka lalu **Simpan Rekap** ulang agar angkanya ikut seragam.
+- **Capaian Kompetensi di rapor diringkas**: disebut per CP (kolom Elemen; bila kosong/kembar, kalimat awal CP diringkas), bukan daftar semua TP. Ubah `CAPAIAN_RINGKAS` menjadi `false` di index.html untuk kembali ke daftar TP lengkap.
+
 # Perubahan terbaru
+
+## v36 — Rapor: header/footer, pembulatan Nilai Akhir, mapel Pemberdayaan & Keterampilan
+File berubah: `index.html` saja (tanpa migrasi SQL).
+- **Header & footer cetak rapor** kini dibuat sendiri: header hanya judul ("Rapor - Nama Siswa"), tanpa tanggal/jam. Footer menampilkan tulisan yang sama dengan header, ditambah nomor halaman (mis. 1 / 3). Tulisan "about:blank" tidak muncul lagi. Memakai CSS margin box (Chrome/Edge versi 131 ke atas).
+- **Nilai Akhir di rapor dibulatkan** ke bilangan bulat dengan pembulatan standar (72,5 menjadi 73; 72,4 menjadi 72). Rata-rata Nilai dan kalimat Capaian Kompetensi memakai angka bulat yang sama.
+- **Catatan Wali Kelas otomatis** di rapor: dibuat dari rata-rata & predikat Nilai Akhir, mapel yang belum tuntas KKM (atau nilai tertinggi), persentase kehadiran, dan Sikap bila diisi. Kalimat diambil dari dokumen "Catatan Wali Kelas". Catatan yang diketik manual di Input Nilai Tambahan tetap didahulukan; kosongkan kolomnya agar otomatis. Teks bisa diubah di blok `CW_*` (dekat `catatanWali`).
+- **Isi Otomatis nilai Pemberdayaan & Keterampilan** (Input Nilai Tambahan, mode Tugas & Praktik): tombol 🎲 mengisi kolom Praktik/Tugas dengan rata-rata Nilai Akhir siswa pada mapel lain ± angka acak (selisih bawah/atas dan batas maksimum bisa diatur). Siswa di atas KKM tidak mendapat nilai di bawah KKM. Hasil bisa diedit sebelum Simpan.
+- **Menu Urutan Mapel Rapor** (Laporan Nilai, langkah 3): atur urutan mapel per jenjang & kelas dengan panah atau nomor, atau klik *Urutan Standar*, lalu *Simpan Urutan*. **Jalankan `migrasi-v36-urutan-mapel-rapor.sql`** di Supabase SQL Editor sekali. Mapel yang belum diatur ditaruh di bawah menurut abjad.
+- **Mapel Pemberdayaan & Keterampilan** (nama mengandung kata "pemberdayaan" atau "keterampilan") tetap bertanda *Tidak diujikan* (tidak masuk jadwal ujian), tetapi kini tampil di rapor dan bisa diisi di *Input Nilai Tambahan* (Tugas & Praktik). Nilai Akhir = Praktik 60% + Tugas 40%; bila hanya satu terisi, itu menjadi Nilai Akhir. Bobot ada di `BOBOT_NON_UJIAN`, kata kunci di `POLA_MAPEL_NON_UJIAN`.
 
 ## v35 — Lembar Kerja dengan Gambar buatan AI (menu Kelola Tugas)
 **Jalankan `migrasi-v35-tugas-lembar-kerja.sql`** di Supabase SQL Editor (sekali; aman diulang). File berubah: `index.html`, `ujian.html`, `netlify/functions/generate-soal.js`, `netlify/functions/tugas-siswa.js`.
@@ -428,3 +442,10 @@ Menu **Generate LKPD** kini punya kotak hijau **Pilih Template LKPD** di bagian 
 - **Template 2** = LKPD **infografis satu halaman A4 landscape**: kiri "Materi Singkat" (4-5 kotak bernomor, kotak banding hijau/merah muda, kotak sorot kuning, kutipan), kanan LKPD berisi kolom Nama/Kelas/Tanggal dan **Soal Esai** bernomor dengan garis jawaban (5/8/10 soal, pilihan "Jumlah Soal Esai"). Ilustrasi judul dibuat oleh pembuat gambar AI yang sudah ada ("Jumlah Gambar" 0 = tanpa gambar; Template 2 memakai 1 gambar). Opsi "Sertakan kunci jawaban" menambah halaman kunci untuk guru.
 - Hasil terbaik lewat **Cetak / PDF** (kertas otomatis landscape, latar warna ikut tercetak). Unduhan **Word** memakai halaman landscape dan tata letak tabel; sudut membulat tidak tampil di Word.
 - `netlify/functions/perangkat-ajar.js`: `susunPromptLkpd2` + validasi (parameter `template` 2 dan `soal`). `perangkat-ajar.js`: `renderLkpd2`; `opsiTemplate`/`bungkusWord`/`cetakHtml` mengenali `data-tpl="lkpd2"`; lebar gambar mengikuti `data-lebar`. Pilihan diingat di peramban (`pa_tpl_lkpd`).
+
+
+## Katrol Nilai: sekali proses (tanpa migrasi SQL)
+Metode baru **Tuntaskan ke KKM** (bawaan), pilihan **Semua mata pelajaran**, dan kolom edit nilai di pratinjau. Hanya `index.html` yang berubah.
+
+## Rekap Absen Semester (tanpa migrasi SQL baru)
+Menu baru untuk menarik, mengedit, dan menyimpan rekap kehadiran beserta hari efektif; tombol "Ambil dari Rekap Absen" di Input Nilai Tambahan; baris "Jumlah Hari Efektif" di raport. Hanya `index.html`.

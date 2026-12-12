@@ -1569,10 +1569,11 @@ nav.sidebar.mencari .subjudul{display:none;}
           <div class="field"><label>Kelas</label><select id="ra-kelas" onchange="raKosong()"></select></div>
           <div class="field"><label>Tahun Ajaran</label><select id="ra-ta" onchange="raRentang()"></select></div>
           <div class="field"><label>Semester</label><select id="ra-smt" onchange="raRentang()"><option value="Ganjil">Semester 1 (Ganjil)</option><option value="Genap">Semester 2 (Genap)</option></select></div>
-          <div class="field"><label>Dari tanggal</label><input type="date" id="ra-awal" /></div>
-          <div class="field"><label>Sampai tanggal</label><input type="date" id="ra-akhir" /></div>
+          <div class="field"><label>Dari tanggal</label><input type="date" id="ra-awal" onchange="raKalenderInfo()" /></div>
+          <div class="field"><label>Sampai tanggal</label><input type="date" id="ra-akhir" onchange="raKalenderInfo()" /></div>
         </div>
-        <div class="toolbar" style="margin:0;"><button class="btn" onclick="raMuat(false)">Muat Rekap</button><button class="btn outline" onclick="raMuat(true)">Tarik Ulang dari Absensi</button></div>
+        <p class="muted" id="ra-kalender-info" style="margin:0 0 8px;"></p>
+        <div class="toolbar" style="margin:0;"><button class="btn" onclick="raMuat(false)">Muat Rekap</button><button class="btn outline" onclick="raMuat(true)">Tarik Ulang dari Absensi</button><button class="btn outline" onclick="raSimpanKalender()" title="Simpan tanggal mulai &amp; selesai semester ini sebagai kalender semester (berlaku untuk semua kelas)">Simpan Kalender Semester</button></div>
       </div>
       <div id="ra-isi"></div>
     </section>
@@ -10566,6 +10567,23 @@ async function nipdSiswa(nisn){            // NIPD diambil terpisah & aman: bila
   try{ const { data } = await supa.from('students').select('nipd').eq('nisn', nisn).maybeSingle(); v = (data && data.nipd) ? String(data.nipd).trim() : ''; }catch(e){ v = ''; }
   nipdCache.set(nisn, v); return v;
 }
+// ---------- Capaian Kompetensi RINGKAS (per CP, bukan per TP) ----------
+// Bila true, rapor menyebut tiap CP dengan namanya yang singkat (kolom "Elemen"; bila kosong/kembar, kalimat awal CP yang diringkas),
+// sehingga kalimatnya pendek tetapi tetap mengacu pada CP mapel tersebut. Ubah ke false untuk kembali ke daftar TP lengkap.
+const CAPAIAN_RINGKAS = true;
+function gabungDaftar(a){
+  if(a.length<=1) return a.join('');
+  if(a.length===2) return a[0]+' dan '+a[1];
+  return a.slice(0,-1).join(', ')+', dan '+a[a.length-1];
+}
+// Ringkas kalimat CP: buang "Peserta didik mampu/dapat", ambil frasa pertama sebelum koma/titik/"serta"/"melalui", maks. 10 kata.
+function ringkasCpPendek(c){
+  let x = String(c.deskripsi||'').trim();
+  x = x.replace(/^(?:peserta didik|siswa|warga belajar)\s+(?:mampu|dapat|dapat\/mampu)?\s*/i, '');
+  x = x.split(/[.;,]|\s+serta\s+|\s+melalui\s+|\s+sehingga\s+|\s+agar\s+|\s+untuk\s+/i)[0].trim();
+  const w = x.split(/\s+/); if(w.length>10) x = w.slice(0,10).join(' ');
+  return x ? x.charAt(0).toLowerCase()+x.slice(1) : String(c.kode||'CP');
+}
 // Kalimat "Capaian Kompetensi" tiap mapel (urutan sama dengan rows). Sumber: TP (atau CP bila TP kosong) dari menu CP & TP per Mapel.
 // 1) bila ada skor soal yang terkait TP -> TP >= KKM = "menunjukkan pemahaman", di bawah KKM = "perlu bimbingan";
 // 2) bila belum ada skor per TP -> mengikuti Nilai Akhir mapel terhadap KKM; 3) bila mapel belum punya CP/TP -> kalimat predikat.
@@ -10583,6 +10601,25 @@ async function capaianKompetensiRapor(nama, nisn, ta, smt, rows){
     if(!cps.length){
       const pred = (predikatNilai(r.na).match(/\((.*)\)/)||[])[1] || predikatNilai(r.na);
       return `${nm} mencapai predikat ${pred} pada muatan pelajaran ini.`;
+    }
+    if(CAPAIAN_RINGKAS){
+      const perCp = cps.map(c=>({ c, tps: tpUntukCp(c.id).sort(urutKode).filter(t=>!t.semester || !smt || t.semester===smt) }));
+      let kel = perCp.filter(x=>x.tps.length);
+      if(!kel.length) kel = perCp.some(x=>tpUntukCp(x.c.id).length) ? perCp.filter(x=>tpUntukCp(x.c.id).length).map(x=>({ c:x.c, tps:tpUntukCp(x.c.id) })) : perCp;
+      const norm = v => String(v||'').trim().toLowerCase();
+      const hitElemen = new Map(); kel.forEach(x=>{ const e = norm(x.c.elemen); if(e) hitElemen.set(e,(hitElemen.get(e)||0)+1); });
+      const labelCp = c => (c.elemen && hitElemen.get(norm(c.elemen))===1) ? String(c.elemen).trim() : ringkasCpPendek(c);
+      const tCp = [], bCp = [];
+      kel.forEach(x=>{
+        let sk = 0, mk = 0; x.tps.forEach(t=>{ const a = peta.get(t.id); if(a && a.maks>0){ sk += a.skor; mk += a.maks; } });
+        const lulus = mk>0 ? (sk/mk*100) >= kkm : Number(r.na) >= kkm;
+        const lb = labelCp(x.c); const tujuan = lulus ? tCp : bCp;
+        if(!tCp.includes(lb) && !bCp.includes(lb)) tujuan.push(lb);
+      });
+      const bg = [];
+      if(tCp.length) bg.push(`${nm} menunjukkan pemahaman dalam ${gabungDaftar(tCp)}`);
+      if(bCp.length) bg.push(tCp.length ? `perlu bimbingan dalam ${gabungDaftar(bCp)}` : `${nm} perlu bimbingan dalam ${gabungDaftar(bCp)}`);
+      return bg.join('; ') + '.';
     }
     const tpSemua = cps.flatMap(c=>tpUntukCp(c.id).sort(urutKode));
     let butir = tpSemua.filter(t=>!t.semester || !smt || t.semester===smt);
@@ -11650,9 +11687,48 @@ function raKelas(){
   raEl('kelas').innerHTML = (KELAS_PER_PROGRAM[raEl('program').value]||[]).map(k=>`<option value="${k}">Kelas ${k}</option>`).join('');
   raKosong();
 }
-function raRentang(){
-  const g = rentangDefaultAbsensi(raEl('ta').value, raEl('smt').value);
-  raEl('awal').value = g.awal; raEl('akhir').value = g.akhir; raKosong();
+// Hari efektif SERAGAM untuk semua kelas: hari aktif sekolah (Senin-Jumat, pengaturan sekolah) dalam rentang semester,
+// dikurangi tanggal di tabel hari_libur (libur nasional, cuti bersama, libur kalender pendidikan). Dihitung di database (hari_efektif).
+// Rentang semester diambil dari tabel kalender_semester bila sudah diisi; bila belum, memakai rentang bawaan.
+async function rentangSemester(ta, smt){
+  try{
+    const { data } = await supa.from('kalender_semester').select('mulai,selesai').eq('tahun_ajaran', ta).eq('semester', smt).maybeSingle();
+    if(data && data.mulai && data.selesai) return { awal:data.mulai, akhir:data.selesai, kalender:true };
+  }catch(e){}
+  return { ...rentangDefaultAbsensi(ta, smt), kalender:false };
+}
+async function hariEfektifRentang(awal, akhir){
+  if(!awal || !akhir || awal > akhir) return null;
+  try{ const { data, error } = await supa.rpc('hari_efektif', { p_start:awal, p_end:akhir }); return (error || data==null) ? null : Number(data); }
+  catch(e){ return null; }
+}
+async function raRentang(){
+  const ta = raEl('ta').value, smt = raEl('smt').value;
+  raKosong();
+  const g = await rentangSemester(ta, smt);
+  if(ta !== raEl('ta').value || smt !== raEl('smt').value) return;
+  raEl('awal').value = g.awal; raEl('akhir').value = g.akhir;
+  raKalenderInfo(g.kalender);
+}
+let raKalenderTersimpan = false;
+async function raKalenderInfo(kalender){
+  if(typeof kalender === 'boolean') raKalenderTersimpan = kalender; else raKalenderTersimpan = false;
+  const el = raEl('kalender-info'); if(!el) return;
+  const awal = raEl('awal').value, akhir = raEl('akhir').value;
+  const n = await hariEfektifRentang(awal, akhir);
+  if(awal !== raEl('awal').value || akhir !== raEl('akhir').value) return;
+  el.innerHTML = n==null
+    ? 'Hari efektif belum bisa dihitung. Jalankan <code>migrasi-v37-hari-efektif.sql</code> di Supabase SQL Editor, lalu muat ulang halaman.'
+    : `Hari efektif semester ini: <b>${n} hari</b> (Senin&ndash;Jumat dikurangi hari libur nasional &amp; libur kalender pendidikan), <b>sama untuk semua kelas</b>. `
+      + (raKalenderTersimpan ? 'Tanggal diambil dari kalender semester yang tersimpan.' : 'Tanggal masih bawaan: isi tanggal mulai &amp; selesai semester sesuai kalender pendidikan, lalu klik <b>Simpan Kalender Semester</b>. Libur kalender pendidikan ditambahkan di menu Hari Libur aplikasi absensi.');
+}
+async function raSimpanKalender(){
+  const ta = raEl('ta').value, smt = raEl('smt').value, mulai = raEl('awal').value, selesai = raEl('akhir').value;
+  if(!ta || !smt || !mulai || !selesai || mulai > selesai) return alert('Isi tanggal mulai dan selesai semester dengan benar.');
+  const { error } = await supa.from('kalender_semester').upsert({ tahun_ajaran:ta, semester:smt, mulai, selesai, updated_at:new Date().toISOString() }, { onConflict:'tahun_ajaran,semester' });
+  if(error) return alert('Gagal menyimpan kalender semester: '+error.message+(/kalender_semester/i.test(error.message) ? ' — jalankan migrasi-v37-hari-efektif.sql di Supabase SQL Editor dulu.' : ''));
+  raKalenderInfo(true);
+  alert('Kalender semester tersimpan. Hari efektif memakai rentang ini untuk semua kelas.');
 }
 async function loadRekapAbsen(){
   if(!await siapkanDataNilai()) return;
@@ -11664,6 +11740,7 @@ async function loadRekapAbsen(){
 async function raMuat(tarikUlang){
   const c = { program:raEl('program').value, kelas:raEl('kelas').value, ta:raEl('ta').value, smt:raEl('smt').value };
   let awal = raEl('awal').value; const akhir = raEl('akhir').value;
+  const awalSemester = awal;
   const mulai = await tanggalMulaiAbsensi(); if(mulai && mulai > awal) awal = mulai;
   if(!awal || !akhir || awal > akhir) return alert('Isi rentang tanggal dengan benar.');
   const roster = daftarSiswaNilai.filter(s=>!s.nonaktif && s.kelasRomawi===c.kelas && s.programLabel===c.program).sort((a,b)=>a.nama.localeCompare(b.nama,'id'));
@@ -11673,7 +11750,15 @@ async function raMuat(tarikUlang){
   if(abs.error || simpan.error) return alert('Gagal memuat rekap: '+(abs.error||simpan.error).message);
   const jum = r => ['hadir','sakit','izin','alpa'].reduce((a,k)=>a+(Number(r[k])||0),0);
   const tersimpan = tarikUlang ? [] : (simpan.data||[]).filter(r=>r.hadir!=null);
-  const efektif = tersimpan.length ? Math.max(...tersimpan.map(jum)) : Number(((abs.data||[])[0]||{}).total_hari)||0;
+  // Hari efektif: dihitung dari kalender semester (sama untuk semua kelas); bila belum bisa dihitung, pakai cara lama.
+  const heSemester = await hariEfektifRentang(awalSemester, akhir);
+  const sebelumnya = tersimpan.length ? Math.max(...tersimpan.map(jum)) : null;
+  const efektif = heSemester!=null ? heSemester : (sebelumnya!=null ? sebelumnya : Number(((abs.data||[])[0]||{}).total_hari)||0);
+  const catatEfektif = heSemester!=null
+    ? `Hari efektif dihitung otomatis dari kalender semester (Senin&ndash;Jumat dikurangi hari libur): <b>${heSemester}</b> hari, sama untuk semua kelas.`
+      + (sebelumnya!=null && sebelumnya!==heSemester ? ` Rekap tersimpan sebelumnya memakai ${sebelumnya} hari; klik Simpan Rekap untuk menyeragamkan.` : '')
+      + (mulai && mulai > awalSemester ? ` Aplikasi absensi baru dipakai sejak ${esc2(fmtTglId(mulai))}; hari sebelumnya tidak punya catatan, jadi isi Hadir/Sakit/Izin sesuai daftar hadir guru bila ada (sisanya tercatat Alpa).` : '')
+    : '';
   ra = { c, roster: roster.map(s=>{
     const r = tersimpan.find(x=>x.siswa_nisn===s.nisn) || (abs.data||[]).find(x=>x.siswa_nisn===s.nisn) || {};
     return { nisn:s.nisn, nama:s.nama, hadir:Number(r.hadir)||0, sakit:Number(r.sakit)||0, izin:Number(r.izin)||0 };
@@ -11682,7 +11767,7 @@ async function raMuat(tarikUlang){
   const inp = (i,k,v) => `<input type="number" min="0" step="1" id="ra-${k}-${i}" value="${v}" oninput="raHitung()" style="width:75px;" />`;
   raEl('isi').innerHTML = `<div class="card">
       <div class="field" style="max-width:260px;"><label>Jumlah hari efektif belajar</label><input type="number" min="0" step="1" id="ra-efektif" value="${efektif}" oninput="raHitung()" /></div>
-      <p class="muted" style="margin:0;">${tersimpan.length ? 'Menampilkan rekap yang sudah disimpan.' : `Ditarik dari aplikasi absensi ${esc2(fmtTglId(awal))} s/d ${esc2(fmtTglId(akhir))} (belum disimpan).`} Alpa = hari efektif dikurangi Hadir, Sakit, dan Izin.</p></div>
+      <p class="muted" style="margin:0;">${tersimpan.length ? 'Menampilkan rekap yang sudah disimpan.' : `Ditarik dari aplikasi absensi ${esc2(fmtTglId(awal))} s/d ${esc2(fmtTglId(akhir))} (belum disimpan).`} Alpa = hari efektif dikurangi Hadir, Sakit, dan Izin.</p>${catatEfektif?`<p class="muted" style="margin:6px 0 0;">${catatEfektif}</p>`:''}</div>
     <div class="card" style="overflow-x:auto;"><table><thead><tr><th>No</th><th>Nama Siswa</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Kehadiran</th></tr></thead><tbody>` +
     ra.roster.map((s,i)=>`<tr><td>${i+1}</td><td>${esc2(s.nama)}</td><td>${inp(i,'h',s.hadir)}</td><td>${inp(i,'s',s.sakit)}</td><td>${inp(i,'i',s.izin)}</td><td id="ra-a-${i}"></td><td id="ra-p-${i}"></td></tr>`).join('') +
     `</tbody></table></div><button class="btn gold" id="ra-simpan" onclick="raSimpan()">Simpan Rekap</button>`;
