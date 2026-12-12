@@ -490,6 +490,7 @@ nav.sidebar.mencari .subjudul{display:none;}
         <div class="item" data-tab="pelanggaran" onclick="showTab('pelanggaran')">Catatan Pelanggaran</div>
         <div class="item" data-tab="suratpanggilan" onclick="showTab('suratpanggilan')">Surat Panggilan Orang Tua</div>
         <div class="subjudul">2. Olah Nilai</div>
+        <div class="item" data-tab="rekapabsen" onclick="showTab('rekapabsen')">Rekap Absen Semester</div>
         <div class="item" data-tab="inputnilai" onclick="showTab('inputnilai')">Input Nilai Tambahan</div>
         <div class="item" data-tab="katrol" onclick="showTab('katrol')">Katrol Nilai</div>
         <div class="item" data-tab="remedial" onclick="showTab('remedial')">Perlu Remedial (di bawah KKM)</div>
@@ -1558,6 +1559,22 @@ nav.sidebar.mencari .subjudul{display:none;}
     </section>
 
     <!-- ===== TAB: INPUT NILAI TAMBAHAN ===== -->
+    <section id="tab-rekapabsen" class="hidden">
+      <h2>Rekap Absen Semester</h2>
+      <p class="muted">Tarik kehadiran dari aplikasi absensi, koreksi sesuai daftar hadir guru, lalu simpan. Isi yang disimpan dipakai di Raport dan Input Nilai Tambahan.</p>
+      <div class="card">
+        <div class="grid3">
+          <div class="field"><label>Jenjang</label><select id="ra-program" onchange="raKelas()"><option>Paket B</option><option>Paket C</option></select></div>
+          <div class="field"><label>Kelas</label><select id="ra-kelas" onchange="raKosong()"></select></div>
+          <div class="field"><label>Tahun Ajaran</label><select id="ra-ta" onchange="raRentang()"></select></div>
+          <div class="field"><label>Semester</label><select id="ra-smt" onchange="raRentang()"><option value="Ganjil">Semester 1 (Ganjil)</option><option value="Genap">Semester 2 (Genap)</option></select></div>
+          <div class="field"><label>Dari tanggal</label><input type="date" id="ra-awal" /></div>
+          <div class="field"><label>Sampai tanggal</label><input type="date" id="ra-akhir" /></div>
+        </div>
+        <div class="toolbar" style="margin:0;"><button class="btn" onclick="raMuat(false)">Muat Rekap</button><button class="btn outline" onclick="raMuat(true)">Tarik Ulang dari Absensi</button></div>
+      </div>
+      <div id="ra-isi"></div>
+    </section>
     <section id="tab-inputnilai" class="hidden">
       <h2>Input Nilai Tambahan</h2>
       <p class="muted">Isi nilai <b>Tugas</b> &amp; <b>Praktik</b> per mata pelajaran, serta <b>Sikap</b> &amp; <b>Kehadiran</b> per siswa. Nilai Tugas/Praktik ikut dihitung di Nilai Akhir
@@ -3218,7 +3235,7 @@ function showTab(tab){
   if((tab==='user' || tab==='cadangan') && !ADALAH_SUPER) return; // khusus Super Admin (server juga menolak)
   if((tab==='sekolah' || tab==='siswa' || tab==='monsiswa') && !(ADALAH_ADMIN || ADALAH_SUPER)) return; // khusus admin / super admin
   document.querySelectorAll('nav .item').forEach(i=>i.classList.toggle('active', i.dataset.tab===tab));
-  ['dashboard','jadwal','kartupeserta','bank','cptp','rpp','modul','lkpd','pengpa','tugas','nilaitugas','syaratrapor','pelanggaran','suratpanggilan','kenaikan','paket','daftar','paketremedial','terlaksana','pending','manual','monitor','monsiswa','hasil','belumujian','mapel','laporan','rekapnilai','leger','remedial','katrol','transkrip','inputnilai','pengnilai','rekap','arsip','ttd','user','cadangan','sekolah','siswa'].forEach(t=>{
+  ['dashboard','jadwal','kartupeserta','bank','cptp','rpp','modul','lkpd','pengpa','tugas','nilaitugas','syaratrapor','pelanggaran','suratpanggilan','kenaikan','paket','daftar','paketremedial','terlaksana','pending','manual','monitor','monsiswa','hasil','belumujian','mapel','laporan','rekapnilai','leger','remedial','katrol','transkrip','inputnilai','rekapabsen','pengnilai','rekap','arsip','ttd','user','cadangan','sekolah','siswa'].forEach(t=>{
     document.getElementById('tab-'+t).classList.toggle('hidden', t!==tab);
   });
   document.querySelectorAll('nav .group').forEach(g=>{
@@ -3245,6 +3262,7 @@ function showTab(tab){
   if(tab==='kartupeserta') kpBuka();
   if(tab==='pengnilai') loadPengaturanNilai();
   if(tab==='katrol') loadKatrol();
+  if(tab==='rekapabsen') loadRekapAbsen();
   if(tab==='rekap') loadRekapBankSoal();
   bukaMenuNilai(tab);
   if(tab==='paket' && document.getElementById('pk-mapel').value) loadSoalUntukPaket();
@@ -10465,6 +10483,7 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
     <div class="rp-bawah">
       <table class="rp-hadir">
         <tr><th colspan="2">Ketidakhadiran</th></tr>
+        <tr><td>Jumlah Hari Efektif</td><td>: ${hari(hadirRek ? hadirRek.total : null)}</td></tr>
         <tr><td>Sakit</td><td>: ${hari(hadirRek ? hadirRek.sakit : null)}</td></tr>
         <tr><td>Izin</td><td>: ${hari(hadirRek ? hadirRek.izin : null)}</td></tr>
         <tr><td>Tanpa Keterangan</td><td>: ${hari(hadirRek ? hadirRek.alpa : null)}</td></tr>
@@ -11309,7 +11328,7 @@ async function muatInputNilai(){
     tabel.innerHTML = `<div class="card"><div class="grid3">
         <div class="field"><label>Absensi dari tanggal</label><input type="date" id="in-abs-awal" value="${rg.awal}" /></div>
         <div class="field"><label>Sampai tanggal</label><input type="date" id="in-abs-akhir" value="${rg.akhir}" /></div>
-        <div class="field"><label>&nbsp;</label><button class="btn gold" id="in-abs-btn" onclick="tarikAbsensiKeInput()">📥 Tarik Data Absensi</button></div>
+        <div class="field"><label>&nbsp;</label><button class="btn gold" id="in-abs-btn" onclick="tarikAbsensiKeInput()">📥 Tarik Data Absensi</button> <button class="btn outline" onclick="ambilRekapKeInput()">Ambil dari Rekap Absen</button></div>
       </div>
       <p class="muted" id="in-abs-info" style="margin:6px 0 0;">Mengisi kolom Hadir, Sakit, Izin, dan Alpa dari aplikasi absensi (hari efektif = hari aktif sekolah tanpa hari libur, hari ini belum dihitung). Hasilnya bisa diedit sebelum menekan Simpan.</p></div>
       <div id="in-sk-banner"></div>
@@ -11372,6 +11391,89 @@ async function tarikAbsensiKeInput(){
   }catch(e){ alert('Gagal menarik data absensi: '+(e.message||e)); }
   finally{ btn.disabled = false; }
 }
+async function ambilRekapKeInput(){
+  const c = ctxInput(); if(!c) return;
+  if(!inRoster.length || !ctxMasihSama(c)) return alert('Klik "Muat Siswa" dulu.');
+  const { data, error } = await supa.from('catatan_siswa_semester').select('siswa_nisn,hadir,sakit,izin,alpa').eq('program',c.program).eq('kelas',c.kelas).eq('tahun_ajaran',c.ta).eq('semester',c.smt);
+  if(error) return alert('Gagal mengambil rekap: '+error.message);
+  let n = 0;
+  inRoster.forEach((s,i)=>{
+    const r = (data||[]).find(x=>x.siswa_nisn===s.nisn); if(!r || r.hadir==null) return;
+    [['h',r.hadir],['s',r.sakit],['i',r.izin],['a',r.alpa]].forEach(([k,v])=>{ document.getElementById(`in-${k}-${i}`).value = v||0; });
+    n++;
+  });
+  document.getElementById('in-abs-info').textContent = n ? `Terisi ${n} siswa dari Rekap Absen Semester.` : 'Belum ada rekap tersimpan untuk kelas ini. Simpan dulu di menu Rekap Absen Semester.';
+}
+
+// ---------- REKAP ABSEN SEMESTER (disimpan ke catatan_siswa_semester) ----------
+let ra = null;
+const raEl = id => document.getElementById('ra-'+id);
+function raKosong(){ ra = null; raEl('isi').innerHTML = ''; }
+function raKelas(){
+  raEl('kelas').innerHTML = (KELAS_PER_PROGRAM[raEl('program').value]||[]).map(k=>`<option value="${k}">Kelas ${k}</option>`).join('');
+  raKosong();
+}
+function raRentang(){
+  const g = rentangDefaultAbsensi(raEl('ta').value, raEl('smt').value);
+  raEl('awal').value = g.awal; raEl('akhir').value = g.akhir; raKosong();
+}
+async function loadRekapAbsen(){
+  if(!await siapkanDataNilai()) return;
+  if(raEl('ta').options.length) return;
+  raEl('ta').innerHTML = opsiTahunAjaranNilai().map(t=>`<option>${esc2(t)}</option>`).join('');
+  raEl('ta').value = taBerjalan(); raEl('smt').value = semesterBerjalan();
+  raKelas(); raRentang();
+}
+async function raMuat(tarikUlang){
+  const c = { program:raEl('program').value, kelas:raEl('kelas').value, ta:raEl('ta').value, smt:raEl('smt').value };
+  let awal = raEl('awal').value; const akhir = raEl('akhir').value;
+  const mulai = await tanggalMulaiAbsensi(); if(mulai && mulai > awal) awal = mulai;
+  if(!awal || !akhir || awal > akhir) return alert('Isi rentang tanggal dengan benar.');
+  const roster = daftarSiswaNilai.filter(s=>!s.nonaktif && s.kelasRomawi===c.kelas && s.programLabel===c.program).sort((a,b)=>a.nama.localeCompare(b.nama,'id'));
+  const [abs, simpan] = await Promise.all([
+    supa.rpc('tarik_absensi_nilai', { p_start:awal, p_end:akhir, p_program:c.program, p_kelas:c.kelas }),
+    supa.from('catatan_siswa_semester').select('siswa_nisn,hadir,sakit,izin,alpa').eq('program',c.program).eq('kelas',c.kelas).eq('tahun_ajaran',c.ta).eq('semester',c.smt) ]);
+  if(abs.error || simpan.error) return alert('Gagal memuat rekap: '+(abs.error||simpan.error).message);
+  const jum = r => ['hadir','sakit','izin','alpa'].reduce((a,k)=>a+(Number(r[k])||0),0);
+  const tersimpan = tarikUlang ? [] : (simpan.data||[]).filter(r=>r.hadir!=null);
+  const efektif = tersimpan.length ? Math.max(...tersimpan.map(jum)) : Number(((abs.data||[])[0]||{}).total_hari)||0;
+  ra = { c, roster: roster.map(s=>{
+    const r = tersimpan.find(x=>x.siswa_nisn===s.nisn) || (abs.data||[]).find(x=>x.siswa_nisn===s.nisn) || {};
+    return { nisn:s.nisn, nama:s.nama, hadir:Number(r.hadir)||0, sakit:Number(r.sakit)||0, izin:Number(r.izin)||0 };
+  }) };
+  if(!ra.roster.length){ raEl('isi').innerHTML = '<div class="card muted">Tidak ada siswa aktif di kelas ini.</div>'; return; }
+  const inp = (i,k,v) => `<input type="number" min="0" step="1" id="ra-${k}-${i}" value="${v}" oninput="raHitung()" style="width:75px;" />`;
+  raEl('isi').innerHTML = `<div class="card">
+      <div class="field" style="max-width:260px;"><label>Jumlah hari efektif belajar</label><input type="number" min="0" step="1" id="ra-efektif" value="${efektif}" oninput="raHitung()" /></div>
+      <p class="muted" style="margin:0;">${tersimpan.length ? 'Menampilkan rekap yang sudah disimpan.' : `Ditarik dari aplikasi absensi ${esc2(fmtTglId(awal))} s/d ${esc2(fmtTglId(akhir))} (belum disimpan).`} Alpa = hari efektif dikurangi Hadir, Sakit, dan Izin.</p></div>
+    <div class="card" style="overflow-x:auto;"><table><thead><tr><th>No</th><th>Nama Siswa</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Kehadiran</th></tr></thead><tbody>` +
+    ra.roster.map((s,i)=>`<tr><td>${i+1}</td><td>${esc2(s.nama)}</td><td>${inp(i,'h',s.hadir)}</td><td>${inp(i,'s',s.sakit)}</td><td>${inp(i,'i',s.izin)}</td><td id="ra-a-${i}"></td><td id="ra-p-${i}"></td></tr>`).join('') +
+    `</tbody></table></div><button class="btn gold" id="ra-simpan" onclick="raSimpan()">Simpan Rekap</button>`;
+  raHitung();
+}
+function raBaris(i, ef){
+  const n = k => Number(raEl(`${k}-${i}`).value||0), hadir = n('h'), sakit = n('s'), izin = n('i'), alpa = ef-hadir-sakit-izin;
+  return { hadir, sakit, izin, alpa, sah: [ef,hadir,sakit,izin,alpa].every(v=>Number.isInteger(v) && v>=0) };
+}
+function raHitung(){
+  const ef = Number(raEl('efektif').value||0); let salah = !(ef>0);
+  ra.roster.forEach((s,i)=>{
+    const b = raBaris(i, ef); if(!b.sah) salah = true;
+    raEl('a-'+i).innerHTML = b.sah ? b.alpa : '<span style="color:#b3261e;">melebihi hari efektif</span>';
+    raEl('p-'+i).textContent = b.sah && ef ? fmtN(Math.round(b.hadir/ef*1000)/10)+'%' : '-';
+  });
+  raEl('simpan').disabled = salah;
+}
+async function raSimpan(){
+  const ef = Number(raEl('efektif').value), c = ra.c;
+  if(!confirm(`Simpan rekap ${ra.roster.length} siswa Kelas ${c.kelas} dengan ${ef} hari efektif?`)) return;
+  const baris = ra.roster.map((s,i)=>{ const { sah, ...b } = raBaris(i, ef); return { siswa_nisn:s.nisn, siswa_nama:s.nama, program:c.program, kelas:c.kelas, tahun_ajaran:c.ta, semester:c.smt, ...b, updated_at:new Date().toISOString() }; });
+  const { error } = await supa.from('catatan_siswa_semester').upsert(baris, { onConflict:'siswa_nisn,program,kelas,tahun_ajaran,semester' });
+  if(error) return alert('Gagal menyimpan: '+error.message);
+  await siapkanDataNilai();
+  alert('Rekap tersimpan. Raport dan Input Nilai Tambahan memakai data ini.');
+}
+
 async function simpanInputNilai(){
   const c = ctxInput(); if(!c) return;
   if(!inRoster.length) return alert('Klik "Muat Siswa" dulu.');
