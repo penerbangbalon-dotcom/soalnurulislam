@@ -497,6 +497,7 @@ nav.sidebar.mencari .subjudul{display:none;}
         <div class="item" data-tab="leger" onclick="showTab('leger')">Leger Nilai (Excel)</div>
         <div class="subjudul">3. Raport &amp; Kenaikan</div>
         <div class="item" data-tab="syaratrapor" onclick="showTab('syaratrapor')">Syarat Rapor</div>
+        <div class="item" data-tab="urutmapel" onclick="showTab('urutmapel')">Urutan Mapel Rapor</div>
         <div class="item" data-tab="rekapnilai" onclick="showTab('rekapnilai')">Raport Siswa</div>
         <div class="item" data-tab="kenaikan" onclick="showTab('kenaikan')">Kenaikan Kelas</div>
         <div class="subjudul">Riwayat</div>
@@ -1574,6 +1575,18 @@ nav.sidebar.mencari .subjudul{display:none;}
         <div class="toolbar" style="margin:0;"><button class="btn" onclick="raMuat(false)">Muat Rekap</button><button class="btn outline" onclick="raMuat(true)">Tarik Ulang dari Absensi</button></div>
       </div>
       <div id="ra-isi"></div>
+    </section>
+    <section id="tab-urutmapel" class="hidden">
+      <h2>Urutan Mapel Rapor</h2>
+      <p class="muted">Atur urutan mata pelajaran yang dicetak di <b>Laporan Hasil Belajar (Rapor)</b> per jenjang &amp; kelas, supaya sama dengan rapor sebelumnya. Mapel yang belum diatur ditaruh paling bawah (urut abjad). Berlaku untuk semua siswa kelas tersebut. Perlu menjalankan <code>migrasi-v36-urutan-mapel-rapor.sql</code> sekali di Supabase.</p>
+      <div class="card">
+        <div class="grid3">
+          <div class="field"><label>Jenjang</label><select id="ur-program" onchange="urIsiKelas()"><option>Paket B</option><option>Paket C</option></select></div>
+          <div class="field"><label>Kelas</label><select id="ur-kelas" onchange="urMuat()"></select></div>
+          <div class="field"><label>&nbsp;</label><div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn outline" type="button" onclick="urStandar()">Urutan Standar</button><button class="btn gold" type="button" onclick="urSimpan()">💾 Simpan Urutan</button></div></div>
+        </div>
+      </div>
+      <div id="ur-isi"></div>
     </section>
     <section id="tab-inputnilai" class="hidden">
       <h2>Input Nilai Tambahan</h2>
@@ -3235,7 +3248,7 @@ function showTab(tab){
   if((tab==='user' || tab==='cadangan') && !ADALAH_SUPER) return; // khusus Super Admin (server juga menolak)
   if((tab==='sekolah' || tab==='siswa' || tab==='monsiswa') && !(ADALAH_ADMIN || ADALAH_SUPER)) return; // khusus admin / super admin
   document.querySelectorAll('nav .item').forEach(i=>i.classList.toggle('active', i.dataset.tab===tab));
-  ['dashboard','jadwal','kartupeserta','bank','cptp','rpp','modul','lkpd','pengpa','tugas','nilaitugas','syaratrapor','pelanggaran','suratpanggilan','kenaikan','paket','daftar','paketremedial','terlaksana','pending','manual','monitor','monsiswa','hasil','belumujian','mapel','laporan','rekapnilai','leger','remedial','katrol','transkrip','inputnilai','rekapabsen','pengnilai','rekap','arsip','ttd','user','cadangan','sekolah','siswa'].forEach(t=>{
+  ['dashboard','jadwal','kartupeserta','bank','cptp','rpp','modul','lkpd','pengpa','tugas','nilaitugas','syaratrapor','pelanggaran','suratpanggilan','kenaikan','paket','daftar','paketremedial','terlaksana','pending','manual','monitor','monsiswa','hasil','belumujian','mapel','laporan','rekapnilai','leger','remedial','katrol','transkrip','inputnilai','urutmapel','rekapabsen','pengnilai','rekap','arsip','ttd','user','cadangan','sekolah','siswa'].forEach(t=>{
     document.getElementById('tab-'+t).classList.toggle('hidden', t!==tab);
   });
   document.querySelectorAll('nav .group').forEach(g=>{
@@ -3259,6 +3272,7 @@ function showTab(tab){
   if(tab==='hasil') loadHasilPaketOptions();
   if(tab==='belumujian') loadBelumUjian();
   if(tab==='jadwal') jdBuka();
+  if(tab==='urutmapel') urBuka();
   if(tab==='kartupeserta') kpBuka();
   if(tab==='pengnilai') loadPengaturanNilai();
   if(tab==='katrol') loadKatrol();
@@ -9558,6 +9572,58 @@ function catatanWali(c){
   return teks.replace(/\{nama\}/gi, nama);
 }
 
+// ---------- MENU URUTAN MAPEL RAPOR ----------
+let urList = [];   // [{ id, nama, tidak_diujikan, jurusan }] sesuai urutan tampil
+// Urutan standar (Kurikulum Merdeka); kata kunci dicocokkan ke nama mapel, sisanya di bawah menurut abjad.
+const URUTAN_STANDAR_RAPOR = ['agama|akhlak|budi pekerti','pancasila|kewarganegaraan|ppkn','bahasa indonesia','matematika','ipa|ilmu pengetahuan alam|fisika|kimia|biologi','ips|ilmu pengetahuan sosial|sejarah|ekonomi|sosiologi|geografi','bahasa inggris','informatika','seni','jasmani|pjok','prakarya|kecakapan','pemberdayaan','keterampilan','bahasa sunda|muatan lokal|bahasa daerah'];
+function urBuka(){ if(!document.getElementById('ur-kelas').options.length) urIsiKelas(); else urMuat(); }
+function urIsiKelas(){
+  const pr = document.getElementById('ur-program').value;
+  document.getElementById('ur-kelas').innerHTML = (KELAS_PER_PROGRAM[pr]||[]).map(k=>`<option value="${k}">Kelas ${k}</option>`).join('');
+  urMuat();
+}
+function urMuat(){
+  const pr = document.getElementById('ur-program').value, kl = document.getElementById('ur-kelas').value;
+  const m = currentMapelList.filter(x=>x.program===pr && x.kelas===kl);
+  m.sort((a,c)=>{ const ua = a.urutan_rapor!=null?Number(a.urutan_rapor):9999, uc = c.urutan_rapor!=null?Number(c.urutan_rapor):9999; return ua-uc || String(a.nama).localeCompare(String(c.nama),'id'); });
+  urList = m.map(x=>({ id:x.id, nama:x.nama, tidak_diujikan:!!x.tidak_diujikan, jurusan:x.jurusan||'' }));
+  urRender();
+}
+function urRender(){
+  const el = document.getElementById('ur-isi');
+  if(!urList.length){ el.innerHTML = '<div class="card muted">Belum ada mata pelajaran untuk jenjang/kelas ini (tambahkan di menu Mata Pelajaran).</div>'; return; }
+  el.innerHTML = `<div class="card"><table><thead><tr><th style="width:90px;">Urutan</th><th>Mata Pelajaran</th><th style="width:110px;">Geser</th></tr></thead><tbody>` +
+    urList.map((m,i)=>`<tr><td><input type="number" min="1" max="${urList.length}" value="${i+1}" style="width:70px;" onchange="urPindah(${i}, this.value)" /></td>
+      <td>${esc2(m.nama)}${m.jurusan?` <span class="muted">(${esc2(m.jurusan)})</span>`:''}${m.tidak_diujikan?' <span class="badge-tdk">Tidak diujikan</span>':''}</td>
+      <td style="white-space:nowrap;"><button class="btn outline" style="padding:2px 10px;" ${i===0?'disabled':''} onclick="urGeser(${i},-1)">▲</button> <button class="btn outline" style="padding:2px 10px;" ${i===urList.length-1?'disabled':''} onclick="urGeser(${i},1)">▼</button></td></tr>`).join('') +
+    `</tbody></table><p class="muted" style="margin:8px 0 0;">Klik <b>Simpan Urutan</b> setelah selesai mengatur. Perubahan berlaku pada rapor yang dicetak berikutnya.</p></div>`;
+}
+function urGeser(i, d){ const j = i+d; if(j<0 || j>=urList.length) return; [urList[i], urList[j]] = [urList[j], urList[i]]; urRender(); }
+function urPindah(i, nomor){
+  let j = Math.round(Number(nomor)) - 1; if(isNaN(j)) return urRender();
+  j = Math.max(0, Math.min(urList.length-1, j));
+  const [x] = urList.splice(i,1); urList.splice(j,0,x); urRender();
+}
+function urStandar(){
+  if(!urList.length) return;
+  const rank = n => { const k = URUTAN_STANDAR_RAPOR.findIndex(p=>new RegExp(p,'i').test(n)); return k<0 ? 999 : k; };
+  urList.sort((a,c)=>rank(a.nama)-rank(c.nama) || String(a.nama).localeCompare(String(c.nama),'id'));
+  urRender();
+}
+async function urSimpan(){
+  if(!urList.length) return;
+  try{
+    for(let i=0;i<urList.length;i++){
+      const { error } = await supa.from('mata_pelajaran').update({ urutan_rapor:i+1 }).eq('id', urList[i].id);
+      if(error) throw error;
+      const m = currentMapelList.find(x=>x.id===urList[i].id); if(m) m.urutan_rapor = i+1;
+    }
+    alert('Urutan mapel rapor tersimpan.');
+  }catch(e){
+    alert(/urutan_rapor/i.test(e.message||'') ? 'Kolom urutan belum ada di database. Jalankan migrasi-v36-urutan-mapel-rapor.sql di Supabase SQL Editor dulu.' : 'Gagal menyimpan: '+(e.message||e));
+  }
+}
+
 // ---------- CATATAN WALI KELAS OTOMATIS ----------
 // Dibuat otomatis dari data siswa (tanpa diketik): rata-rata & predikat Nilai Akhir, mapel yang belum tuntas KKM / nilai tertinggi,
 // persentase kehadiran, dan Sikap (bila diisi). Kalimat memakai bahasa santun & membangun dari dokumen "Catatan Wali Kelas".
@@ -9745,6 +9811,15 @@ function tampilDiRapor(nisn, r){
   if(raporSembunyi.has(k)) return !raporSembunyi.get(k);
   return !(r.kosong && r.jurLain);
 }
+// Urutan mapel pada rapor mengikuti menu "Urutan Mapel Rapor" (kolom mata_pelajaran.urutan_rapor); yang belum diatur di bawah, urut abjad.
+function urutanMapelRapor(program, kelas, nama){
+  const n = String(nama||'').trim().toLowerCase();
+  const m = (currentMapelList||[]).find(x=>x.program===program && x.kelas===kelas && String(x.nama||'').trim().toLowerCase()===n);
+  return (m && m.urutan_rapor!=null) ? Number(m.urutan_rapor) : 9999;
+}
+function bandingMapelRapor(a, c){
+  return urutanMapelRapor(a.program, a.kelas, a.mapel) - urutanMapelRapor(c.program, c.kelas, c.mapel) || String(a.mapel).localeCompare(String(c.mapel),'id');
+}
 // Lengkapi daftar mapel siswa dengan SEMUA mapel jenjang & kelasnya (yang belum bernilai ditandai kosong).
 // Hanya bila Tahun Ajaran & Semester sudah dipilih.
 function lengkapiMapelSiswa(nisn, ta, smt, rows){
@@ -9762,7 +9837,7 @@ function lengkapiMapelSiswa(nisn, ta, smt, rows){
     hasil.push({ ta, smt, kelas, program, mapel:m.nama, uh:null, uhList:[], uts:null, uas:null, tugas:null, praktik:null,
       na:null, kkm:ambilKKM(program, kelas, m.nama), tuntas:null, kosong:true, jurLain: !!m.jurusan && m.jurusan!==jurSiswa });
   });
-  hasil.sort((a,c)=>String(a.mapel).localeCompare(String(c.mapel),'id'));
+  hasil.sort(bandingMapelRapor);
   return hasil;
 }
 function ketMapelKosong(r){
