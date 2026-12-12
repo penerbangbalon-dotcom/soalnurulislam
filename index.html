@@ -9558,8 +9558,92 @@ function catatanWali(c){
   return teks.replace(/\{nama\}/gi, nama);
 }
 
+// ---------- CATATAN WALI KELAS OTOMATIS ----------
+// Dibuat otomatis dari data siswa (tanpa diketik): rata-rata & predikat Nilai Akhir, mapel yang belum tuntas KKM / nilai tertinggi,
+// persentase kehadiran, dan Sikap (bila diisi). Kalimat memakai bahasa santun & membangun dari dokumen "Catatan Wali Kelas".
+// Catatan yang diketik manual di Input Nilai Tambahan (kolom "Catatan wali kelas") tetap didahulukan. Pemilihan kalimat dibuat tetap
+// per siswa (berdasarkan NISN), jadi hasil cetak selalu sama untuk siswa yang sama dan bervariasi antar siswa.
+const CW_PRESTASI = [   // rata-rata >= 90 (predikat A)
+  'Pertahankan prestasi yang telah diraih. Teruslah belajar dengan tekun dan jadilah inspirasi bagi teman-teman.',
+  'Menunjukkan perkembangan belajar yang sangat baik. Semoga prestasi ini dapat dipertahankan dan ditingkatkan pada semester berikutnya.',
+  'Memiliki semangat belajar yang tinggi, disiplin, dan bertanggung jawab. Terus kembangkan potensi diri.',
+  'Selamat atas pencapaian selama semester ini. Tetap rendah hati dan jangan berhenti belajar.',
+  'Menunjukkan kemampuan akademik yang membanggakan. Teruslah berusaha untuk meraih hasil yang lebih baik.'];
+const CW_BAIK = [       // rata-rata 80-89 (predikat B)
+  'Hasil belajar sudah baik. Tingkatkan ketekunan dan pertahankan semangat belajar.',
+  'Terus menunjukkan perkembangan positif dalam pembelajaran. Pertahankan kebiasaan baik ini.',
+  'Memiliki potensi yang baik. Tingkatkan konsentrasi dan keaktifan selama proses pembelajaran.',
+  'Pertahankan pencapaian yang telah diperoleh dan jangan cepat merasa puas dengan hasil saat ini.'];
+const CW_CUKUP = [      // rata-rata 70-79 (predikat C) dan semua mapel tuntas KKM
+  'Sudah berusaha dengan baik selama semester ini. Terus tingkatkan kemampuan dan rasa percaya diri.',
+  'Memiliki potensi yang baik. Tingkatkan konsentrasi dan keaktifan selama proses pembelajaran.',
+  'Terus menunjukkan perkembangan positif dalam pembelajaran. Pertahankan kebiasaan baik ini.'];
+const CW_PERLU = [      // rata-rata < 70 (predikat D) atau ada mapel belum tuntas KKM
+  'Perlu meningkatkan kesungguhan dan kedisiplinan dalam belajar agar memperoleh hasil yang lebih optimal.',
+  'Teruslah berlatih dan jangan mudah menyerah ketika menghadapi materi yang sulit.',
+  'Perlu meningkatkan kebiasaan belajar di rumah serta lebih aktif mengikuti pembelajaran.',
+  'Memiliki potensi untuk berkembang lebih baik. Diperlukan usaha dan latihan yang lebih konsisten.',
+  'Jangan ragu bertanya apabila mengalami kesulitan dalam memahami pelajaran.',
+  'Perlu membangun kebiasaan mengulang materi pelajaran agar pemahaman semakin baik.'];
+const CW_HADIR_KURANG = [
+  'Perlu meningkatkan kedisiplinan dalam kehadiran agar tidak tertinggal materi pembelajaran.',
+  'Diharapkan lebih memperhatikan kehadiran dan mengikuti kegiatan sekolah secara teratur.',
+  'Kehadiran yang teratur akan membantu meningkatkan pemahaman dan hasil belajar.',
+  'Tingkatkan komunikasi dengan pihak sekolah apabila terdapat kendala yang memengaruhi kehadiran.'];
+const CW_PENUTUP_GANJIL = [
+  'Jadikan hasil belajar semester ganjil sebagai bahan evaluasi untuk meraih pencapaian yang lebih baik pada semester genap.',
+  'Teruslah memperbaiki kekurangan, mempertahankan kelebihan, dan meningkatkan semangat belajar.',
+  'Tetap semangat, jaga kesehatan, dan persiapkan diri untuk tantangan pembelajaran berikutnya.'];
+const CW_PENUTUP_GENAP = [
+  'Teruslah memperbaiki kekurangan, mempertahankan kelebihan, dan meningkatkan semangat belajar.',
+  'Jadikan semester berikutnya sebagai kesempatan untuk tumbuh menjadi pribadi yang lebih baik.',
+  'Percayalah pada kemampuan diri sendiri dan jangan takut menghadapi tantangan.'];
+function cwPilih(pool, seed, garam){
+  let h = 7; const t = String(seed)+'|'+garam;
+  for(let i=0;i<t.length;i++) h = (h*31 + t.charCodeAt(i)) >>> 0;
+  return pool[h % pool.length];
+}
+// rows: baris rapor (na sudah dibulatkan); rataNa: rata-rata bulat; hadirRek: hasil ambilRekapKehadiran; sikap: 'A'..'D' atau ''
+function catatanWaliOtomatis({ nama, nisn, ta, smt, rows, rataNa, hadirRek, sikap }){
+  if(rataNa==null) return '';
+  const nm = judulNama(nama), seed = `${nisn}|${ta}|${smt}`;
+  const ber = (rows||[]).filter(r=>r.na!=null);
+  const belum = ber.filter(r=>r.kkm!=null && r.na < Number(r.kkm)).sort((a,b)=>a.na-b.na);
+  const bagian = [`${nm} memperoleh rata-rata nilai ${fmtN(rataNa)} dengan predikat ${predikatNilai(rataNa)}.`];
+  // 1) kalimat utama menurut capaian akhir (predikat)
+  let pool;
+  if(rataNa>=90 && !belum.length) pool = CW_PRESTASI;
+  else if(rataNa>=80 && !belum.length) pool = CW_BAIK;
+  else if(rataNa>=70 && !belum.length) pool = CW_CUKUP;
+  else pool = CW_PERLU;
+  bagian.push(cwPilih(pool, seed, 'utama'));
+  // 2) rincian mapel
+  if(belum.length){
+    const nama3 = belum.slice(0,3).map(r=>r.mapel);
+    const daftar = nama3.length>1 ? nama3.slice(0,-1).join(', ')+' dan '+nama3[nama3.length-1] : nama3[0];
+    bagian.push(`Nilai pada ${daftar}${belum.length>3?' serta mapel lainnya':''} masih di bawah KKM, sehingga perlu latihan rutin dan pendampingan belajar.`);
+  } else if(ber.length>1){
+    const tinggi = ber.slice().sort((a,b)=>b.na-a.na)[0];
+    bagian.push(`Nilai tertinggi diperoleh pada ${tinggi.mapel} (${fmtN(tinggi.na)}).`);
+  }
+  // 3) kehadiran & sikap (hanya bila datanya ada)
+  let tambahan = 0;
+  const minHadir = (pengNilai.syarat && pengNilai.syarat.hadir && Number(pengNilai.syarat.hadir.min_persen)) || 75;
+  if(hadirRek && hadirRek.persen!=null && hadirRek.total>0){
+    if(hadirRek.persen < minHadir){ bagian.push(cwPilih(CW_HADIR_KURANG, seed, 'hadir')); tambahan++; }
+    else if(hadirRek.persen >= 95){ bagian.push('Kehadiran sangat baik dan patut dipertahankan.'); tambahan++; }
+  }
+  if(sikap && CATATAN_SIKAP[sikap]){ bagian.push(CATATAN_SIKAP[sikap].replace(/\{nama\}/gi, nm)); tambahan++; }
+  // 4) penutup (dilewati bila catatan sudah panjang)
+  if(tambahan<2) bagian.push(cwPilih(smt==='Genap' ? CW_PENUTUP_GENAP : CW_PENUTUP_GANJIL, seed, 'tutup'));
+  return bagian.join(' ');
+}
+
 function esc2(v){ return escapeHtml(String(v==null ? '' : v)); }
 function fmtN(n){ return (n==null || isNaN(n)) ? '-' : (Math.round(Number(n)*10)/10).toString(); }
+// Pembulatan standar ke bilangan bulat untuk Nilai Akhir di rapor: pecahan >= 0,5 ke atas, di bawah 0,5 ke bawah (72,5 -> 73; 72,4 -> 72).
+// toFixed(6) dulu agar selisih hitungan desimal komputer (72,4999999...) tidak salah membulatkan.
+function bulatRapor(n){ return (n==null || isNaN(n)) ? null : Math.round(Number(Number(n).toFixed(6))); }
 function bulat1(n){ return (n==null || isNaN(n)) ? '' : Math.round(Number(n)*10)/10; }
 function angkaAtauNull(v){ const t = String(v==null?'':v).trim().replace(',','.'); if(t==='') return null; const n = Number(t); return isNaN(n) ? NaN : n; }
 function semesterBerjalan(){ return (new Date().getMonth()+1 >= 7) ? 'Ganjil' : 'Genap'; }
@@ -9674,7 +9758,7 @@ function lengkapiMapelSiswa(nisn, ta, smt, rows){
   const jurSiswa = s ? jurusanSiswaBU(s) : null;
   const ada = new Set(rows.filter(r=>r.program===program && r.kelas===kelas).map(r=>norm(r.mapel)));
   const hasil = rows.slice();
-  currentMapelList.filter(m=>m.program===program && m.kelas===kelas && !m.tidak_diujikan && !ada.has(norm(m.nama))).forEach(m=>{
+  currentMapelList.filter(m=>m.program===program && m.kelas===kelas && (!m.tidak_diujikan || mapelNonUjian(m.nama)) && !ada.has(norm(m.nama))).forEach(m=>{
     hasil.push({ ta, smt, kelas, program, mapel:m.nama, uh:null, uhList:[], uts:null, uas:null, tugas:null, praktik:null,
       na:null, kkm:ambilKKM(program, kelas, m.nama), tuntas:null, kosong:true, jurLain: !!m.jurusan && m.jurusan!==jurSiswa });
   });
@@ -9871,8 +9955,15 @@ function terapkanRemedial(asli, rem, kkm){
 // nilai itu tetap ikut Nilai Akhir dengan bobot ini (dihitung proporsional bersama komponen lain). Isi bobot Tugas > 0
 // di Pengaturan Nilai untuk memakai bobot sendiri. Ubah angkanya di sini bila perlu.
 const BOBOT_TUGAS_OTOMATIS = 20;
-function hitungMapel(list, man, kkm, kat){
-  const b = { ...pengNilai.bobot };
+// MAPEL PENILAIAN NON-UJIAN (Pemberdayaan & Keterampilan pada Paket B/C): tidak diujikan secara tertulis (tidak masuk jadwal ujian),
+// tetapi tetap punya Nilai Akhir dari penilaian proses: Praktik/Proyek (unjuk kerja, produk, portofolio) + Tugas.
+// Bobotnya tetap dan tidak ikut bobot UH/UTS/UAS di Pengaturan Nilai. Bila hanya satu komponen terisi, komponen itu jadi Nilai Akhir.
+// Mapel dikenali dari namanya (kata kunci di bawah); tambahkan kata kunci lain bila ada mapel sejenis.
+const POLA_MAPEL_NON_UJIAN = /pemberdayaan|keterampilan/i;
+const BOBOT_NON_UJIAN = { praktik:60, tugas:40 };
+function mapelNonUjian(nama){ return POLA_MAPEL_NON_UJIAN.test(String(nama||'')); }
+function hitungMapel(list, man, kkm, kat, nonUjian){
+  const b = nonUjian ? { uh:0, uts:0, uas:0, tugas:BOBOT_NON_UJIAN.tugas, praktik:BOBOT_NON_UJIAN.praktik, hadir:0 } : { ...pengNilai.bobot };
   const uhs = list.filter(r=>r.komp==='uh').map(r=>r.skor);
   const terbaru = k => {
     const a = list.filter(r=>r.komp===k).sort((x,y)=>new Date(y.waktu_selesai||0)-new Date(x.waktu_selesai||0));
@@ -9888,12 +9979,12 @@ function hitungMapel(list, man, kkm, kat){
     const eff = man ? terapkanRemedial(v[k], man['rem_'+k]!=null ? man['rem_'+k] : null, kkm) : null;
     if(eff!=null){ rem[k] = { asli: v[k], rem: man['rem_'+k] }; v[k] = eff; }
   });
-  if(v.tugas!=null && !(b.tugas>0)) b.tugas = BOBOT_TUGAS_OTOMATIS;   // nilai tugas yang ada selalu masuk Nilai Akhir
+  if(!nonUjian && v.tugas!=null && !(b.tugas>0)) b.tugas = BOBOT_TUGAS_OTOMATIS;   // nilai tugas yang ada selalu masuk Nilai Akhir
   const aktifBobot = ['uh','uts','uas','tugas','praktik','hadir'].filter(k=>(b[k]||0)>0);
   const ada = aktifBobot.filter(k=>v[k]!=null);
   let na = null;
   // Kehadiran saja (tanpa ujian/tugas/praktik) tidak cukup untuk membentuk Nilai Akhir.
-  if(ada.length && ada.some(k=>k!=='hadir') && (pengNilai.mode!=='lengkap' || ada.length===aktifBobot.length)){
+  if(ada.length && ada.some(k=>k!=='hadir') && (nonUjian || pengNilai.mode!=='lengkap' || ada.length===aktifBobot.length)){
     const w = ada.reduce((a,k)=>a+b[k],0);
     na = ada.reduce((a,k)=>a+v[k]*b[k],0)/w;
   }
@@ -9919,7 +10010,7 @@ function susunNilaiSiswa(nisn, ta, smt){
   const hasil = [...grup.entries()].map(([k, list])=>{
     const [t, sm, kl, pr, mp] = k.split('||');
     const kkm = ambilKKM(pr, kl, mp);
-    const h = hitungMapel(list, manEfektif(`${nisn}##${k}`), kkm, katEfektif(`${nisn}##${k}`));
+    const h = hitungMapel(list, manEfektif(`${nisn}##${k}`), kkm, katEfektif(`${nisn}##${k}`), mapelNonUjian(mp));
     return { ta:t, smt:sm, kelas:kl, program:pr, mapel:mp, ...h, kkm, tuntas: h.na==null ? null : h.na>=kkm };
   });
   hasil.sort((a,c)=>a.ta.localeCompare(c.ta) || urutSmt(a.smt)-urutSmt(c.smt) || a.mapel.localeCompare(c.mapel,'id'));
@@ -10441,18 +10532,25 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
   const kelas = rows[0].kelas, program = rows[0].program;
   // Mapel yang diatur "Tidak tampil" di Raport Siswa (atau belum bernilai & di luar jurusan) tidak dicetak
   for(let i=rows.length-1;i>=0;i--) if(!tampilDiRapor(nisn, rows[i])) rows.splice(i,1);
+  // Nilai Akhir pada rapor dibulatkan ke bilangan bulat (standar); capaian kompetensi & rata-rata ikut memakai angka bulat ini.
+  rows.forEach(r=>{ if(r.na!=null) r.na = bulatRapor(r.na); });
   const [hadirRek, ttdWali, nipd, capaian, ekskul] = await Promise.all([
     ambilRekapKehadiran(nisn, program, kelas, ta, smt), ambilWali(kelas), nipdSiswa(nisn), capaianKompetensiRapor(nama, nisn, ta, smt, rows),
     ambilEkskulKelas(program, kelas, ta, smt).then(r=>(r.data||[]).filter(e=>e.siswa_nisn===nisn), ()=>[]) ]);
   const cel = v => v==null ? '-' : fmtN(v);
   const hari = v => v==null ? '-' : v+' hari';
   const nasSiswa = rows.map(r=>r.na).filter(x=>x!=null);
-  const rataNa = nasSiswa.length ? rataRata(nasSiswa) : null;
+  const rataNa = nasSiswa.length ? bulatRapor(rataRata(nasSiswa)) : null;
   let peringkat = null; try{ peringkat = peringkatRaporSemester(nisn, ta, smt, kelas, program); }catch(e){ peringkat = null; }
   let kepNaik = null;
   if(smt==='Genap'){ try{ const kk = await muatKeputusanKenaikan(ta); kepNaik = teksKeputusanRapor(kk.map.get(nisn)); }catch(e){ kepNaik = null; } }
   const cat = catatanMap.get(`${nisn}##${ta}##${smt}`) || null;
-  let catWali = ''; try{ catWali = cat ? catatanWali({ ...cat, siswa_nama: cat.siswa_nama || nama }) : ''; }catch(e){ catWali = ''; }
+  // Catatan manual guru didahulukan; bila kosong, dibuat otomatis dari nilai, predikat, kehadiran, dan sikap.
+  let catWali = '';
+  try{
+    const manual = (cat && cat.catatan && String(cat.catatan).trim()) ? catatanWali({ ...cat, siswa_nama: cat.siswa_nama || nama }) : '';
+    catWali = manual || catatanWaliOtomatis({ nama, nisn, ta, smt, rows, rataNa, hadirRek, sikap: cat && cat.sikap });
+  }catch(e){ catWali = ''; }
   const namaSekolah = String(SEKOLAH.nama_aplikasi || SEKOLAH.nama_lembaga || '').toUpperCase();
   const jabKepala = SEKOLAH.jabatan_kepala || 'Kepala';
   return `<div class="rp">
@@ -10505,10 +10603,19 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
     </div>
   </div>`;
 }
+// Header & footer cetak dibuat sendiri (bukan bawaan browser): header = judul dokumen (tanpa tanggal/jam),
+// footer = tulisan yang sama dengan header + nomor halaman. Karena ada kotak margin buatan sendiri, browser
+// otomatis tidak mencetak header/footer bawaannya (tanggal, jam, "about:blank").
+const cssTeks = t => String(t==null?'':t).replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/</g,'\\3C ').replace(/[\r\n]+/g,' ');
 function bukaDokumenRapor(win, judul, isi){
+  const jd = cssTeks(judul);
   win.document.open();
   win.document.write(`<html><head><title>${esc2(judul)}</title><style>${CSS_RAPOR}
-    @media print{ button{display:none;} body{margin:12mm auto;} }</style></head><body>
+    @page{ size:A4; margin:16mm 12mm 16mm 12mm;
+      @top-center{ content:"${jd}"; font:9pt Arial,Helvetica,sans-serif; color:#000; }
+      @bottom-left{ content:"${jd}"; font:9pt Arial,Helvetica,sans-serif; color:#000; }
+      @bottom-right{ content:counter(page) " / " counter(pages); font:9pt Arial,Helvetica,sans-serif; color:#000; } }
+    @media print{ button{display:none;} body{margin:0 auto;} }</style></head><body>
     <button onclick="window.print()" style="position:fixed;top:10px;right:10px;">Cetak / Simpan PDF</button>${isi}</body></html>`);
   win.document.close();
 }
@@ -10609,7 +10716,7 @@ function isiKelasLeger(){
 // Daftar mata pelajaran satu kelas/periode (mapel terdaftar + yang sudah punya nilai/tugas), dipakai tabel Leger dan pilihan filter.
 function mapelLegerDaftar(program, kelas, ta, smt){
   if(!program || !kelas) return [];
-  const namaTerdaftar = (currentMapelList||[]).filter(m=>m.program===program && m.kelas===kelas && !m.tidak_diujikan).map(m=>m.nama);
+  const namaTerdaftar = (currentMapelList||[]).filter(m=>m.program===program && m.kelas===kelas && (!m.tidak_diujikan || mapelNonUjian(m.nama))).map(m=>m.nama);
   if(!dataNilaiSiap) return [...new Set(namaTerdaftar)].sort((a,c)=>a.localeCompare(c,'id'));
   const rows = nilaiArsip.filter(r=>r.program===program && r.kelas===kelas && r.ta===ta && r.smt===smt);
   const manualKelas = manualBaris.filter(r=>r.program===program && r.kelas===kelas && r.tahun_ajaran===ta && r.semester===smt);
@@ -10659,7 +10766,7 @@ function bangunLeger(){
   const kkmMapel = mapel.map(m=>ambilKKM(program, kelas, m));
   const baris = siswa.map(s=>{
     const nilai = mapel.map((m,j)=>{
-      const h = hitungMapel(perSiswaMapel.get(s.nisn+'||'+m) || [], manEfektif(`${s.nisn}##${[ta, smt, kelas, program, m].join('||')}`), kkmMapel[j], katEfektif(`${s.nisn}##${[ta, smt, kelas, program, m].join('||')}`));
+      const h = hitungMapel(perSiswaMapel.get(s.nisn+'||'+m) || [], manEfektif(`${s.nisn}##${[ta, smt, kelas, program, m].join('||')}`), kkmMapel[j], katEfektif(`${s.nisn}##${[ta, smt, kelas, program, m].join('||')}`), mapelNonUjian(m));
       return { ...h, kkm:kkmMapel[j], tuntas: h.na==null ? null : h.na>=kkmMapel[j] };
     });
     const nas = nilai.map(n=>n.na).filter(x=>x!=null);
@@ -11234,8 +11341,8 @@ function isiKelasInput(){
 }
 function isiMapelInput(){
   const pr = document.getElementById('in-program').value, kl = document.getElementById('in-kelas').value;
-  const list = currentMapelList.filter(m=>m.program===pr && m.kelas===kl && !m.tidak_diujikan);
-  document.getElementById('in-mapel').innerHTML = list.length ? list.map(m=>`<option value="${esc2(m.nama)}">${esc2(m.nama)}</option>`).join('') : '<option value="">— belum ada mapel —</option>';
+  const list = currentMapelList.filter(m=>m.program===pr && m.kelas===kl && (!m.tidak_diujikan || mapelNonUjian(m.nama)));
+  document.getElementById('in-mapel').innerHTML = list.length ? list.map(m=>`<option value="${esc2(m.nama)}">${esc2(m.nama)}${mapelNonUjian(m.nama)?' (penilaian praktik/proyek)':''}</option>`).join('') : '<option value="">— belum ada mapel —</option>';
 }
 function bukaInputRemedial(){
   inCtx = null; document.getElementById('in-mode').value = 'remedial'; ubahModeInput(); showTab('inputnilai');
@@ -11313,7 +11420,7 @@ async function muatInputNilai(){
           <td><input type="text" id="in-ek-k-${i}" value="${esc2(e.keterangan||'')}" placeholder="${e.predikat ? esc2('Otomatis: '+deskripsiEkskulOtomatis(s.nama, inEkskulNama, e.predikat)) : ''}" /></td></tr>`;
       }).join('') + '</tbody></table></div>';
   } else if(c.mode==='tugas'){
-    tabel.innerHTML = `<div class="card"><table><thead><tr><th>No</th><th>Nama Siswa</th><th>NISN</th><th style="width:110px;">Tugas (0-100)</th><th style="width:110px;">Praktik (0-100)</th></tr></thead><tbody>` +
+    tabel.innerHTML = `<div class="card">${mapelNonUjian(c.mapel) ? `<p class="muted" style="margin:0 0 8px;"><b>Mapel penilaian praktik/proyek (tidak diujikan).</b> Nilai Akhir rapor = <b>Praktik ${BOBOT_NON_UJIAN.praktik}%</b> + <b>Tugas ${BOBOT_NON_UJIAN.tugas}%</b>. Isi Praktik dari unjuk kerja/produk/portofolio siswa; Tugas terisi otomatis bila ada tugas online (atau isi manual). Bila hanya satu kolom terisi, kolom itu menjadi Nilai Akhir.</p>` : ''}<table><thead><tr><th>No</th><th>Nama Siswa</th><th>NISN</th><th style="width:110px;">Tugas (0-100)</th><th style="width:110px;">Praktik (0-100)</th></tr></thead><tbody>` +
       inRoster.map((s,i)=>{
         const kk = `${s.nisn}##${[c.ta, c.smt, c.kelas, c.program, c.mapel].join('||')}`;
         const m = manualMap.get(kk) || {}, tOn = tugasOnlineMap.get(kk);
@@ -11343,7 +11450,7 @@ async function muatInputNilai(){
           <td><input type="number" min="0" id="in-s-${i}" value="${k.sakit!=null?k.sakit:''}" /></td>
           <td><input type="number" min="0" id="in-i-${i}" value="${k.izin!=null?k.izin:''}" /></td>
           <td><input type="number" min="0" id="in-a-${i}" value="${k.alpa!=null?k.alpa:''}" /></td>
-          <td><input type="text" id="in-c-${i}" value="${esc2(k.catatan||'')}" /></td></tr>`;
+          <td><input type="text" id="in-c-${i}" value="${esc2(k.catatan||'')}" placeholder="Kosongkan = dibuat otomatis dari nilai &amp; predikat" /></td></tr>`;
       }).join('') + '</tbody></table></div>';
     isiSikapOtomatis(c);
   }
