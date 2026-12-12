@@ -10680,16 +10680,17 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
       <thead><tr><th>No</th><th>Muatan Pelajaran</th><th>Nilai Akhir</th><th>Capaian Kompetensi</th></tr></thead>
       <tbody>${rows.map((r,i)=>`<tr><td class="c">${i+1}</td><td>${esc2(r.mapel)}</td><td class="c">${r.na==null ? '<span style="font-size:9.5px;font-style:italic;">Belum ada nilai</span>' : cel(r.na)}</td><td class="cap">${esc2(capaian[i])}</td></tr>`).join('')}</tbody>
     </table>
-    ${ekskul.length ? `<table class="rp-nilai rp-ekskul">
-      <colgroup><col style="width:30px"><col style="width:175px"><col style="width:70px"><col></colgroup>
-      <thead><tr><th>No</th><th>Ekstrakurikuler</th><th>Predikat</th><th>Keterangan</th></tr></thead>
-      <tbody>${ekskul.map((e,i)=>`<tr><td class="c">${i+1}</td><td>${esc2(e.kegiatan)}</td><td class="c">${esc2(NAMA_PREDIKAT_EKSKUL[e.predikat]||e.predikat)}</td><td class="cap">${esc2(keteranganEkskul(nama, e))}</td></tr>`).join('')}</tbody>
-    </table>` : ''}
+    <div style="page-break-before:always;break-before:page;"></div>
     <div class="rp-ringkas">
       <div><b>Jumlah Mata Pelajaran:</b> ${rows.length}</div>
       <div><b>Rata-rata Nilai:</b> ${rataNa!=null ? fmtN(rataNa)+' ('+esc2(predikatNilai(rataNa))+')' : '-'}</div>
       ${peringkat ? `<div><b>Peringkat di Kelas:</b> ke-${peringkat.peringkat} dari ${peringkat.total} siswa</div>` : ''}
     </div>
+    ${ekskul.length ? `<table class="rp-nilai rp-ekskul">
+      <colgroup><col style="width:30px"><col style="width:175px"><col style="width:70px"><col></colgroup>
+      <thead><tr><th>No</th><th>Ekstrakurikuler</th><th>Predikat</th><th>Keterangan</th></tr></thead>
+      <tbody>${ekskul.map((e,i)=>`<tr><td class="c">${i+1}</td><td>${esc2(e.kegiatan)}</td><td class="c">${esc2(NAMA_PREDIKAT_EKSKUL[e.predikat]||e.predikat)}</td><td class="cap">${esc2(keteranganEkskul(nama, e))}</td></tr>`).join('')}</tbody>
+    </table>` : ''}
     <div class="rp-bawah">
       <table class="rp-hadir">
         <tr><th colspan="2">Ketidakhadiran</th></tr>
