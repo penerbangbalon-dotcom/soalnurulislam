@@ -10634,6 +10634,55 @@ async function capaianKompetensiRapor(nama, nisn, ta, smt, rows){
     return bag.join('; ') + '.';
   });
 }
+// Kalimat tambahan Capaian Kompetensi, dipakai hanya bila halaman 1 rapor masih longgar.
+function capaianTambahan(r, i){
+  if(r.na==null) return ['',''];
+  const kkm = r.kkm!=null ? Number(r.kkm) : 70, m = r.mapel, pilih = a => a[i % a.length];
+  if(r.na < kkm) return [
+    `Capaian pada ${m} belum memenuhi KKM, sehingga diperlukan latihan rutin dan pendampingan belajar.`,
+    'Jangan ragu bertanya kepada guru ketika menemui materi yang sulit.'];
+  if(r.na >= 90) return [
+    pilih([`Pemahaman yang sangat baik pada ${m} perlu dipertahankan dan dikembangkan.`, `Capaian ${m} sangat baik; teruslah mengasah kemampuan dengan latihan yang lebih menantang.`]),
+    pilih(['Diharapkan dapat berbagi pemahaman dengan teman saat diskusi kelompok.', 'Perbanyak membaca sumber belajar lain untuk memperluas wawasan.'])];
+  if(r.na >= 80) return [
+    pilih([`Pemahaman pada ${m} sudah baik dan perlu terus ditingkatkan melalui latihan teratur.`, `Capaian ${m} sudah baik; pertahankan ketekunan selama mengikuti pembelajaran.`, `Hasil belajar ${m} menunjukkan perkembangan yang baik dan perlu dipertahankan.`]),
+    pilih(['Keaktifan dalam diskusi dan tanya jawab akan membantu memperdalam pemahaman.', 'Biasakan mengulang materi di rumah agar pemahaman semakin kuat.'])];
+  return [
+    pilih([`Capaian ${m} sudah memenuhi KKM dan masih dapat ditingkatkan dengan mengulang materi.`, `Pemahaman pada ${m} cukup dan perlu diperkuat melalui latihan yang lebih sering.`]),
+    pilih(['Tingkatkan keaktifan bertanya saat pembelajaran berlangsung.', 'Biasakan mengerjakan latihan secara mandiri di rumah.'])];
+}
+// Mengisi halaman 1 rapor sampai penuh: deskripsi diperpanjang selama masih muat, sisa ruang dibagi ke tinggi baris.
+// Bila sudah melebihi satu halaman (mis. mapel Paket C banyak), huruf tabel diperkecil bertahap.
+function pasPenuhRapor(win){
+  const BATAS = (297 - 32) * 96 / 25.4 - 14;   // tinggi area cetak A4 (px) dikurangi cadangan
+  win.document.querySelectorAll('.halaman').forEach(hal=>{
+    const tabel = hal.querySelector('table.rp-nilai:not(.rp-ekskul)'); if(!tabel) return;
+    const sel = [...tabel.querySelectorAll('td.cap')], semua = [...tabel.querySelectorAll('th,td')];
+    const muat = () => tabel.getBoundingClientRect().bottom - hal.getBoundingClientRect().top <= BATAS;
+    if(!muat()){
+      for(const f of [11, 10.5, 10, 9.5, 9]){
+        tabel.style.fontSize = f+'px'; sel.forEach(c=>c.style.fontSize = (f-0.5)+'px');
+        semua.forEach(c=>{ c.style.paddingTop = c.style.paddingBottom = '2px'; });
+        if(muat()) break;
+      }
+    } else {
+      const dasar = sel.map(c=>c.textContent);
+      for(const level of [1, 2]) sel.forEach((c,i)=>{
+        const tambah = c.getAttribute('data-t'+level); if(!tambah) return;
+        const lama = c.textContent;
+        if(level===2 && lama===dasar[i]) return;
+        c.textContent = lama+' '+tambah;
+        if(!muat()) c.textContent = lama;
+      });
+    }
+    if(!muat()) return;
+    for(let p=5; p<=18; p+=0.5){   // ratakan sisa ruang ke semua baris
+      const isi = tabel.querySelectorAll('tbody td');
+      isi.forEach(c=>{ c.style.paddingTop = c.style.paddingBottom = p+'px'; });
+      if(!muat()){ isi.forEach(c=>{ c.style.paddingTop = c.style.paddingBottom = (p-0.5)+'px'; }); break; }
+    }
+  });
+}
 // Isi satu lembar rapor (HTML) untuk satu siswa; null bila siswa belum punya nilai pada semester itu.
 async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
   // Semua mapel jenjang & kelas siswa (yang belum bernilai = "Belum ada nilai"); siswa aktif tanpa nilai tetap dibuatkan rapor.
@@ -10678,7 +10727,7 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
     <table class="rp-nilai">
       <colgroup><col style="width:30px"><col style="width:175px"><col style="width:52px"><col></colgroup>
       <thead><tr><th>No</th><th>Muatan Pelajaran</th><th>Nilai Akhir</th><th>Capaian Kompetensi</th></tr></thead>
-      <tbody>${rows.map((r,i)=>`<tr><td class="c">${i+1}</td><td>${esc2(r.mapel)}</td><td class="c">${r.na==null ? '<span style="font-size:9.5px;font-style:italic;">Belum ada nilai</span>' : cel(r.na)}</td><td class="cap">${esc2(capaian[i])}</td></tr>`).join('')}</tbody>
+      <tbody>${rows.map((r,i)=>`<tr><td class="c">${i+1}</td><td>${esc2(r.mapel)}</td><td class="c">${r.na==null ? '<span style="font-size:9.5px;font-style:italic;">Belum ada nilai</span>' : cel(r.na)}</td><td class="cap" data-t1="${esc2(capaianTambahan(r,i)[0])}" data-t2="${esc2(capaianTambahan(r,i)[1])}">${esc2(capaian[i])}</td></tr>`).join('')}</tbody>
     </table>
     <div style="page-break-before:always;break-before:page;"></div>
     <div class="rp-ringkas">
@@ -10728,9 +10777,11 @@ function bukaDokumenRapor(win, judul, isi){
       @top-center{ content:"${jd}"; font:9pt Arial,Helvetica,sans-serif; color:#000; }
       @bottom-left{ content:"${jd}"; font:9pt Arial,Helvetica,sans-serif; color:#000; }
       @bottom-right{ content:counter(page) " / " counter(pages); font:9pt Arial,Helvetica,sans-serif; color:#000; } }
+    body{max-width:none;} .halaman{width:186mm;margin-left:auto;margin-right:auto;}
     @media print{ button{display:none;} body{margin:0 auto;} }</style></head><body>
     <button onclick="window.print()" style="position:fixed;top:10px;right:10px;">Cetak / Simpan PDF</button>${isi}</body></html>`);
   win.document.close();
+  try{ pasPenuhRapor(win); }catch(e){ console.warn('Pas halaman rapor:', e); }
 }
 function pembuatTtdWali(){
   const cache = new Map();
