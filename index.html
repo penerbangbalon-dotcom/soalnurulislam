@@ -10729,7 +10729,7 @@ function capaianTambahan(r, i){
 // Mengisi halaman 1 rapor sampai penuh: deskripsi diperpanjang selama masih muat, sisa ruang dibagi ke tinggi baris.
 // Bila sudah melebihi satu halaman (mis. mapel Paket C banyak), huruf tabel diperkecil bertahap.
 function pasPenuhRapor(win){
-  const BATAS = (297 - 32) * 96 / 25.4 - 14;   // tinggi area cetak A4 (px) dikurangi cadangan
+  const BATAS = (297 - 32) * 96 / 25.4 - 60;   // tinggi area cetak A4 (px) dikurangi cadangan (hasil cetak bisa sedikit lebih tinggi dari layar)
   // Halaman 2 harus muat satu lembar supaya rapor tepat 2 lembar.
   win.document.querySelectorAll('.rp-hal2').forEach(h=>{
     for(let z=0.97; z>=0.7 && h.getBoundingClientRect().height > BATAS; z-=0.03) h.style.zoom = z;
@@ -10795,7 +10795,9 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
   }catch(e){ catWali = ''; }
   const namaSekolah = String(SEKOLAH.nama_aplikasi || SEKOLAH.nama_lembaga || '').toUpperCase();
   const jabKepala = SEKOLAH.jabatan_kepala || 'Kepala';
-  const diHalaman2 = r => program==='Paket C' && mapelNonUjian(r.mapel);
+  // Paket C: halaman 1 paling banyak 15 mapel; sisanya beserta Pemberdayaan & Keterampilan di tabel halaman 2.
+  const MAKS_MAPEL_HAL1 = 15;
+  const diHalaman2 = r => program==='Paket C' && (mapelNonUjian(r.mapel) || rows.indexOf(r) >= MAKS_MAPEL_HAL1);
   const tabelMapelRapor = (daftar, kelasTambahan='') => `<table class="rp-nilai ${kelasTambahan}">
       <colgroup><col style="width:30px"><col style="width:175px"><col style="width:52px"><col></colgroup>
       <thead><tr><th>No</th><th>Muatan Pelajaran</th><th>Nilai Akhir</th><th>Capaian Kompetensi</th></tr></thead>
