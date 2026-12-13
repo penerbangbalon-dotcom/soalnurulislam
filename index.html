@@ -1476,7 +1476,7 @@ nav.sidebar.mencari .subjudul{display:none;}
       <details class="card" open>
         <summary style="cursor:pointer;"><b>Ketentuan Katrol Nilai</b> <span class="muted">(berlaku otomatis; sebagian dikunci oleh sistem)</span></summary>
         <ol style="margin:10px 0 0 18px;line-height:1.55;">
-          <li><b>Tujuan.</b> Katrol menyesuaikan Nilai Akhir setelah ujian. Metode <b>Tuntaskan ke KKM</b> membuat semua siswa yang sudah punya nilai mencapai KKM dalam satu kali proses.</li>
+          <li><b>Tujuan.</b> Katrol menyesuaikan Nilai Akhir setelah ujian. Metode <b>Tuntaskan ke KKM</b> membuat siswa yang sudah punya nilai mencapai KKM. Bila dipakai untuk <b>Semua mata pelajaran</b>, berlaku aturan kehadiran: ≥95% KKM +2; 85–94% KKM +1; 75–84% atau belum ada rekap: KKM; 50–74% naik maks. 10 poin; di bawah 50% tidak dikatrol.</li>
           <li><b>Satu kelompok, satu rumus.</b> Rumus berlaku bagi semua siswa. Pengecualian dapat diketik di kolom "Setelah katrol" dan tercatat sebagai edit manual.</li>
           <li><b>Hanya menaikkan.</b> Nilai tidak pernah diturunkan dan urutan peringkat tidak pernah terbalik (siswa yang nilainya lebih tinggi tidak akan berada di bawah siswa yang lebih rendah). Batas 100 atau batas kenaikan maksimal dapat membuat dua nilai berbeda menjadi sama; bila itu terjadi sistem memberi peringatan.</li>
           <li><b>Ada batas.</b> Pada metode selain Tuntaskan ke KKM, kenaikan per siswa paling banyak <b>10 poin</b> (dapat diatur sampai 15) dan nilai hasil katrol paling tinggi <b>95</b> (bawaan; dapat diatur sampai 100). Dengan batas 95, katrol tidak pernah menghasilkan nilai sempurna. Nilai minimal (opsional) menarik siswa yang berada di bawahnya, tetapi tetap dibatasi kenaikan maksimal, sehingga siswa yang sangat rendah tidak otomatis mencapainya dan perlu remedial. Siswa yang nilai aslinya sudah di atas 95 tidak diubah dan tidak diturunkan. Kebutuhan kenaikan yang lebih besar berarti soal perlu dianalisis ulang.</li>
@@ -10351,8 +10351,13 @@ function ktRender(){
     tanpaNilai += g.tanpaNilai;
     for(const b of g.baris){
       const h = katrolHitung(c.metode, b.nilai, p, st), key = g.mapel+'|'+b.nisn;
+      let pb = p, ket = '';
+      if(semua && c.metode==='tuntas'){
+        const a = katrolAturanHadir(b.nisn, c, b.nilai, h.hasil, p.plafon);
+        h.hasil = a.hasil; ket = a.ket; pb = { ...p, kehadiran:a.persen };
+      }
       const manual = kt.manual.has(key);
-      rows.push({ ...b, mapel:g.mapel, kkm:g.kkm, p, key, otomatis:h.hasil, baru: manual ? kt.manual.get(key) : h.hasil, manual, dibatasi: !manual && h.dibatasi });
+      rows.push({ ...b, mapel:g.mapel, kkm:g.kkm, p:pb, key, ket, otomatis:h.hasil, baru: manual ? kt.manual.get(key) : h.hasil, manual, dibatasi: !manual && h.dibatasi });
     }
   }
   const n = rows.length, rata = f => rows.reduce((a,r)=>a+f(r),0)/n, tuntas = f => rows.filter(r=>f(r)>=r.kkm).length;
@@ -10367,10 +10372,25 @@ function ktRender(){
       const tAsli = r.nilai>=r.kkm, tBaru = r.baru>=r.kkm;
       const status = tAsli ? 'Tuntas' : tBaru ? '<span style="color:#1F5A25;font-weight:600;">Belum tuntas &rarr; tuntas</span>' : '<span style="color:#b3261e;font-weight:600;">Belum tuntas</span>';
       const sel = boleh ? `<input type="number" aria-label="Nilai setelah katrol ${esc2(r.nama)}" value="${r.baru}" min="${r.nilai}" max="${Math.max(r.p.plafon, r.nilai)}" step="0.1" style="width:90px;" onchange="ktUbahNilai(${i},this.value)" />` : `<b>${fmtN(r.baru)}</b>`;
-      return `<tr><td>${i+1}</td><td>${esc2(r.nama)}</td>${semua?`<td>${esc2(r.mapel)}</td>`:''}<td${tAsli?'':' style="color:#b3261e;"'}>${fmtN(r.nilai)}</td><td>${sel}</td><td>${r.baru>r.nilai?'+'+fmtN(r.baru-r.nilai):'0'}</td><td>${status}</td><td class="muted">${r.manual?'diedit manual':r.dibatasi?'dibatasi maks. +'+fmtN(r.p.maks):''}</td></tr>`;
+      return `<tr><td>${i+1}</td><td>${esc2(r.nama)}</td>${semua?`<td>${esc2(r.mapel)}</td>`:''}<td${tAsli?'':' style="color:#b3261e;"'}>${fmtN(r.nilai)}</td><td>${sel}</td><td>${r.baru>r.nilai?'+'+fmtN(r.baru-r.nilai):'0'}</td><td>${status}</td><td class="muted">${r.manual?'diedit manual':r.ket?r.ket:r.dibatasi?'dibatasi maks. +'+fmtN(r.p.maks):''}</td></tr>`;
     }).join('') + '</tbody></table></div>';
   kt.hasil = { rows };
   if(aksi) aksi.disabled = !(naik.length && boleh);
+}
+// Katrol "Semua mata pelajaran" + Tuntaskan ke KKM: hasil disesuaikan dengan kehadiran pada Rekap Absen tersimpan.
+function katrolAturanHadir(nisn, c, asli, tuntas, plafon){
+  const k = catatanMap.get(`${nisn}##${c.ta}##${c.smt}`);
+  const total = k && k.hadir!=null ? ['hadir','sakit','izin','alpa'].reduce((a,x)=>a+(Number(k[x])||0),0) : 0;
+  const persen = total ? Math.round(k.hadir/total*100) : null;
+  let t = tuntas, ket = 'belum ada rekap absen';
+  if(persen!=null){
+    ket = `hadir ${persen}%`;
+    if(persen>=95){ t = tuntas+2; ket += ': KKM +2'; }
+    else if(persen>=85){ t = tuntas+1; ket += ': KKM +1'; }
+    else if(persen<50){ t = asli; ket += ': tidak dikatrol'; }
+    else if(persen<75){ t = Math.min(tuntas, asli+10); ket += ': maks. +10'; }
+  }
+  return { persen, ket, hasil: Math.round(Math.max(asli, Math.min(t, plafon))*10)/10 };
 }
 function ktUbahNilai(i, teks){
   const r = kt.hasil && kt.hasil.rows[i]; if(!r) return;
@@ -10798,7 +10818,7 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
     <div class="rp-ringkas">
       <div><b>Jumlah Mata Pelajaran:</b> ${rows.length}</div>
       <div><b>Rata-rata Nilai:</b> ${rataNa!=null ? fmtN(rataNa)+' ('+esc2(predikatNilai(rataNa))+')' : '-'}</div>
-      ${peringkat ? `<div><b>Peringkat di Kelas:</b> ke-${peringkat.peringkat} dari ${peringkat.total} siswa</div>` : ''}
+      ${peringkat && peringkat.peringkat<=3 ? `<div><b>Peringkat di Kelas:</b> ke-${peringkat.peringkat} dari ${peringkat.total} siswa</div>` : ''}
     </div>
     ${ekskul.length ? `<table class="rp-nilai rp-ekskul">
       <colgroup><col style="width:30px"><col style="width:175px"><col style="width:70px"><col></colgroup>
