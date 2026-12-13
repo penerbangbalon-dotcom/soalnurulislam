@@ -9905,6 +9905,7 @@ function lengkapiMapelSiswa(nisn, ta, smt, rows){
   return hasil;
 }
 function ketMapelKosong(r){
+  if(r.dariKelas) return `<br><span class="muted" style="font-size:12px;font-style:italic;">nilai dari ujian kelas ${esc2(r.dariKelas)}</span>`;
   return r.kosong ? `<br><span class="muted" style="font-size:12px;font-style:italic;">belum ada nilai${r.jurLain?' &bull; di luar jurusan':''}</span>` : '';
 }
 function tombolRaporMapel(nisn, r){
@@ -10147,11 +10148,24 @@ function susunNilaiSiswa(nisn, ta, smt){
     const [t, sm] = k.split('||');
     if((!ta || t===ta) && (!smt || sm===smt) && !grup.has(k)) grup.set(k, []);
   });
+  // Satu semester hanya satu kelas: nilai ujian dari kelas lain digabung ke kelas siswa saat ini (data asli tidak dihapus).
+  const dariKelas = new Map();
+  const sw = daftarSiswaNilai.find(x=>x.nisn===nisn);
+  if(sw && sw.kelasRomawi && sw.programLabel){
+    const periodeKini = new Set([...grup.keys()].map(k=>k.split('||')).filter(a=>a[2]===sw.kelasRomawi && a[3]===sw.programLabel).map(a=>a[0]+'||'+a[1]));
+    for(const [k, list] of [...grup.entries()]){
+      const [t, sm, kl, pr, mp] = k.split('||');
+      if((kl===sw.kelasRomawi && pr===sw.programLabel) || !periodeKini.has(t+'||'+sm)) continue;
+      const tujuan = [t, sm, sw.kelasRomawi, sw.programLabel, mp].join('||');
+      if(list.length && !(grup.get(tujuan)||[]).length && !manEfektif(`${nisn}##${tujuan}`)){ grup.set(tujuan, list); dariKelas.set(tujuan, kl); }
+      grup.delete(k);
+    }
+  }
   const hasil = [...grup.entries()].map(([k, list])=>{
     const [t, sm, kl, pr, mp] = k.split('||');
     const kkm = ambilKKM(pr, kl, mp);
     const h = hitungMapel(list, manEfektif(`${nisn}##${k}`), kkm, katEfektif(`${nisn}##${k}`), mapelNonUjian(mp));
-    return { ta:t, smt:sm, kelas:kl, program:pr, mapel:mp, ...h, kkm, tuntas: h.na==null ? null : h.na>=kkm };
+    return { ta:t, smt:sm, kelas:kl, program:pr, mapel:mp, ...h, kkm, tuntas: h.na==null ? null : h.na>=kkm, dariKelas: dariKelas.get(k) };
   });
   hasil.sort((a,c)=>a.ta.localeCompare(c.ta) || urutSmt(a.smt)-urutSmt(c.smt) || a.mapel.localeCompare(c.mapel,'id'));
   return hasil;
