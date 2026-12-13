@@ -500,6 +500,7 @@ nav.sidebar.mencari .subjudul{display:none;}
         <div class="item" data-tab="urutmapel" onclick="showTab('urutmapel')">Urutan Mapel Rapor</div>
         <div class="item" data-tab="tampilmapel" onclick="showTab('tampilmapel')">Mapel Tampil di Rapor</div>
         <div class="item" data-tab="rekapnilai" onclick="showTab('rekapnilai')">Raport Siswa</div>
+        <div class="item" data-tab="coverrapor" onclick="showTab('coverrapor')">Cover Rapor</div>
         <div class="item" data-tab="kenaikan" onclick="showTab('kenaikan')">Kenaikan Kelas</div>
         <div class="subjudul">Riwayat</div>
         <div class="item" data-tab="laporan" onclick="showTab('laporan')">Laporan Siswa</div>
@@ -1534,6 +1535,30 @@ nav.sidebar.mencari .subjudul{display:none;}
     </section>
 
     <!-- ===== TAB: TRANSKRIP NILAI ===== -->
+    <section id="tab-coverrapor" class="hidden">
+      <h2>Cover Rapor</h2>
+      <p class="muted">Cetak cover rapor dengan urutan: <b>Cover</b> &rarr; <b>Identitas Sekolah</b> &rarr; <b>Identitas Peserta Didik</b>. Data siswa diambil dari Data Siswa yang sudah ada; setiap bagian punya tombol <b>Edit</b>.</p>
+      <div class="card">
+        <div class="grid3">
+          <div class="field"><label>Program</label>
+            <select id="cr-prog" onchange="crSaringDaftar()"><option value="">Semua Program</option><option value="PAKET_B">Paket B (setara SMP)</option><option value="PAKET_C">Paket C (setara SMA)</option></select></div>
+          <div class="field"><label>Cari Siswa (nama / NISN)</label><input type="text" id="cr-cari" placeholder="Ketik nama atau NISN..." oninput="crSaringDaftar()" /></div>
+          <div class="field"><label>Pilih Siswa <span class="muted" id="cr-jumlah"></span></label>
+            <select id="cr-siswa" onchange="crPilih()"><option value="">— pilih siswa —</option></select></div>
+        </div>
+        <div class="toolbar" style="margin:0;">
+          <button class="btn gold" onclick="crCetak()">🖨 Cetak Cover Rapor</button>
+          <button class="btn gold" onclick="crCetakSemua()" title="Cetak semua siswa sesuai Program/pencarian yang dipilih">🖨 Cetak Semua (terfilter)</button>
+          <button class="btn outline" onclick="crEdit('sekolah')">✎ Edit Identitas Sekolah</button>
+          <button class="btn outline" onclick="crMuatUlang()">↻ Muat Ulang Data</button>
+        </div>
+        <p class="muted" id="cr-info" style="margin:10px 0 0;"></p>
+      </div>
+      <div id="cr-form" class="card hidden"></div>
+      <div id="cr-kosong" class="muted">Pilih siswa untuk melihat Cover dan Identitas Peserta Didik.</div>
+      <div id="cr-pratinjau"></div>
+    </section>
+
     <section id="tab-transkrip" class="hidden">
       <h2>Transkrip Nilai</h2>
       <p class="muted">Akumulasi seluruh nilai seorang siswa dari semua semester dan tahun ajaran (termasuk sikap &amp; kehadiran bila diisi). Bisa dicetak atau diunduh ke Excel.</p>
@@ -3272,7 +3297,7 @@ function showTab(tab){
   if((tab==='user' || tab==='cadangan') && !ADALAH_SUPER) return; // khusus Super Admin (server juga menolak)
   if((tab==='sekolah' || tab==='siswa' || tab==='monsiswa') && !(ADALAH_ADMIN || ADALAH_SUPER)) return; // khusus admin / super admin
   document.querySelectorAll('nav .item').forEach(i=>i.classList.toggle('active', i.dataset.tab===tab));
-  ['dashboard','jadwal','kartupeserta','bank','cptp','rpp','modul','lkpd','pengpa','tugas','nilaitugas','syaratrapor','pelanggaran','suratpanggilan','kenaikan','paket','daftar','paketremedial','terlaksana','pending','manual','monitor','monsiswa','hasil','belumujian','mapel','laporan','rekapnilai','leger','remedial','katrol','transkrip','inputnilai','urutmapel','tampilmapel','rekapabsen','pengnilai','rekap','arsip','ttd','user','cadangan','sekolah','siswa'].forEach(t=>{
+  ['dashboard','coverrapor','jadwal','kartupeserta','bank','cptp','rpp','modul','lkpd','pengpa','tugas','nilaitugas','syaratrapor','pelanggaran','suratpanggilan','kenaikan','paket','daftar','paketremedial','terlaksana','pending','manual','monitor','monsiswa','hasil','belumujian','mapel','laporan','rekapnilai','leger','remedial','katrol','transkrip','inputnilai','urutmapel','tampilmapel','rekapabsen','pengnilai','rekap','arsip','ttd','user','cadangan','sekolah','siswa'].forEach(t=>{
     document.getElementById('tab-'+t).classList.toggle('hidden', t!==tab);
   });
   document.querySelectorAll('nav .group').forEach(g=>{
@@ -3281,6 +3306,7 @@ function showTab(tab){
     if(aktif) g.classList.add('open');
   });
   if(tab==='dashboard') loadDashboard();
+  if(tab==='coverrapor') crBuka().then(crRender);
   if(tab==='cptp') loadCpTp();
   if(tab==='rpp' || tab==='modul' || tab==='lkpd') PA.buka(tab);
   if(tab==='pengpa') PA.bukaPengaturan();
@@ -10846,7 +10872,6 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
     <div class="rp-bawah">
       <table class="rp-hadir">
         <tr><th colspan="2">Ketidakhadiran</th></tr>
-        <tr><td>Jumlah Hari Efektif</td><td>: ${hari(hadirRek ? hadirRek.total : null)}</td></tr>
         <tr><td>Sakit</td><td>: ${hari(hadirRek ? hadirRek.sakit : null)}</td></tr>
         <tr><td>Izin</td><td>: ${hari(hadirRek ? hadirRek.izin : null)}</td></tr>
         <tr><td>Tanpa Keterangan</td><td>: ${hari(hadirRek ? hadirRek.alpa : null)}</td></tr>
@@ -10869,6 +10894,254 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
     </div>
   </div>`;
 }
+// ---------- COVER RAPOR (v38): Cover, Identitas Sekolah, Identitas Peserta Didik ----------
+// Urutan cetak: Cover (Lampiran 2) -> Identitas Sekolah (Lampiran 1) -> Identitas Peserta Didik (Lampiran 3).
+// Data siswa memakai tabel `students` yang sudah ada; isian tambahan (agama, orang tua, dst.) disimpan di rapor_identitas_siswa.
+const CR_DEF_SEKOLAH = {
+  nama_satuan:'PKBM NURUL ISLAM', npsn:'P9934650', alamat1:'Dusun Sindangpalay RT.009 RW.003', alamat2:'Kab. Karawang Prov. Jawa Barat',
+  kode_pos:'41381', website:'https://www.pkbmnurulislam.sch.id', email:'pkbm.nurulislam@gmail.com', telepon:'081399911353', prefix_no_rapor:'018'
+};
+const CR_FIELD_SEKOLAH = [
+  { k:'nama_satuan', label:'Nama Satuan Pendidikan' }, { k:'npsn', label:'NPSN' },
+  { k:'alamat1', label:'Alamat (baris 1)' }, { k:'alamat2', label:'Alamat (baris 2: Kab./Prov.)' },
+  { k:'kode_pos', label:'Kode Pos' }, { k:'website', label:'Website' }, { k:'email', label:'Email' }, { k:'telepon', label:'Telepon' },
+  { k:'prefix_no_rapor', label:'Awalan No. Rapor (otomatis: awalan.NIPD)' }
+];
+const CR_FIELD_SISWA_INTI = [
+  { k:'nama', label:'Nama Peserta Didik' }, { k:'nipd', label:'NIPD' },
+  { k:'jk', label:'Jenis Kelamin', pilihan:[['',''],['L','Laki-laki'],['P','Perempuan']] },
+  { k:'tempat_lahir', label:'Tempat Lahir' }, { k:'tanggal_lahir', label:'Tanggal Lahir', type:'date' },
+  { k:'alamat', label:'Alamat Peserta Didik' }, { k:'hp', label:'Nomor Gawai (HP)' }
+];
+const CR_FIELD_SISWA_EXTRA = [
+  { k:'agama', label:'Agama' }, { k:'anak_ke', label:'Anak ke' }, { k:'telepon_rumah', label:'Telepon (rumah)' },
+  { k:'diterima_kelas', label:'Diterima di Kelas' }, { k:'diterima_tanggal', label:'Diterima pada Tanggal', type:'date' }, { k:'diterima_sebagai', label:'Diterima sebagai (mis. Siswa Baru)' },
+  { k:'nama_ayah', label:'Nama Ayah' }, { k:'nama_ibu', label:'Nama Ibu' }, { k:'pekerjaan_ayah', label:'Pekerjaan Ayah' }, { k:'pekerjaan_ibu', label:'Pekerjaan Ibu' },
+  { k:'nama_wali', label:'Nama Wali' }, { k:'pekerjaan_wali', label:'Pekerjaan Wali' }
+];
+const CR_FIELD_COVER_EXTRA = [ { k:'no_rapor', label:'No. Rapor (kosong = otomatis)' }, { k:'judul_program', label:'Judul Program (kosong = otomatis)' } ];
+const CSS_COVER = `
+  *{box-sizing:border-box;}
+  .crp{width:210mm;height:297mm;padding:12mm;background:#fff;color:#111;font-family:Calibri,Carlito,Arial,Helvetica,sans-serif;position:relative;overflow:hidden;page-break-after:always;break-after:page;}
+  .crp:last-child{page-break-after:auto;break-after:auto;}
+  .crp .bingkai{height:100%;border:1.6px solid #444;padding:10mm 9mm 8mm;display:flex;flex-direction:column;align-items:center;}
+  .crp .norapor{align-self:flex-end;border-collapse:collapse;font-size:9pt;}
+  .crp .norapor td{border:1px solid #444;padding:2px 6px;}
+  .crp .norapor td.h{background:#222;color:#fff;font-weight:bold;font-size:8pt;}
+  .crp .norapor td.n{font-size:6.5pt;}
+  .crp .logo{height:34mm;margin:12mm 0 8mm;} .crp .logo img{height:100%;width:auto;}
+  .crp .jdl{text-align:center;font-weight:bold;font-size:15pt;line-height:1.55;}
+  .crp .kotak-label{margin-top:auto;font-size:11pt;text-align:center;}
+  .crp .kotak{width:100%;border:1.6px solid #444;text-align:center;font-weight:bold;font-size:15pt;padding:5px 8px;margin:4px 0 14px;}
+  .crp .kotak.kecil{font-size:12pt;border-width:1px;padding:3px 8px;}
+  .crp .bawah{margin-top:auto;text-align:center;font-size:9pt;line-height:1.6;width:100%;padding-top:20mm;}
+  .crp .bawah .nm{font-weight:bold;font-size:17pt;line-height:1.3;}
+  .crp .bawah div{border-bottom:1px solid #ddd;}
+  .crp .isi{padding:28mm 14mm 0;} .crp .isi h2{font-size:15pt;margin:0 0 14mm;letter-spacing:.3px;}
+  .crp table.idt{width:100%;border-collapse:collapse;font-size:11.5pt;}
+  .crp table.idt td{padding:9px 8px;border-bottom:1px solid #e4e4e4;vertical-align:top;}
+  .crp table.idt tr:nth-child(odd) td{background:#f6f6f6;}
+  .crp table.idt.padat td{padding:4px 8px;}
+  .crp table.idt.polos{font-size:11pt;} .crp table.idt.polos td{border:0;padding:5px 6px;background:none !important;} .crp table.idt.polos td.n{width:9mm;} .crp table.idt.polos td.k{width:58mm;} .crp table.idt.polos td.v{font-weight:normal;} .crp table.idt.polos tr:first-child td.v{font-weight:bold;} .crp table.idt.polos td.sub{padding-left:8mm;}
+  .crp table.idt td.k{width:62mm;} .crp table.idt td.t{width:5mm;text-align:center;} .crp table.idt td.v{font-weight:bold;}
+  .crp table.idt td.sub{padding-left:22px;}
+  .crp .ttdbaris{display:flex;justify-content:flex-start;gap:22mm;align-items:flex-end;margin-top:14mm;padding-left:22mm;font-size:11pt;}
+  .crp .foto{width:30mm;height:40mm;border:1px solid #444;display:flex;align-items:center;justify-content:center;font-size:10pt;text-align:center;overflow:hidden;}
+  .crp .foto img{width:100%;height:100%;object-fit:cover;}
+  .crp .ttdkotak{width:75mm;text-align:center;}
+  @media print{ @page{ size:A4; margin:0; } body{margin:0;} }
+`;
+let crSekolah = { ...CR_DEF_SEKOLAH }, crList = [], crSiswa = null, crExtra = {}, crTabelAda = true, crSiapList = false;
+const crEl = id => document.getElementById(id);
+const crTglPanjang = iso => iso ? new Date(String(iso).slice(0,10)+'T00:00:00').toLocaleDateString('id-ID',{ day:'2-digit', month:'long', year:'numeric' }) : '';
+const crProgramLabel = s => ({ PAKET_B:'PAKET B SETARA SMP', PAKET_C:'PAKET C SETARA SMA', PAKET_A:'PAKET A SETARA SD' }[s && s.program] || 'PAKET A SETARA SD');
+async function crBuka(){
+  if(!crEl('cr-css')){ const st = document.createElement('style'); st.id = 'cr-css'; st.textContent = CSS_COVER + '.cr-prev{zoom:.62;} @media(max-width:900px){.cr-prev{zoom:.42;}} #cr-pratinjau .crp{box-shadow:0 1px 6px rgba(0,0,0,.3);margin:0 auto;page-break-after:auto;}'; document.head.appendChild(st); }
+  await crMuatSekolah();
+  if(!crSiapList) await crMuatDaftar();
+  crSaringDaftar();
+}
+async function crMuatSekolah(){
+  try{
+    const { data, error } = await supa.from('rapor_identitas_sekolah').select('*').eq('id',1).maybeSingle();
+    if(error) throw error;
+    crTabelAda = true;
+    crSekolah = { ...CR_DEF_SEKOLAH, ...Object.fromEntries(Object.keys(CR_DEF_SEKOLAH).map(k=>[k, (data && data[k]!=null && data[k]!=='') ? data[k] : CR_DEF_SEKOLAH[k]])) };
+  }catch(e){ crTabelAda = false; crSekolah = { ...CR_DEF_SEKOLAH }; }
+  crEl('cr-info').innerHTML = crTabelAda ? '' : 'Tabel isian cover belum ada: jalankan <code>migrasi-v38-cover-rapor.sql</code> di Supabase SQL Editor agar hasil edit bisa disimpan. Sementara ini memakai data bawaan.';
+}
+async function crMuatDaftar(){
+  let res = await ambilSemuaBaris(()=>supa.from('students').select('nisn, nipd, nama, jk, kelas, program, tempat_lahir, tanggal_lahir, alamat, hp, foto_url, status').eq('status','AKTIF').order('kelas').order('nama'));
+  if(res.error) res = await ambilSemuaBaris(()=>supa.from('students').select('nisn, nipd, nama, jk, kelas, program, tempat_lahir, tanggal_lahir, alamat, hp, status').eq('status','AKTIF').order('kelas').order('nama'));
+  crList = res.data || []; crSiapList = !res.error;
+}
+async function crMuatUlang(){ crSiapList = false; crSiswa = null; await crBuka(); crRender(); }
+function crDaftarTersaring(){
+  const prog = crEl('cr-prog').value, q = crEl('cr-cari').value.trim().toLowerCase();
+  return crList.filter(s=>(!prog || s.program===prog) && (!q || String(s.nama).toLowerCase().includes(q) || String(s.nisn).includes(q)));
+}
+function crSaringDaftar(){
+  const sel = crEl('cr-siswa'), prev = sel.value, list = crDaftarTersaring();
+  sel.innerHTML = '<option value="">— pilih siswa —</option>' + list.map(s=>`<option value="${esc2(s.nisn)}">${esc2(s.nama)} (${esc2(s.nisn)}) — ${esc2(s.kelas||'')}</option>`).join('');
+  if(list.some(s=>s.nisn===prev)) sel.value = prev; else crSiswa = null;
+  crEl('cr-jumlah').textContent = list.length + ' siswa aktif';
+  crPilih(true);
+}
+async function crAmbilExtra(nisns){
+  const peta = new Map(); if(!crTabelAda || !nisns.length) return peta;
+  for(let i=0;i<nisns.length;i+=100){
+    const { data } = await supa.from('rapor_identitas_siswa').select('*').in('siswa_nisn', nisns.slice(i,i+100));
+    (data||[]).forEach(r=>peta.set(r.siswa_nisn, r));
+  }
+  return peta;
+}
+async function crPilih(tanpaMuat){
+  const nisn = crEl('cr-siswa').value;
+  crSiswa = crList.find(s=>s.nisn===nisn) || null;
+  crTutupForm();
+  if(crSiswa && !(tanpaMuat===true && crExtra._nisn===nisn)){ const m = await crAmbilExtra([nisn]); crExtra = { ...(m.get(nisn)||{}), _nisn:nisn }; }
+  crRender();
+}
+function crNoRapor(s, ex){ return (ex && ex.no_rapor) || (s && s.nipd ? `${crSekolah.prefix_no_rapor||''}${crSekolah.prefix_no_rapor?'.':''}${s.nipd}` : ''); }
+function crHtmlCover(s, ex){
+  const S = crSekolah;
+  return `<div class="crp"><div class="bingkai">
+    <table class="norapor"><tr><td class="h">NO RAPOR</td><td class="n">Nomor Pokok Sekolah Nasional</td></tr><tr><td style="font-size:7pt;">${esc2(crNoRapor(s,ex))}</td><td style="font-size:12pt;font-weight:bold;text-align:center;">NPSN : ${esc2(S.npsn)}</td></tr></table>
+    <div class="logo"><img src="${escapeHtml(logoSekolah())}" alt="Logo"></div>
+    <div class="jdl">LAPORAN HASIL BELAJAR PESERTA DIDIK<br>PROGRAM ${esc2((ex && ex.judul_program) || crProgramLabel(s))}</div>
+    <div class="kotak-label">NAMA PESERTA DIDIK</div><div class="kotak">${esc2(String(s.nama||'').toUpperCase())}</div>
+    <div class="kotak-label" style="margin-top:0;">NIPD / NISN</div><div class="kotak kecil">${esc2(s.nipd||'-')}/ ${esc2(s.nisn||'-')}</div>
+    <div class="bawah"><div class="nm">${esc2(S.nama_satuan)}</div><div><b>NPSN : ${esc2(S.npsn)}</b></div><div>Alamat: ${esc2(S.alamat1)}</div><div>${esc2(S.alamat2)}</div>
+      <div>Telepon: ${esc2(S.telepon)} - Kode Pos : ${esc2(S.kode_pos)}</div><div>email: ${esc2(S.email)} &nbsp;|&nbsp; Website: ${esc2(S.website)}</div></div>
+  </div></div>`;
+}
+function crHtmlSekolah(){
+  const S = crSekolah, baris = [['Nama Satuan Pendidikan',S.nama_satuan],['NPSN',S.npsn],['Alamat',S.alamat1],['',S.alamat2],['Kode Pos',S.kode_pos],['Website',S.website],['email',S.email],['Telepon',S.telepon]];
+  return `<div class="crp"><div class="isi"><h2>IDENTITAS SEKOLAH</h2><table class="idt">${baris.map(([k,v])=>`<tr><td class="k">${esc2(k)}</td><td class="t">${k?':':''}</td><td class="v">${esc2(v)}</td></tr>`).join('')}</table></div></div>`;
+}
+function crHtmlSiswa(s, ex, ttdKepala){
+  ex = ex || {};
+  const jk = s.jk==='L' ? 'Laki-laki' : s.jk==='P' ? 'Perempuan' : '';
+  const ttl = [s.tempat_lahir, crTglPanjang(s.tanggal_lahir)].filter(Boolean).join(', ');
+  const b = (n,k,v,sub) => `<tr><td class="n">${n}</td><td class="k ${sub?'sub':''}">${esc2(k)}</td><td class="t">${v===null?'':':'}</td><td class="v">${v===null?'':esc2(v||'-')}</td></tr>`;
+  const tgl = crTglPanjang(ex.diterima_tanggal);
+  const ttd = ttdKepala || {};
+  const tinggi = ttd.tinggi_px || 70;
+  const gambar = ttd.ttd_base64 ? `<img src="${ttd.ttd_base64}" style="max-height:${tinggi}px;max-width:60mm;">` : '';
+  return `<div class="crp"><div class="isi" style="padding-top:22mm;padding-bottom:0;"><h2 style="text-align:center;margin-bottom:14mm;font-size:13pt;">KETERANGAN DIRI TENTANG PESERTA DIDIK</h2><table class="idt polos">
+    ${b(1,'Nama Peserta Didik',String(s.nama||'').toUpperCase())}${b(2,'NIPD / NISN',`${s.nipd||'-'}/ ${s.nisn||'-'}`)}${b(3,'Tempat, Tanggal Lahir',ttl)}${b(4,'Jenis Kelamin',jk)}
+    ${b(5,'Agama',ex.agama)}${b(6,'Anak ke',ex.anak_ke)}${b(7,'Telepon',ex.telepon_rumah)}${b(8,'Alamat Peserta Didik',s.alamat)}${b(9,'Nomor Gawai',s.hp)}
+    ${b(10,'Diterima di sekolah ini',null)}${b('','di Kelas',ex.diterima_kelas,true)}${b('','pada tanggal',tgl,true)}${b('','sebagai',ex.diterima_sebagai,true)}
+    ${b(11,'Nama Orang Tua',null)}${b('','a. Ayah',ex.nama_ayah,true)}${b('','b. Ibu',ex.nama_ibu,true)}
+    ${b(12,'Pekerjaan Orang Tua',null)}${b('','a. Ayah',ex.pekerjaan_ayah,true)}${b('','b. Ibu',ex.pekerjaan_ibu,true)}
+    ${b(13,'Nama Wali Peserta Didik',ex.nama_wali)}${b(14,'Pekerjaan Wali Peserta Didik',ex.pekerjaan_wali)}
+  </table>
+  <div class="ttdbaris"><div class="foto"><span>${s.foto_url ? `<img src="${escapeHtml(s.foto_url)}" alt="Foto">` : ''}</span></div>
+    <div class="ttdkotak" style="text-align:left;">${esc2((SEKOLAH.kota_ttd||'Karawang')+', '+(tgl || fmtTglSekarang()))}<br>Kepala Sekolah,<br>${esc2(String(SEKOLAH.nama_aplikasi||crSekolah.nama_satuan).toUpperCase())}
+      <div style="min-height:${tinggi+8}px;display:flex;align-items:flex-end;">${gambar}</div><b>${esc2(ttd.nama||'(...........................)')}</b><br>NIP: ${esc2(ttd.nip||'-')}</div></div></div></div>`;
+}
+function crTombolEdit(bagian){ return `<button class="btn outline" style="padding:4px 10px;" onclick="crEdit('${bagian}')">✎ Edit</button>`; }
+function crRender(){
+  const kosong = crEl('cr-kosong'), box = crEl('cr-pratinjau');
+  const kartu = (judul, bagian, html) => `<div style="margin:0 0 18px;"><div style="display:flex;justify-content:space-between;align-items:center;margin:0 0 6px;"><b>${judul}</b>${crTombolEdit(bagian)}</div><div class="cr-prev">${html}</div></div>`;
+  if(!crSiswa){
+    kosong.classList.remove('hidden');
+    box.innerHTML = kartu('Identitas Sekolah (Lampiran 1)','sekolah',crHtmlSekolah());
+    return;
+  }
+  kosong.classList.add('hidden');
+  box.innerHTML = kartu('1. Cover Rapor (Lampiran 2)','cover',crHtmlCover(crSiswa,crExtra)) + kartu('2. Identitas Sekolah (Lampiran 1)','sekolah',crHtmlSekolah()) + kartu('3. Identitas Peserta Didik (Lampiran 3)','siswa',crHtmlSiswa(crSiswa,crExtra,null));
+}
+// ---------- Edit ----------
+let crBagian = null;
+function crInput(f, nilai){
+  const v = nilai==null ? '' : nilai;
+  if(f.pilihan) return `<div class="field"><label>${f.label}</label><select id="cr-f-${f.k}">${f.pilihan.map(([a,b])=>`<option value="${a}" ${String(v)===a?'selected':''}>${b}</option>`).join('')}</select></div>`;
+  return `<div class="field"><label>${f.label}</label><input type="${f.type||'text'}" id="cr-f-${f.k}" value="${esc2(f.type==='date' ? String(v).slice(0,10) : v)}" /></div>`;
+}
+function crEdit(bagian){
+  if(bagian!=='sekolah' && !crSiswa) return alert('Pilih siswa terlebih dahulu.');
+  crBagian = bagian;
+  let judul, kolom;
+  if(bagian==='sekolah'){ judul = 'Edit Identitas Sekolah'; kolom = CR_FIELD_SEKOLAH.map(f=>crInput(f, crSekolah[f.k])).join(''); }
+  else if(bagian==='cover'){
+    judul = 'Edit Cover Rapor — '+crSiswa.nama;
+    kolom = [CR_FIELD_SISWA_INTI[0], CR_FIELD_SISWA_INTI[1]].map(f=>crInput(f, crSiswa[f.k])).join('') + CR_FIELD_COVER_EXTRA.map(f=>crInput(f, crExtra[f.k])).join('');
+  } else {
+    judul = 'Edit Identitas Peserta Didik — '+crSiswa.nama;
+    kolom = CR_FIELD_SISWA_INTI.map(f=>crInput(f, crSiswa[f.k])).join('') + CR_FIELD_SISWA_EXTRA.map(f=>crInput(f, crExtra[f.k])).join('');
+  }
+  const catatan = bagian==='sekolah' ? 'Perubahan berlaku untuk semua siswa.' : 'Nama, NIPD, jenis kelamin, tempat/tanggal lahir, alamat, dan HP disimpan ke Data Siswa (sama dengan aplikasi absensi). NISN tidak dapat diubah di sini. Mengubah data inti memerlukan akun Admin.';
+  const f = crEl('cr-form'); f.classList.remove('hidden');
+  f.innerHTML = `<h3 style="margin-top:0;">${esc2(judul)}</h3><div class="grid3">${kolom}</div><p class="muted" style="font-size:12.5px;">${catatan}</p>
+    <div class="toolbar" style="margin:0;"><button class="btn gold" id="cr-simpan" onclick="crSimpan()">Simpan</button><button class="btn outline" onclick="crTutupForm()">Batal</button><span id="cr-status" class="muted"></span></div>`;
+  f.scrollIntoView({ behavior:'smooth', block:'nearest' });
+}
+function crTutupForm(){ crBagian = null; const f = crEl('cr-form'); f.classList.add('hidden'); f.innerHTML = ''; }
+const crNilai = k => { const e = crEl('cr-f-'+k); return e ? e.value.trim() : undefined; };
+async function crSimpan(){
+  const st = crEl('cr-status'), btn = crEl('cr-simpan'); btn.disabled = true; st.className = 'muted'; st.textContent = 'Menyimpan...';
+  try{
+    if(crBagian==='sekolah'){
+      const baris = { id:1, updated_at:new Date().toISOString() };
+      CR_FIELD_SEKOLAH.forEach(f=>{ baris[f.k] = crNilai(f.k) || null; });
+      const { error } = await supa.from('rapor_identitas_sekolah').upsert(baris, { onConflict:'id' });
+      if(error) throw new Error(error.message+' (jalankan migrasi-v38-cover-rapor.sql dan pastikan Anda login)');
+      await crMuatSekolah();
+    } else {
+      const adaInti = (crBagian==='cover' ? CR_FIELD_SISWA_INTI.slice(0,2) : CR_FIELD_SISWA_INTI);
+      const inti = {}; adaInti.forEach(f=>{ inti[f.k] = crNilai(f.k); });
+      if(!inti.nama) throw new Error('Nama peserta didik wajib diisi.');
+      const berubah = adaInti.some(f=>String(crSiswa[f.k]==null?'':crSiswa[f.k]).slice(0,10) !== (inti[f.k]||''));
+      const extraDaftar = crBagian==='cover' ? CR_FIELD_COVER_EXTRA : CR_FIELD_SISWA_EXTRA;
+      const ex = { siswa_nisn:crSiswa.nisn, updated_at:new Date().toISOString() };
+      extraDaftar.forEach(f=>{ ex[f.k] = crNilai(f.k) || null; });
+      // simpan isian tambahan dulu (tidak memerlukan Admin), lalu data inti siswa
+      if(crTabelAda){
+        const { error } = await supa.from('rapor_identitas_siswa').upsert(ex, { onConflict:'siswa_nisn' });
+        if(error) throw new Error(error.message+' (jalankan migrasi-v38-cover-rapor.sql)');
+        crExtra = { ...crExtra, ...ex };
+      } else if(extraDaftar.some(f=>ex[f.k])) throw new Error('Tabel isian tambahan belum ada. Jalankan migrasi-v38-cover-rapor.sql di Supabase SQL Editor.');
+      if(berubah){
+        const lengkap = { ...crSiswa, ...inti };
+        const data = { nama:lengkap.nama, kelas_tetap:true, tanggal_lahir:String(lengkap.tanggal_lahir||'').slice(0,10), jk:lengkap.jk||'', tempat_lahir:lengkap.tempat_lahir||'', nipd:lengkap.nipd||'', hp:lengkap.hp||'', alamat:lengkap.alamat||'' };
+        const r = await panggilKelolaSiswa({ action:'ubah', nisn:crSiswa.nisn, data });
+        crSiswa = { ...crSiswa, ...(r.siswa||inti) };
+        const i = crList.findIndex(x=>x.nisn===crSiswa.nisn); if(i>=0) crList[i] = { ...crList[i], ...crSiswa };
+        dataNilaiSiap = false;
+      }
+    }
+    crTutupForm(); crSaringDaftarTanpaReset(); crRender();
+  }catch(err){ st.className = 'error'; st.textContent = 'Gagal: '+err.message; btn.disabled = false; }
+}
+function crSaringDaftarTanpaReset(){
+  const sel = crEl('cr-siswa'), prev = sel.value;
+  sel.innerHTML = '<option value="">— pilih siswa —</option>' + crDaftarTersaring().map(s=>`<option value="${esc2(s.nisn)}">${esc2(s.nama)} (${esc2(s.nisn)}) — ${esc2(s.kelas||'')}</option>`).join('');
+  sel.value = prev;
+}
+// ---------- Cetak ----------
+function crDokumen(isi, judul){
+  return `<html><head><title>${esc2(judul)}</title><style>${CSS_COVER} body{margin:0;background:#eee;} @media print{body{background:#fff;}}</style></head><body>
+    <button onclick="window.print()" style="position:fixed;top:10px;right:10px;z-index:9;" class="noprint">Cetak / Simpan PDF</button>
+    <style>@media print{.noprint{display:none;}} @media screen{.crp{margin:10px auto;box-shadow:0 1px 6px rgba(0,0,0,.3);}}</style>${isi}</body></html>`;
+}
+async function crCetak(){
+  if(!crSiswa) return alert('Pilih siswa terlebih dahulu.');
+  const ttd = await ambilTtd('kepala_pkbm','');
+  const win = await bukaJendelaCetak(); if(!win) return;
+  win.document.open(); win.document.write(crDokumen(crHtmlCover(crSiswa,crExtra)+crHtmlSekolah()+crHtmlSiswa(crSiswa,crExtra,ttd), 'Cover Rapor - '+crSiswa.nama)); win.document.close();
+}
+async function crCetakSemua(){
+  const list = crDaftarTersaring(); if(!list.length) return alert('Tidak ada siswa pada filter ini.');
+  if(!confirm(`Cetak cover rapor ${list.length} siswa (cover, identitas sekolah, identitas peserta didik per siswa)?`)) return;
+  const ttd = await ambilTtd('kepala_pkbm','');
+  const win = await bukaJendelaCetak(); if(!win) return;
+  win.document.write('<p style="font-family:sans-serif;padding:20px;">Menyiapkan cover rapor...</p>');
+  const peta = await crAmbilExtra(list.map(s=>s.nisn));
+  const isi = list.map(s=>{ const ex = peta.get(s.nisn)||{}; return crHtmlCover(s,ex)+crHtmlSekolah()+crHtmlSiswa(s,ex,ttd); }).join('');
+  win.document.open(); win.document.write(crDokumen(isi, 'Cover Rapor - '+list.length+' siswa')); win.document.close();
+}
+
 // Header & footer cetak dibuat sendiri (bukan bawaan browser): header = judul dokumen (tanpa tanggal/jam),
 // footer = tulisan yang sama dengan header + nomor halaman. Karena ada kotak margin buatan sendiri, browser
 // otomatis tidak mencetak header/footer bawaannya (tanggal, jam, "about:blank").

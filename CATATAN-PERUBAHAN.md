@@ -449,3 +449,11 @@ Metode baru **Tuntaskan ke KKM** (bawaan), pilihan **Semua mata pelajaran**, dan
 
 ## Rekap Absen Semester (tanpa migrasi SQL baru)
 Menu baru untuk menarik, mengedit, dan menyimpan rekap kehadiran beserta hari efektif; tombol "Ambil dari Rekap Absen" di Input Nilai Tambahan; baris "Jumlah Hari Efektif" di raport. Hanya `index.html`.
+
+
+## v38 - Cover Rapor + hapus "Jumlah Hari Efektif" dari tabel Ketidakhadiran
+**Wajib dijalankan:** `migrasi-v38-cover-rapor.sql` di Supabase SQL Editor (membuat 2 tabel isian; tidak mengubah data lama).
+- Rapor semester: baris **Jumlah Hari Efektif** dihapus dari tabel Ketidakhadiran (Sakit, Izin, Tanpa Keterangan, Persentase Kehadiran tetap).
+- Menu baru **Raport & Kenaikan > Cover Rapor**: cetak Cover, lalu Identitas Sekolah, lalu Identitas Peserta Didik (per siswa atau semua siswa terfilter). Tiap bagian punya tombol **Edit**.
+- Data siswa memakai tabel `students`; edit nama/NIPD/TTL/alamat/HP disimpan ke Data Siswa (butuh akun Admin). Isian tambahan (agama, anak ke, telepon, diterima di kelas, orang tua, wali, no. rapor) di `rapor_identitas_siswa`; identitas sekolah di `rapor_identitas_sekolah`.
+- Hanya `index.html` yang berubah (+ file migrasi baru).
