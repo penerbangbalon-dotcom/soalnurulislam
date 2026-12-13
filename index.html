@@ -10710,6 +10710,10 @@ function capaianTambahan(r, i){
 // Bila sudah melebihi satu halaman (mis. mapel Paket C banyak), huruf tabel diperkecil bertahap.
 function pasPenuhRapor(win){
   const BATAS = (297 - 32) * 96 / 25.4 - 14;   // tinggi area cetak A4 (px) dikurangi cadangan
+  // Halaman 2 harus muat satu lembar supaya rapor tepat 2 lembar.
+  win.document.querySelectorAll('.rp-hal2').forEach(h=>{
+    for(let z=0.97; z>=0.7 && h.getBoundingClientRect().height > BATAS; z-=0.03) h.style.zoom = z;
+  });
   win.document.querySelectorAll('.halaman').forEach(hal=>{
     const tabel = hal.querySelector('table.rp-nilai:not(.rp-ekskul)'); if(!tabel) return;
     const sel = [...tabel.querySelectorAll('td.cap')], semua = [...tabel.querySelectorAll('th,td')];
@@ -10730,7 +10734,7 @@ function pasPenuhRapor(win){
         if(!muat()) c.textContent = lama;
       });
     }
-    if(!muat()) return;
+    if(!muat()){ for(let z=0.97; z>=0.7 && !muat(); z-=0.03) tabel.style.zoom = z; return; }
     for(let p=5; p<=18; p+=0.5){   // ratakan sisa ruang ke semua baris
       const isi = tabel.querySelectorAll('tbody td');
       isi.forEach(c=>{ c.style.paddingTop = c.style.paddingBottom = p+'px'; });
@@ -10748,6 +10752,8 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
   const kelas = rows[0].kelas, program = rows[0].program;
   // Mapel yang diatur "Tidak tampil" di Raport Siswa (atau belum bernilai & di luar jurusan) tidak dicetak
   for(let i=rows.length-1;i>=0;i--) if(!tampilDiRapor(nisn, rows[i])) rows.splice(i,1);
+  // Paket C: Pemberdayaan & Keterampilan selalu di akhir daftar (dicetak di halaman 2).
+  rows.sort((a,b)=>(a.program==='Paket C' && mapelNonUjian(a.mapel)?1:0) - (b.program==='Paket C' && mapelNonUjian(b.mapel)?1:0));
   // Nilai Akhir pada rapor dibulatkan ke bilangan bulat (standar); capaian kompetensi & rata-rata ikut memakai angka bulat ini.
   rows.forEach(r=>{ if(r.na!=null) r.na = bulatRapor(r.na); });
   const [hadirRek, ttdWali, nipd, capaian, ekskul] = await Promise.all([
@@ -10769,6 +10775,12 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
   }catch(e){ catWali = ''; }
   const namaSekolah = String(SEKOLAH.nama_aplikasi || SEKOLAH.nama_lembaga || '').toUpperCase();
   const jabKepala = SEKOLAH.jabatan_kepala || 'Kepala';
+  const diHalaman2 = r => program==='Paket C' && mapelNonUjian(r.mapel);
+  const tabelMapelRapor = (daftar, kelasTambahan='') => `<table class="rp-nilai ${kelasTambahan}">
+      <colgroup><col style="width:30px"><col style="width:175px"><col style="width:52px"><col></colgroup>
+      <thead><tr><th>No</th><th>Muatan Pelajaran</th><th>Nilai Akhir</th><th>Capaian Kompetensi</th></tr></thead>
+      <tbody>${daftar.map(({r,i})=>`<tr><td class="c">${i+1}</td><td>${esc2(r.mapel)}</td><td class="c">${r.na==null ? '<span style="font-size:9.5px;font-style:italic;">Belum ada nilai</span>' : cel(r.na)}</td><td class="cap" data-t1="${esc2(capaianTambahan(r,i)[0])}" data-t2="${esc2(capaianTambahan(r,i)[1])}">${esc2(capaian[i])}</td></tr>`).join('')}</tbody>
+    </table>`;
   return `<div class="rp">
     <div class="rp-kepala"><img src="${escapeHtml(logoSekolah())}" alt="Logo">
       <div class="rp-judul">LAPORAN HASIL BELAJAR<br>(RAPOR)<br>${esc2('PROGRAM '+String(program).toUpperCase())}</div></div>
@@ -10779,12 +10791,10 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
       <tr><td>Sekolah</td><td>: ${esc2(namaSekolah)}</td><td>Semester</td><td>: ${smt==='Genap'?'II (Dua)':'I (Satu)'}</td></tr>
       <tr><td>Alamat</td><td>: ${esc2(SEKOLAH.alamat||'-')}</td><td>Tahun Pelajaran</td><td>: ${esc2(ta)}</td></tr>
     </table>
-    <table class="rp-nilai">
-      <colgroup><col style="width:30px"><col style="width:175px"><col style="width:52px"><col></colgroup>
-      <thead><tr><th>No</th><th>Muatan Pelajaran</th><th>Nilai Akhir</th><th>Capaian Kompetensi</th></tr></thead>
-      <tbody>${rows.map((r,i)=>`<tr><td class="c">${i+1}</td><td>${esc2(r.mapel)}</td><td class="c">${r.na==null ? '<span style="font-size:9.5px;font-style:italic;">Belum ada nilai</span>' : cel(r.na)}</td><td class="cap" data-t1="${esc2(capaianTambahan(r,i)[0])}" data-t2="${esc2(capaianTambahan(r,i)[1])}">${esc2(capaian[i])}</td></tr>`).join('')}</tbody>
-    </table>
+    ${tabelMapelRapor(rows.map((r,i)=>({r,i})).filter(x=>!diHalaman2(x.r)))}
     <div style="page-break-before:always;break-before:page;"></div>
+    <div class="rp-hal2">
+    ${rows.some(diHalaman2) ? tabelMapelRapor(rows.map((r,i)=>({r,i})).filter(x=>diHalaman2(x.r)), 'rp-lanjut') : ''}
     <div class="rp-ringkas">
       <div><b>Jumlah Mata Pelajaran:</b> ${rows.length}</div>
       <div><b>Rata-rata Nilai:</b> ${rataNa!=null ? fmtN(rataNa)+' ('+esc2(predikatNilai(rataNa))+')' : '-'}</div>
@@ -10817,6 +10827,7 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
         <div class="kolom">${tglTtd()}<br>${blokTtd('Wali Kelas,', ttdWali, true)}</div>
       </div>
       <div class="tengah">Mengetahui,<br>${blokTtd(esc2(jabKepala)+',', ttdKepala, true)}</div>
+    </div>
     </div>
   </div>`;
 }
