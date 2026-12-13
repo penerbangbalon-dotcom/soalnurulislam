@@ -10949,7 +10949,10 @@ const CSS_COVER = `
   .crp .foto{width:30mm;height:40mm;border:1px solid #444;display:flex;align-items:center;justify-content:center;font-size:10pt;text-align:center;overflow:hidden;}
   .crp .foto img{width:100%;height:100%;object-fit:cover;}
   .crp .ttdkotak{width:75mm;text-align:center;}
-  @media print{ @page{ size:A4; margin:0; } body{margin:0;} }
+  @page cover{ size:A4; margin:10mm; }
+  @media print{ @page{ size:A4; margin:0; } body{margin:0;}
+    .crp.cover{ page:cover; width:190mm; height:276mm; padding:0; }
+    .crp.cover .bingkai{ width:100%; margin:0 auto; } }
 `;
 let crSekolah = { ...CR_DEF_SEKOLAH }, crList = [], crSiswa = null, crExtra = {}, crTabelAda = true, crSiapList = false;
 const crEl = id => document.getElementById(id);
@@ -11005,7 +11008,7 @@ async function crPilih(tanpaMuat){
 function crNoRapor(s, ex){ return (ex && ex.no_rapor) || (s && s.nipd ? `${crSekolah.prefix_no_rapor||''}${crSekolah.prefix_no_rapor?'.':''}${s.nipd}` : ''); }
 function crHtmlCover(s, ex){
   const S = crSekolah;
-  return `<div class="crp"><div class="bingkai">
+  return `<div class="crp cover"><div class="bingkai">
     <table class="norapor"><tr><td class="h">NO RAPOR</td><td class="n">Nomor Pokok Sekolah Nasional</td></tr><tr><td style="font-size:7pt;">${esc2(crNoRapor(s,ex))}</td><td style="font-size:12pt;font-weight:bold;text-align:center;">NPSN : ${esc2(S.npsn)}</td></tr></table>
     <div class="logo"><img src="${escapeHtml(logoSekolah())}" alt="Logo"></div>
     <div class="jdl">LAPORAN HASIL BELAJAR PESERTA DIDIK<br>PROGRAM ${esc2((ex && ex.judul_program) || crProgramLabel(s))}</div>
