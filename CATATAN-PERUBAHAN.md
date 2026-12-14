@@ -466,3 +466,17 @@ Tiap siswa di kartu **Sedang ujian sekarang** kini punya tombol **Aksi**: Kirim 
 - Menu **Arsip Nilai**: centang baris, lalu **Abaikan Nilai** (tidak dihitung di Leger/Rapor/Peringkat/Transkrip), **Tandai Susulan** (nilai dibatasi aturan), atau **Batalkan Tanda**. Alasan wajib (min. 10 karakter), pelaksana dan waktu tercatat, hanya Admin/Super Admin.
 - Aturan Susulan: maksimal KKM mapel, maksimal angka tertentu, atau dipotong N poin. Tidak pernah menaikkan nilai. Skor asli tetap utuh di arsip dan di halaman hasil ujian.
 - Filter baru "Hanya yang ditandai Susulan / diabaikan" dan kolom penanda di ekspor Excel.
+
+## v39.1
+- `public/admin/rapor.html` (rapor kehadiran di aplikasi absensi): baris "Total Hari Efektif" dihapus dari tabel; Persentase Kehadiran tetap tampil.
+
+## v40 - Susulan otomatis
+**Wajib dijalankan:** `migrasi-v40-susulan-otomatis.sql` (setelah v39). Awalnya NONAKTIF.
+- Arsip Nilai > kartu **Susulan otomatis**: aktifkan dan pilih aturan (maks. KKM / maks. angka / potong N poin). Siswa yang ditandai **Susulan** pada suatu paket (menu Belum Mengikuti Ujian) otomatis dikenai aturan itu pada nilai paket tersebut.
+- Prioritas: Abaikan > penanda manual (Susulan/Bukan Susulan) > otomatis. Tombol baru **Bukan Susulan** untuk mengecualikan satu nilai. Remedial tidak terkena aturan.
+
+## v41 - Susulan otomatis dari hari pengerjaan (UTS/UAS)
+**Wajib dijalankan:** `migrasi-v41-susulan-deteksi-hari.sql` (setelah v40). Awalnya NONAKTIF.
+- Tanpa paket khusus susulan: paket UTS/UAS yang sama boleh diaktifkan kembali. Hari ujian sebuah paket = hari ketika paling banyak siswa menyelesaikannya (WIB). Siswa yang menyelesaikan setelah hari itu (lebih dari toleransi hari) otomatis dikenai aturan susulan.
+- Pengaturan di Arsip Nilai > kartu "Susulan otomatis": aktifkan, pilih aturan, centang "Deteksi dari hari pengerjaan", isi toleransi. Kartu menampilkan jumlah nilai yang terdeteksi sebelum diaktifkan.
+- Prioritas tetap: Abaikan > penanda manual > otomatis. Hanya UTS/UAS; UH dan Remedial tidak terkena deteksi hari.

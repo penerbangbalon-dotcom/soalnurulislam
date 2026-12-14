@@ -2033,9 +2033,11 @@ nav.sidebar.mencari .subjudul{display:none;}
         <span class="muted" id="arsip-dipilih">0 dipilih</span>
         <button class="btn outline" onclick="arsipDialog('susulan')">🕓 Tandai Susulan</button>
         <button class="btn outline" onclick="arsipDialog('abaikan')">🚫 Abaikan Nilai</button>
+        <button class="btn outline" onclick="arsipDialog('bukan')" title="Kecualikan dari aturan susulan otomatis">✋ Bukan Susulan</button>
         <button class="btn outline" onclick="arsipDialog('batal')">↩ Batalkan Tanda</button>
         <span class="muted" style="font-size:12.5px;">Centang baris di tabel. Hanya Admin / Super Admin. Nilai asli di arsip tidak berubah.</span>
       </div>
+      <div class="card" id="arsip-auto" style="margin-bottom:12px;"></div>
       <div id="arsip-ringkasan" class="muted" style="margin-bottom:10px;"></div>
       <div class="card">
         <table>
@@ -8555,10 +8557,13 @@ async function loadArsipNilai(){
   }
   arsipData = data || [];
   arsipPen = new Map();
+  await muatSusulanOtomatis();
+  susBangunAcuan(arsipData);
   const rp = await ambilSemuaBaris(()=>supa.from('arsip_penyesuaian').select('*').order('sesi_id'));
   arsipPenAda = !rp.error;
   (rp.data||[]).forEach(x=>arsipPen.set(x.sesi_id, x));
   arsipPilih = new Set([...arsipPilih].filter(id=>arsipData.some(r=>r.sesi_id===id)));
+  arsipRenderAuto();
   renderArsipNilai();
 }
 let arsipPen = new Map(), arsipPenAda = true, arsipPilih = new Set();
@@ -8572,7 +8577,7 @@ function arsipTersaring(){
   const hanyaHilang = document.getElementById('arsip-filter').value==='hilang';
   return arsipData.filter(r=>{
     if(hanyaHilang && !r.sesi_dihapus_pada) return false;
-    const fl = document.getElementById('arsip-filter').value, pn = arsipPen.get(r.sesi_id);
+    const fl = document.getElementById('arsip-filter').value, pn = penEfektif(r, arsipPen);
     if(fl==='susulan' && !(pn && pn.susulan)) return false;
     if(fl==='abaikan' && !(pn && pn.abaikan)) return false;
     return cocokPencarian(parsed, r, { umum:x=>[x.siswa_nama, x.siswa_nisn, x.paket_judul, x.mapel_nama, x.kelas, x.program, x.jenis_ujian, x.semester, x.tahun_ajaran], kelas:x=>x.kelas,
@@ -8589,7 +8594,7 @@ function renderArsipNilai(){
   const MAKS = 300;
   document.getElementById('arsip-dipilih').textContent = arsipPilih.size+' dipilih';
   document.getElementById('arsip-semua').checked = rows.length>0 && rows.slice(0,MAKS).every(r=>arsipPilih.has(r.sesi_id));
-  document.getElementById('arsip-body').innerHTML = rows.slice(0, MAKS).map(r=>{ const pn = arsipPen.get(r.sesi_id); return `<tr${pn&&pn.abaikan?' style="opacity:.6;"':''}>
+  document.getElementById('arsip-body').innerHTML = rows.slice(0, MAKS).map(r=>{ const pn = penEfektif(r, arsipPen); return `<tr${pn&&pn.abaikan?' style="opacity:.6;"':''}>
     <td><input type="checkbox" ${arsipPilih.has(r.sesi_id)?'checked':''} onchange="arsipToggle('${r.sesi_id}', this.checked)"></td>
     <td>${escapeHtml(r.siswa_nama||'-')}<br><span class="muted">${escapeHtml(r.siswa_nisn||'')}</span></td>
     <td>${escapeHtml(r.paket_judul||'-')}<br><span class="muted">${escapeHtml(r.mapel_nama||'')} &bull; ${escapeHtml(r.jenis_ujian||'')}</span></td>
@@ -8599,6 +8604,41 @@ function renderArsipNilai(){
     <td>${tglArsip(r.waktu_selesai)}</td>
     <td>${r.sesi_dihapus_pada ? `<span class="badge draft" title="Dihapus pada ${tglArsip(r.sesi_dihapus_pada)}">Data dihapus &mdash; aman di arsip</span>` : '<span class="badge siap">Masih aktif</span>'}${arsipLencana(pn)}</td>
   </tr>`; }).join('') + (rows.length>MAKS ? `<tr><td colspan="8" class="muted">Menampilkan ${MAKS} dari ${rows.length}. Gunakan pencarian atau Ekspor Excel untuk melihat semuanya.</td></tr>` : '');
+}
+function arsipRenderAuto(){
+  const el = document.getElementById('arsip-auto'); if(!el) return;
+  if(!susAuto.ada){ el.innerHTML = '<b>Susulan otomatis</b><p class="muted" style="margin:6px 0 0;">Belum tersedia: jalankan <code>migrasi-v40-susulan-otomatis.sql</code> (lalu <code>migrasi-v41-susulan-deteksi-hari.sql</code>) di Supabase SQL Editor.</p>'; return; }
+  const a = susAuto;
+  const terdeteksi = arsipData.filter(r=>r.status==='dinilai' && susTerlambat(r, a.toleransi)), paketN = new Set(terdeteksi.map(r=>r.paket_id)).size;
+  el.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;">
+    <div style="flex:1 1 340px;"><b>🕓 Susulan otomatis</b>
+      <p class="muted" style="margin:4px 0 0;font-size:13px;">Nilai susulan otomatis dibatasi aturan di samping, tanpa mencentang satu per satu, dengan dua cara: (1) siswa ditandai <b>Susulan</b> di <i>Belum Mengikuti Ujian</i> (<b>${susDaftar.size}</b> siswa-paket saat ini); (2) <b>deteksi hari pengerjaan</b> untuk UTS/UAS: siswa yang menyelesaikan paket pada hari setelah hari ujian (hari paling banyak siswa mengerjakannya).</p>
+      <p style="margin:6px 0 0;font-size:13px;">Terdeteksi dari data sekarang: <b>${terdeteksi.length}</b> nilai UTS/UAS di <b>${paketN}</b> paket. ${a.deteksi && a.aktif ? '' : '<span class="muted">(belum berlaku; aktifkan di bawah)</span>'}</p></div>
+    <div class="field" style="margin:0;"><label>Aturan</label><select id="sa-aturan" onchange="document.getElementById('sa-nilai-wrap').style.display = this.value==='kkm' ? 'none' : ''">
+      <option value="kkm" ${a.aturan==='kkm'?'selected':''}>Maksimal KKM mapel</option><option value="maks" ${a.aturan==='maks'?'selected':''}>Maksimal angka</option><option value="potong" ${a.aturan==='potong'?'selected':''}>Dipotong N poin</option></select></div>
+    <div class="field" id="sa-nilai-wrap" style="margin:0;${a.aturan==='kkm'?'display:none;':''}"><label>Angka</label><input type="number" id="sa-nilai" min="0" max="100" step="0.5" value="${a.nilai==null?75:a.nilai}" style="width:90px;"></div>
+    <div style="display:flex;flex-direction:column;gap:6px;">
+      <label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="sa-aktif" ${a.aktif?'checked':''}> Aktifkan susulan otomatis</label>
+      <label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="sa-deteksi" ${a.deteksi?'checked':''}> Deteksi dari hari pengerjaan (UTS/UAS), toleransi <input type="number" id="sa-tol" min="0" max="14" value="${a.toleransi}" style="width:56px;"> hari</label></div>
+    <button class="btn gold" onclick="arsipSimpanAuto()">Simpan</button><span id="sa-status" class="muted"></span></div>`;
+}
+async function arsipSimpanAuto(){
+  if(!ktBolehTerapkan()) return alert('Hanya Admin / Super Admin yang dapat mengubah aturan ini.');
+  const st = document.getElementById('sa-status'), aturan = document.getElementById('sa-aturan').value;
+  let nilai = null;
+  if(aturan!=='kkm'){ nilai = Number(document.getElementById('sa-nilai').value); if(isNaN(nilai) || nilai<0 || nilai>100){ st.className='error'; st.textContent='Isi angka 0 sampai 100.'; return; } }
+  const aktif = document.getElementById('sa-aktif').checked, deteksi = document.getElementById('sa-deteksi').checked;
+  const toleransi = Math.max(0, Math.min(14, parseInt(document.getElementById('sa-tol').value,10) || 0));
+  if(aktif){
+    const n = arsipData.filter(r=>r.status==='dinilai' && susTerlambat(r, toleransi)).length;
+    if(!confirm(`Aktifkan susulan otomatis?\n\nAturan: ${teksAturanSusulan({ susulan_aturan:aturan, susulan_nilai:nilai })}\n• ${susDaftar.size} siswa-paket bertanda Susulan${deteksi ? `\n• ${n} nilai UTS/UAS terdeteksi dikerjakan setelah hari ujian (toleransi ${toleransi} hari)` : ''}\n\nPeringkat bisa berubah. Dapat dimatikan kapan saja.`)) return;
+  }
+  let oleh = ''; try{ const { data } = await supa.auth.getUser(); oleh = (data && data.user && data.user.email) || ''; }catch(e){}
+  st.className='muted'; st.textContent='Menyimpan...';
+  const { error } = await supa.from('pengaturan_susulan').upsert({ id:1, aktif, aturan, nilai, deteksi_jadwal:deteksi, toleransi_hari:toleransi, diubah_oleh:oleh, diubah_pada:new Date().toISOString() }, { onConflict:'id' });
+  if(error){ st.className='error'; st.textContent='Gagal: '+error.message+(/deteksi_jadwal|toleransi_hari/.test(error.message||'') ? ' (jalankan migrasi-v41-susulan-deteksi-hari.sql)' : ''); return; }
+  dataNilaiSiap = false; await muatSusulanOtomatis(); arsipRenderAuto(); renderArsipNilai();
+  const s2 = document.getElementById('sa-status'); if(s2){ s2.className='muted'; s2.textContent='Tersimpan.'; }
 }
 function arsipNilaiSel(r, pn){
   const fmt = v => Number(v).toFixed(1).replace(/\.0$/,'');
@@ -8614,7 +8654,8 @@ function arsipLencana(pn){
   if(!pn) return '';
   const e = escapeHtml;
   return (pn.abaikan ? `<br><span class="badge draft" title="${e(pn.alasan_abaikan||'')} (${e(pn.diubah_oleh||'')})">🚫 Diabaikan</span>` : '')
-       + (pn.susulan ? `<br><span class="badge" style="background:#FFF1D6;color:#7A5300;" title="${e(pn.alasan_susulan||'')} (${e(pn.diubah_oleh||'')})">🕓 Susulan — ${e(teksAturanSusulan(pn))}</span>` : '');
+       + (pn.susulan ? `<br><span class="badge" style="background:#FFF1D6;color:#7A5300;" title="${e(pn.alasan_susulan||'')} (${e(pn.diubah_oleh||'')})">🕓 Susulan${pn.otomatis?' (otomatis)':''} — ${e(teksAturanSusulan(pn))}</span>` : '')
+       + (pn.bukan_susulan ? `<br><span class="badge" style="background:#E3EEF7;color:#244B73;" title="${e(pn.alasan_susulan||'')}">✋ Bukan susulan</span>` : '');
 }
 // ---- dialog tandai / abaikan / batalkan ----
 function arsipDialog(mode){
@@ -8623,9 +8664,11 @@ function arsipDialog(mode){
   const ids = [...arsipPilih]; if(!ids.length) return alert('Centang dulu baris nilai yang akan diubah.');
   const baris = ids.map(id=>arsipData.find(r=>r.sesi_id===id)).filter(Boolean);
   const ringkas = baris.slice(0,6).map(r=>`${escapeHtml(r.siswa_nama||'-')} — ${escapeHtml(r.mapel_nama||'')} (${escapeHtml(r.jenis_ujian||'')}, ${r.total_skor==null?'-':Number(r.total_skor)})`).join('<br>') + (baris.length>6 ? `<br>dan ${baris.length-6} lainnya` : '');
-  const judul = { susulan:'Tandai sebagai Susulan', abaikan:'Abaikan Nilai', batal:'Batalkan Tanda' }[mode];
+  const judul = { susulan:'Tandai sebagai Susulan', abaikan:'Abaikan Nilai', batal:'Batalkan Tanda', bukan:'Bukan Susulan' }[mode];
   let isi;
   if(mode==='batal') isi = '<p>Penanda <b>Abaikan</b> dan/atau <b>Susulan</b> pada nilai terpilih akan dihapus. Nilai kembali dihitung apa adanya.</p>';
+  else if(mode==='bukan') isi = `<p>Nilai ini <b>dikecualikan dari aturan susulan otomatis</b> (dihitung penuh). Dipakai bila siswa sudah ditandai Susulan tetapi nilai ini sebenarnya bukan susulan.</p>
+    <div class="field"><label>Alasan (wajib, min. 10 karakter)</label><textarea id="ard-alasan" rows="3"></textarea></div>`;
   else if(mode==='abaikan') isi = `<p>Nilai ini <b>tidak akan dihitung</b> di Leger, Rapor, Peringkat, dan Transkrip, seolah-olah siswa belum mengerjakannya. Nilai asli tetap tersimpan di arsip. Gunakan untuk sesi yang tidak sengaja terbuka atau tidak jadi dikerjakan.</p>
     <div class="field"><label>Alasan (wajib, min. 10 karakter)</label><textarea id="ard-alasan" rows="3" placeholder="mis. Siswa tidak jadi mengerjakan UH; sesi terbuka tidak sengaja."></textarea></div>`;
   else isi = `<p>Nilai tetap dihitung, tetapi <b>dibatasi</b> sesuai aturan di bawah (tidak pernah menaikkan nilai). Pelanggaran asli tetap tercatat.</p>
@@ -8657,7 +8700,7 @@ async function arsipSimpan(mode){
       if(error) throw error;
     } else {
       const payload = baris.map(r=>({ sesi_id:r.sesi_id, siswa_nisn:r.siswa_nisn, siswa_nama:r.siswa_nama, paket_judul:r.paket_judul, mapel_nama:r.mapel_nama, diubah_oleh:oleh, diubah_pada:sekarang,
-        ...(mode==='abaikan' ? { abaikan:true, alasan_abaikan:alasan } : { susulan:true, susulan_aturan:aturan, susulan_nilai:nilai, alasan_susulan:alasan }) }));
+        ...(mode==='abaikan' ? { abaikan:true, alasan_abaikan:alasan } : mode==='bukan' ? { bukan_susulan:true, susulan:false, susulan_aturan:null, susulan_nilai:null, alasan_susulan:alasan } : { susulan:true, bukan_susulan:false, susulan_aturan:aturan, susulan_nilai:nilai, alasan_susulan:alasan }) }));
       const { error } = await supa.from('arsip_penyesuaian').upsert(payload, { onConflict:'sesi_id' });
       if(error) throw error;
     }
@@ -8671,7 +8714,7 @@ function eksporArsipNilai(){
   if(!rows.length) return alert('Tidak ada data untuk diekspor.');
   const hdr = ['Nama Siswa','NISN','Paket Ujian','Mata Pelajaran','Jenis','Kelas','Program','Semester','Tahun Ajaran','Nilai','Waktu Selesai','Status Data','Penanda','Nilai Dihitung'];
   const aoa = [hdr, ...rows.map(r=>[r.siswa_nama||'', r.siswa_nisn||'', r.paket_judul||'', r.mapel_nama||'', r.jenis_ujian||'', r.kelas||'', r.program||'', r.semester||'', r.tahun_ajaran||'',
-    r.total_skor==null?'':Number(r.total_skor), r.waktu_selesai ? new Date(r.waktu_selesai).toLocaleString('id-ID') : '', r.sesi_dihapus_pada ? 'Data dihapus (aman di arsip)' : 'Masih aktif', (()=>{ const pn = arsipPen.get(r.sesi_id); return pn ? (pn.abaikan ? 'Diabaikan: '+pn.alasan_abaikan : '')+(pn.susulan ? 'Susulan ('+teksAturanSusulan(pn)+'): '+pn.alasan_susulan : '') : ''; })(), (()=>{ const pn = arsipPen.get(r.sesi_id); if(r.total_skor==null) return ''; if(pn && pn.abaikan) return 'tidak dihitung'; return pn && pn.susulan ? skorSusulan(Number(r.total_skor), pn, ambilKKM(r.program, r.kelas, r.mapel_nama)) : Number(r.total_skor); })()])];
+    r.total_skor==null?'':Number(r.total_skor), r.waktu_selesai ? new Date(r.waktu_selesai).toLocaleString('id-ID') : '', r.sesi_dihapus_pada ? 'Data dihapus (aman di arsip)' : 'Masih aktif', (()=>{ const pn = penEfektif(r, arsipPen); return pn ? (pn.abaikan ? 'Diabaikan: '+pn.alasan_abaikan : '')+(pn.susulan ? 'Susulan'+(pn.otomatis?' otomatis':'')+' ('+teksAturanSusulan(pn)+'): '+pn.alasan_susulan : '') : ''; })(), (()=>{ const pn = penEfektif(r, arsipPen); if(r.total_skor==null) return ''; if(pn && pn.abaikan) return 'tidak dihitung'; return pn && pn.susulan ? skorSusulan(Number(r.total_skor), pn, ambilKKM(r.program, r.kelas, r.mapel_nama)) : Number(r.total_skor); })()])];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws['!cols'] = [22,16,32,26,8,8,10,10,12,8,20,26,40,14].map(w=>({ wch:w }));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Arsip Nilai');
@@ -10098,6 +10141,53 @@ async function toggleRaporMapel(i){
 // Abaikan : baris arsip tidak ikut perhitungan sama sekali (nilai asli tetap utuh di arsip).
 // Susulan : nilai tetap dihitung, tetapi dibatasi aturan: 'kkm' (maks. KKM mapel), 'maks' (maks. angka tetap), 'potong' (dikurangi N poin). Tidak pernah menaikkan nilai.
 let arsipPenMap = new Map();
+// Susulan OTOMATIS: siswa yang ditandai "Susulan" (menu Belum Mengikuti Ujian) pada suatu paket dikenai aturan susulan global.
+let susAuto = { ada:false, aktif:false, aturan:'kkm', nilai:null, deteksi:false, toleransi:0 }, susDaftar = new Set(), susAcuan = new Map();
+async function muatSusulanOtomatis(){
+  susAuto = { ada:false, aktif:false, aturan:'kkm', nilai:null, deteksi:false, toleransi:0 }; susDaftar = new Set();
+  try{
+    const a = await supa.from('pengaturan_susulan').select('*').eq('id',1).maybeSingle();
+    if(!a.error){ susAuto.ada = true; if(a.data) susAuto = { ada:true, aktif:!!a.data.aktif, aturan:a.data.aturan||'kkm', nilai:a.data.nilai, deteksi:!!a.data.deteksi_jadwal, toleransi:Number(a.data.toleransi_hari)||0 }; }
+    const b = await ambilSemuaBaris(()=>supa.from('ujian_pengecualian').select('paket_ujian_id, siswa_nisn').eq('status','susulan').order('id'));
+    if(!b.error) (b.data||[]).forEach(x=>susDaftar.add(x.paket_ujian_id+'|'+x.siswa_nisn));
+  }catch(e){}
+}
+// Deteksi dari HARI PENGERJAAN (UTS/UAS): paket online hanya sampai tengah malam dan hanya Super Admin yang bisa membukanya lagi,
+// jadi hari ujian sebuah paket = hari ketika paling banyak siswa menyelesaikannya (bila sama banyak: hari paling awal).
+// Siswa yang menyelesaikan lebih dari "toleransi" hari sesudah hari ujian dianggap susulan. Remedial dan UH tidak dihitung.
+const tglWIB = iso => new Date(iso).toLocaleDateString('en-CA', { timeZone:'Asia/Jakarta' });
+function susBangunAcuan(rows){
+  const per = new Map();
+  (rows||[]).forEach(r=>{
+    const j = String(r.jenis_ujian||'').trim().toLowerCase();
+    if((j!=='uts' && j!=='uas') || !r.paket_id || !r.waktu_selesai || r.status!=='dinilai') return;
+    const d = tglWIB(r.waktu_selesai);
+    if(!per.has(r.paket_id)) per.set(r.paket_id, new Map());
+    const m = per.get(r.paket_id); m.set(d, (m.get(d)||0)+1);
+  });
+  susAcuan = new Map();
+  per.forEach((m, pid)=>{ let best = null, n = 0; [...m.entries()].sort((a,b)=>a[0].localeCompare(b[0])).forEach(([d,c])=>{ if(c>n){ n = c; best = d; } }); susAcuan.set(pid, best); });
+}
+function susTerlambat(r, tol){
+  const j = String(r.jenis_ujian||'').trim().toLowerCase();
+  if((j!=='uts' && j!=='uas') || !r.waktu_selesai) return null;
+  const acuan = susAcuan.get(r.paket_id); if(!acuan) return null;
+  const d = tglWIB(r.waktu_selesai), t = x => Date.UTC(+x.slice(0,4), +x.slice(5,7)-1, +x.slice(8,10));
+  const selisih = Math.round((t(d)-t(acuan))/86400000);
+  return selisih > (tol==null ? susAuto.toleransi : tol) ? { tgl:d, acuan } : null;
+}
+// Penanda yang berlaku untuk satu baris arsip: manual (Abaikan/Susulan/Bukan susulan) menang atas otomatis.
+function penEfektif(r, peta){
+  const pn = (peta || arsipPenMap).get(r.sesi_id) || null;
+  if(pn && (pn.abaikan || pn.susulan || pn.bukan_susulan)) return pn;
+  if(susAuto.aktif && String(r.jenis_ujian||'').toLowerCase()!=='remedial' && susDaftar.has(r.paket_id+'|'+r.siswa_nisn))
+    return { ...(pn||{}), susulan:true, susulan_aturan:susAuto.aturan, susulan_nilai:susAuto.nilai, alasan_susulan:'Otomatis: siswa ditandai Susulan di Belum Mengikuti Ujian', otomatis:true };
+  if(susAuto.aktif && susAuto.deteksi){
+    const t = susTerlambat(r);
+    if(t) return { ...(pn||{}), susulan:true, susulan_aturan:susAuto.aturan, susulan_nilai:susAuto.nilai, alasan_susulan:`Otomatis: dikerjakan ${t.tgl}, hari ujian paket ${t.acuan}`, otomatis:true };
+  }
+  return pn;
+}
 function skorSusulan(asli, pen, kkm){
   const n = Number(pen.susulan_nilai);
   if(pen.susulan_aturan==='kkm') return Math.min(asli, kkm);
@@ -10129,7 +10219,9 @@ async function siapkanDataNilai(){
     ambilSemuaBaris(()=>supa.from('katrol_nilai').select('*').order('id')),
     ambilSemuaBaris(()=>supa.from('arsip_penyesuaian').select('*').order('sesi_id'))
   ]);
-  arsipPenMap = new Map((penyes.error ? [] : (penyes.data||[])).map(x=>[x.sesi_id, x]));   // tabel belum ada (migrasi-v39): tanpa penanda
+  arsipPenMap = new Map((penyes.error ? [] : (penyes.data||[])).map(x=>[x.sesi_id, x]));
+  await muatSusulanOtomatis();
+  susBangunAcuan(arsip.data);
   dbKatrolTersedia = !katr.error;   // tabel belum ada (migrasi-v29 belum dijalankan): tanpa katrol, tanpa peringatan
   katrolBaris = katr.error ? [] : (katr.data||[]);
   katrolBangunMap();
@@ -10183,7 +10275,7 @@ async function siapkanDataNilai(){
   nilaiMenunggu = semua.filter(r=>r.status!=='dinilai').length;
   nilaiArsip = semua.filter(r=>r.status==='dinilai' && r.total_skor!=null && r.siswa_nisn).map(r=>{
     const n = normSmtTa(r);
-    const asli = Number(r.total_skor), pen = arsipPenMap.get(r.sesi_id);
+    const asli = Number(r.total_skor), pen = penEfektif(r);
     const skor = (pen && pen.susulan) ? skorSusulan(asli, pen, ambilKKM(r.program, r.kelas, r.mapel_nama)) : asli;
     return { ...r, smt:n.smt, ta:n.ta, komp:komponenNilai(r.jenis_ujian), skor, skorAsli:asli, susulan:!!(pen && pen.susulan) };
   }).filter(r=>r.komp);
