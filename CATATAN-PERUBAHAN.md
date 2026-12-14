@@ -457,3 +457,12 @@ Menu baru untuk menarik, mengedit, dan menyimpan rekap kehadiran beserta hari ef
 - Menu baru **Raport & Kenaikan > Cover Rapor**: cetak Cover, lalu Identitas Sekolah, lalu Identitas Peserta Didik (per siswa atau semua siswa terfilter). Tiap bagian punya tombol **Edit**.
 - Data siswa memakai tabel `students`; edit nama/NIPD/TTL/alamat/HP disimpan ke Data Siswa (butuh akun Admin). Isian tambahan (agama, anak ke, telepon, diterima di kelas, orang tua, wali, no. rapor) di `rapor_identitas_siswa`; identitas sekolah di `rapor_identitas_sekolah`.
 - Hanya `index.html` yang berubah (+ file migrasi baru).
+
+## v38.1 - Dashboard: menu Aksi pada "Sedang ujian sekarang" (tanpa migrasi SQL baru)
+Tiap siswa di kartu **Sedang ujian sekarang** kini punya tombol **Aksi**: Kirim pesan, Tambah waktu, Kunci/Buka kunci layar, Sudahi ujian, Reset sesi. Memakai fungsi yang sama dengan menu Monitoring Ujian. Info kunci dan jumlah pelanggaran tampil di baris siswa. Hanya `index.html` yang berubah.
+
+## v39 - Arsip Nilai: Abaikan nilai & penanda Susulan
+**Wajib dijalankan:** `migrasi-v39-abaikan-susulan.sql` di Supabase SQL Editor (tabel baru `arsip_penyesuaian`; tabel `arsip_nilai` tidak diubah).
+- Menu **Arsip Nilai**: centang baris, lalu **Abaikan Nilai** (tidak dihitung di Leger/Rapor/Peringkat/Transkrip), **Tandai Susulan** (nilai dibatasi aturan), atau **Batalkan Tanda**. Alasan wajib (min. 10 karakter), pelaksana dan waktu tercatat, hanya Admin/Super Admin.
+- Aturan Susulan: maksimal KKM mapel, maksimal angka tertentu, atau dipotong N poin. Tidak pernah menaikkan nilai. Skor asli tetap utuh di arsip dan di halaman hasil ujian.
+- Filter baru "Hanya yang ditandai Susulan / diabaikan" dan kolom penanda di ekspor Excel.

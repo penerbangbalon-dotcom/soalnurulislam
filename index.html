@@ -2018,19 +2018,28 @@ nav.sidebar.mencari .subjudul{display:none;}
     <!-- ===== TAB: ARSIP NILAI ===== -->
     <section id="tab-arsip" class="hidden">
       <h2>Arsip Nilai</h2>
-      <p class="muted">Salinan permanen setiap nilai ujian siswa. Nilai di sini <b>tidak ikut terhapus</b> walaupun paket ujian dihapus atau sesi siswa di-reset, dan tidak bisa diubah dari aplikasi.</p>
+      <p class="muted">Salinan permanen setiap nilai ujian siswa. Nilai di sini <b>tidak ikut terhapus</b> walaupun paket ujian dihapus atau sesi siswa di-reset, dan <b>nilai aslinya tidak bisa diubah</b>. Admin dapat menandai baris sebagai <b>Susulan</b> (nilai dibatasi aturan) atau <b>Abaikan</b> (tidak dihitung di Leger/Rapor); tanda dapat dibatalkan kapan saja.</p>
       <div class="toolbar">
         <input type="text" id="arsip-cari" placeholder="Cari nama / NISN / paket / mapel / kelas..." title="Contoh: x uts   kelas:XI   -remedial   &quot;ulangan harian&quot;" style="max-width:340px;" oninput="renderArsipNilai()" />
         <select id="arsip-filter" onchange="renderArsipNilai()">
           <option value="">Semua nilai</option>
           <option value="hilang">Hanya yang datanya sudah dihapus dari sistem</option>
+          <option value="susulan">Hanya yang ditandai Susulan</option>
+          <option value="abaikan">Hanya yang diabaikan</option>
         </select>
         <button class="btn outline" onclick="eksporArsipNilai()">Ekspor Excel</button>
+      </div>
+      <div class="toolbar" id="arsip-aksi" style="align-items:center;">
+        <span class="muted" id="arsip-dipilih">0 dipilih</span>
+        <button class="btn outline" onclick="arsipDialog('susulan')">🕓 Tandai Susulan</button>
+        <button class="btn outline" onclick="arsipDialog('abaikan')">🚫 Abaikan Nilai</button>
+        <button class="btn outline" onclick="arsipDialog('batal')">↩ Batalkan Tanda</button>
+        <span class="muted" style="font-size:12.5px;">Centang baris di tabel. Hanya Admin / Super Admin. Nilai asli di arsip tidak berubah.</span>
       </div>
       <div id="arsip-ringkasan" class="muted" style="margin-bottom:10px;"></div>
       <div class="card">
         <table>
-          <thead><tr><th>Siswa</th><th>Paket / Mapel</th><th>Kelas</th><th>Semester / Tahun</th><th>Nilai</th><th>Selesai</th><th>Status data</th></tr></thead>
+          <thead><tr><th style="width:28px;"><input type="checkbox" id="arsip-semua" title="Pilih semua yang tampil" onchange="arsipPilihSemua(this.checked)"></th><th>Siswa</th><th>Paket / Mapel</th><th>Kelas</th><th>Semester / Tahun</th><th>Nilai</th><th>Selesai</th><th>Status data</th></tr></thead>
           <tbody id="arsip-body"></tbody>
         </table>
         <p class="muted hidden" id="arsip-empty">Tidak ada data yang cocok.</p>
@@ -2880,6 +2889,49 @@ function saringPintasan(){
     g.classList.toggle('hidden', !ada);
   });
 }
+// ---------- Aksi cepat di Dashboard: "Sedang ujian sekarang" ----------
+// Memakai fungsi yang sama dengan menu Monitoring Ujian (monAksi, monSudahi, monReset), jadi hasilnya identik.
+let dashJalan = [], dashAksiAktif = false;
+async function dashRenderJalan(jalan, judul, fmt){
+  const el = document.getElementById('dash-jalan');
+  if(!jalan.length){ dashJalan = []; el.innerHTML = 'Tidak ada siswa yang sedang ujian.'; return; }
+  const tampil = jalan.slice(0,10);
+  const extra = new Map();
+  try{
+    const { data } = await supa.from('sesi_ujian').select('id, siswa_nisn, pelanggaran, terakhir_aktif, progres, total_soal, tambahan_menit, dikunci').in('id', tampil.map(x=>x.id));
+    (data||[]).forEach(r=>extra.set(r.id, r));
+  }catch(e){ /* kolom monitoring belum ada: tetap tampilkan daftar tanpa info tambahan */ }
+  dashJalan = tampil.map(x=>({ ...x, ...(extra.get(x.id)||{}) }));
+  el.innerHTML = `<ul class="dash-daftar">${dashJalan.map(x=>{
+    const lencana = [x.dikunci ? '<span class="badge mon-dikunci">Dikunci</span>' : '', x.pelanggaran ? `<span style="color:${x.pelanggaran>=3?'#b3261e':'#7A5300'};font-weight:600;">⚠ ${x.pelanggaran}x</span>` : ''].filter(Boolean).join(' ');
+    return `<li><span>${escapeHtml(x.siswa_nama||'-')}<br><small>${escapeHtml(judul(x.paket_ujian_id))}</small></span>
+      <span style="display:flex;align-items:center;gap:8px;flex:none;">${lencana}<small>mulai ${fmt(x.waktu_mulai,{hour:'2-digit',minute:'2-digit'})}</small>
+      <button type="button" class="btn outline" style="padding:4px 10px;font-size:12.5px;" onclick="dashMenuAksi(event,'${x.id}')">Aksi ▾</button></span></li>`;
+  }).join('')}</ul>${jalan.length>10?`<p class="dash-kosong">dan ${jalan.length-10} siswa lainnya. <a href="#" onclick="showTab('monitor');return false;">Buka Monitoring</a></p>`:''}`;
+}
+function dashTutupMenu(){ const m = document.getElementById('dash-menu-aksi'); if(m) m.remove(); }
+function dashMenuAksi(ev, id){
+  ev.stopPropagation();
+  const ada = document.getElementById('dash-menu-aksi'); const sama = ada && ada.dataset.id===id; dashTutupMenu(); if(sama) return;
+  const x = dashJalan.find(r=>r.id===id); if(!x) return;
+  const m = document.createElement('div'); m.id = 'dash-menu-aksi'; m.dataset.id = id;
+  m.style.cssText = 'position:fixed;z-index:3000;background:#fff;border:1px solid #D9DEE5;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:6px;min-width:190px;';
+  const item = (aksi, teks, bahaya) => `<button type="button" onclick="dashAksi('${aksi}','${id}')" style="display:block;width:100%;text-align:left;background:none;border:0;padding:8px 12px;border-radius:6px;font:inherit;font-size:13.5px;cursor:pointer;${bahaya?'color:#b3261e;':''}" onmouseover="this.style.background='#F2F4F7'" onmouseout="this.style.background='none'">${teks}</button>`;
+  m.innerHTML = item('pesan','✉ Kirim pesan') + item('waktu','⏱ Tambah waktu') + item(x.dikunci?'buka':'kunci', x.dikunci?'🔓 Buka kunci':'🔒 Kunci layar') +
+    '<div style="border-top:1px solid #EEF0F3;margin:4px 0;"></div>' + item('sudahi','■ Sudahi ujian',true) + item('reset','↺ Reset sesi',true);
+  document.body.appendChild(m);
+  const r = ev.currentTarget.getBoundingClientRect();
+  m.style.top = Math.min(r.bottom+4, window.innerHeight - m.offsetHeight - 8) + 'px';
+  m.style.left = Math.max(8, r.right - m.offsetWidth) + 'px';
+}
+document.addEventListener('click', dashTutupMenu);
+window.addEventListener('scroll', dashTutupMenu, true);
+function dashAksi(aksi, id){
+  dashTutupMenu();
+  monRows = dashJalan.slice();   // fungsi Monitoring mencari data siswa lewat monRows
+  dashAksiAktif = true;
+  if(aksi==='reset') monReset(id); else monAksi(aksi, [id]);
+}
 async function loadDashboard(){
   await tutupPaketKedaluwarsa();
   const $ = id=>document.getElementById(id);
@@ -2933,7 +2985,7 @@ async function loadDashboard(){
   $('dash-kartu').innerHTML = daftar.map(([nama,v,tab,sorot])=>`<button type="button" class="dash-kartu ${sorot?'sorot':''}" onclick="${tab==='TDK'?'lihatMapelTidakDiujikan()':"showTab('"+tab+"')"}"><small>${nama}</small><b>${v}</b></button>`).join('');
 
   // sedang ujian
-  $('dash-jalan').innerHTML = jalan.length ? `<ul class="dash-daftar">${jalan.slice(0,10).map(x=>`<li><span>${escapeHtml(x.siswa_nama||'-')}<br><small>${escapeHtml(judul(x.paket_ujian_id))}</small></span><small>mulai ${fmt(x.waktu_mulai,{hour:'2-digit',minute:'2-digit'})}</small></li>`).join('')}</ul>${jalan.length>10?`<p class="dash-kosong">dan ${jalan.length-10} siswa lainnya.</p>`:''}` : 'Tidak ada siswa yang sedang ujian.';
+  dashRenderJalan(jalan, judul, fmt);
 
   // menunggu penilaian per paket
   const per = new Map(); tunggu.forEach(x=>per.set(x.paket_ujian_id,(per.get(x.paket_ujian_id)||0)+1));
@@ -7879,6 +7931,7 @@ async function pilihPaketMonitor(){
   await muatMonitor(true);
 }
 async function muatMonitor(paksa){
+  if(dashAksiAktif && paksa){ dashAksiAktif = false; loadDashboard(); }   // aksi dilakukan dari Dashboard: segarkan daftar di sana
   if(monSedangMuat || !monPaket) return;
   if(!paksa && document.hidden) return;
   monSedangMuat = true;
@@ -8501,13 +8554,27 @@ async function loadArsipNilai(){
     return;
   }
   arsipData = data || [];
+  arsipPen = new Map();
+  const rp = await ambilSemuaBaris(()=>supa.from('arsip_penyesuaian').select('*').order('sesi_id'));
+  arsipPenAda = !rp.error;
+  (rp.data||[]).forEach(x=>arsipPen.set(x.sesi_id, x));
+  arsipPilih = new Set([...arsipPilih].filter(id=>arsipData.some(r=>r.sesi_id===id)));
   renderArsipNilai();
 }
+let arsipPen = new Map(), arsipPenAda = true, arsipPilih = new Set();
+function arsipPilihSemua(on){
+  arsipTersaring().slice(0,300).forEach(r=>{ if(on) arsipPilih.add(r.sesi_id); else arsipPilih.delete(r.sesi_id); });
+  renderArsipNilai();
+}
+function arsipToggle(id, on){ if(on) arsipPilih.add(id); else arsipPilih.delete(id); document.getElementById('arsip-dipilih').textContent = arsipPilih.size+' dipilih'; }
 function arsipTersaring(){
   const parsed = parsePencarian(document.getElementById('arsip-cari').value, ['kelas','jenis','mapel','program','smt','ta','judul','nama','nisn']);
   const hanyaHilang = document.getElementById('arsip-filter').value==='hilang';
   return arsipData.filter(r=>{
     if(hanyaHilang && !r.sesi_dihapus_pada) return false;
+    const fl = document.getElementById('arsip-filter').value, pn = arsipPen.get(r.sesi_id);
+    if(fl==='susulan' && !(pn && pn.susulan)) return false;
+    if(fl==='abaikan' && !(pn && pn.abaikan)) return false;
     return cocokPencarian(parsed, r, { umum:x=>[x.siswa_nama, x.siswa_nisn, x.paket_judul, x.mapel_nama, x.kelas, x.program, x.jenis_ujian, x.semester, x.tahun_ajaran], kelas:x=>x.kelas,
       medan:{ kelas:x=>x.kelas, jenis:x=>x.jenis_ujian, mapel:x=>x.mapel_nama, program:x=>x.program, smt:x=>x.semester, ta:x=>x.tahun_ajaran, judul:x=>x.paket_judul, nama:x=>x.siswa_nama, nisn:x=>x.siswa_nisn } });
   });
@@ -8520,24 +8587,93 @@ function renderArsipNilai(){
     + (rows.length!==arsipData.length ? ` &bull; ${rows.length} cocok dengan filter` : '');
   document.getElementById('arsip-empty').classList.toggle('hidden', rows.length>0);
   const MAKS = 300;
-  document.getElementById('arsip-body').innerHTML = rows.slice(0, MAKS).map(r=>`<tr>
+  document.getElementById('arsip-dipilih').textContent = arsipPilih.size+' dipilih';
+  document.getElementById('arsip-semua').checked = rows.length>0 && rows.slice(0,MAKS).every(r=>arsipPilih.has(r.sesi_id));
+  document.getElementById('arsip-body').innerHTML = rows.slice(0, MAKS).map(r=>{ const pn = arsipPen.get(r.sesi_id); return `<tr${pn&&pn.abaikan?' style="opacity:.6;"':''}>
+    <td><input type="checkbox" ${arsipPilih.has(r.sesi_id)?'checked':''} onchange="arsipToggle('${r.sesi_id}', this.checked)"></td>
     <td>${escapeHtml(r.siswa_nama||'-')}<br><span class="muted">${escapeHtml(r.siswa_nisn||'')}</span></td>
     <td>${escapeHtml(r.paket_judul||'-')}<br><span class="muted">${escapeHtml(r.mapel_nama||'')} &bull; ${escapeHtml(r.jenis_ujian||'')}</span></td>
     <td>${escapeHtml(r.kelas||'-')} / ${escapeHtml(r.program||'-')}</td>
     <td>${escapeHtml(r.semester||'-')}<br><span class="muted">${escapeHtml(r.tahun_ajaran||'')}</span></td>
-    <td><b>${r.total_skor==null?'-':Number(r.total_skor).toFixed(1).replace(/\.0$/,'')}</b></td>
+    <td>${arsipNilaiSel(r, pn)}</td>
     <td>${tglArsip(r.waktu_selesai)}</td>
-    <td>${r.sesi_dihapus_pada ? `<span class="badge draft" title="Dihapus pada ${tglArsip(r.sesi_dihapus_pada)}">Data dihapus &mdash; aman di arsip</span>` : '<span class="badge siap">Masih aktif</span>'}</td>
-  </tr>`).join('') + (rows.length>MAKS ? `<tr><td colspan="7" class="muted">Menampilkan ${MAKS} dari ${rows.length}. Gunakan pencarian atau Ekspor Excel untuk melihat semuanya.</td></tr>` : '');
+    <td>${r.sesi_dihapus_pada ? `<span class="badge draft" title="Dihapus pada ${tglArsip(r.sesi_dihapus_pada)}">Data dihapus &mdash; aman di arsip</span>` : '<span class="badge siap">Masih aktif</span>'}${arsipLencana(pn)}</td>
+  </tr>`; }).join('') + (rows.length>MAKS ? `<tr><td colspan="8" class="muted">Menampilkan ${MAKS} dari ${rows.length}. Gunakan pencarian atau Ekspor Excel untuk melihat semuanya.</td></tr>` : '');
+}
+function arsipNilaiSel(r, pn){
+  const fmt = v => Number(v).toFixed(1).replace(/\.0$/,'');
+  if(r.total_skor==null) return '<b>-</b>';
+  if(pn && pn.abaikan) return `<b style="text-decoration:line-through;">${fmt(r.total_skor)}</b><br><span class="muted">tidak dihitung</span>`;
+  if(pn && pn.susulan){
+    const eff = skorSusulan(Number(r.total_skor), pn, ambilKKM(r.program, r.kelas, r.mapel_nama));
+    return eff!==Number(r.total_skor) ? `<b>${fmt(r.total_skor)}</b> → <b style="color:#7A5300;">${fmt(eff)}</b><br><span class="muted">dihitung</span>` : `<b>${fmt(r.total_skor)}</b>`;
+  }
+  return `<b>${fmt(r.total_skor)}</b>`;
+}
+function arsipLencana(pn){
+  if(!pn) return '';
+  const e = escapeHtml;
+  return (pn.abaikan ? `<br><span class="badge draft" title="${e(pn.alasan_abaikan||'')} (${e(pn.diubah_oleh||'')})">🚫 Diabaikan</span>` : '')
+       + (pn.susulan ? `<br><span class="badge" style="background:#FFF1D6;color:#7A5300;" title="${e(pn.alasan_susulan||'')} (${e(pn.diubah_oleh||'')})">🕓 Susulan — ${e(teksAturanSusulan(pn))}</span>` : '');
+}
+// ---- dialog tandai / abaikan / batalkan ----
+function arsipDialog(mode){
+  if(!ktBolehTerapkan()) return alert('Hanya Admin / Super Admin yang dapat mengubah penanda nilai.');
+  if(!arsipPenAda) return alert('Tabel arsip_penyesuaian belum ada di database. Jalankan migrasi-v39-abaikan-susulan.sql di Supabase SQL Editor dulu.');
+  const ids = [...arsipPilih]; if(!ids.length) return alert('Centang dulu baris nilai yang akan diubah.');
+  const baris = ids.map(id=>arsipData.find(r=>r.sesi_id===id)).filter(Boolean);
+  const ringkas = baris.slice(0,6).map(r=>`${escapeHtml(r.siswa_nama||'-')} — ${escapeHtml(r.mapel_nama||'')} (${escapeHtml(r.jenis_ujian||'')}, ${r.total_skor==null?'-':Number(r.total_skor)})`).join('<br>') + (baris.length>6 ? `<br>dan ${baris.length-6} lainnya` : '');
+  const judul = { susulan:'Tandai sebagai Susulan', abaikan:'Abaikan Nilai', batal:'Batalkan Tanda' }[mode];
+  let isi;
+  if(mode==='batal') isi = '<p>Penanda <b>Abaikan</b> dan/atau <b>Susulan</b> pada nilai terpilih akan dihapus. Nilai kembali dihitung apa adanya.</p>';
+  else if(mode==='abaikan') isi = `<p>Nilai ini <b>tidak akan dihitung</b> di Leger, Rapor, Peringkat, dan Transkrip, seolah-olah siswa belum mengerjakannya. Nilai asli tetap tersimpan di arsip. Gunakan untuk sesi yang tidak sengaja terbuka atau tidak jadi dikerjakan.</p>
+    <div class="field"><label>Alasan (wajib, min. 10 karakter)</label><textarea id="ard-alasan" rows="3" placeholder="mis. Siswa tidak jadi mengerjakan UH; sesi terbuka tidak sengaja."></textarea></div>`;
+  else isi = `<p>Nilai tetap dihitung, tetapi <b>dibatasi</b> sesuai aturan di bawah (tidak pernah menaikkan nilai). Pelanggaran asli tetap tercatat.</p>
+    <div class="field"><label>Aturan nilai susulan</label><select id="ard-aturan" onchange="document.getElementById('ard-nilai-wrap').style.display = this.value==='kkm' ? 'none' : ''">
+      <option value="kkm">Maksimal sebesar KKM mata pelajaran</option><option value="maks">Maksimal angka tertentu</option><option value="potong">Dipotong sejumlah poin</option></select></div>
+    <div class="field" id="ard-nilai-wrap" style="display:none;"><label>Angka (batas maksimal, atau jumlah poin pemotong)</label><input type="number" id="ard-nilai" min="0" max="100" step="0.5" value="75"></div>
+    <div class="field"><label>Alasan (wajib, min. 10 karakter)</label><textarea id="ard-alasan" rows="3">Ujian susulan: terlambat menerima kartu ujian karena pelanggaran absensi.</textarea></div>`;
+  const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'arsip-dlg';
+  bg.innerHTML = `<div class="modal"><h3 style="margin-top:0;">${judul}</h3><p class="muted"><b>${baris.length}</b> nilai terpilih:<br>${ringkas}</p>${isi}
+    <div class="toolbar" style="margin:0;"><button class="btn gold" id="ard-simpan" onclick="arsipSimpan('${mode}')">Simpan</button><button class="btn outline" onclick="document.getElementById('arsip-dlg').remove()">Batal</button><span id="ard-status" class="muted"></span></div></div>`;
+  document.body.appendChild(bg);
+}
+async function arsipSimpan(mode){
+  const st = document.getElementById('ard-status'), btn = document.getElementById('ard-simpan');
+  const ids = [...arsipPilih], baris = ids.map(id=>arsipData.find(r=>r.sesi_id===id)).filter(Boolean);
+  const alasanEl = document.getElementById('ard-alasan'), alasan = alasanEl ? alasanEl.value.trim() : '';
+  if(mode!=='batal' && alasan.length<10){ st.className='error'; st.textContent='Alasan wajib diisi (minimal 10 karakter).'; return; }
+  let aturan = null, nilai = null;
+  if(mode==='susulan'){
+    aturan = document.getElementById('ard-aturan').value;
+    if(aturan!=='kkm'){ nilai = Number(document.getElementById('ard-nilai').value); if(isNaN(nilai) || nilai<0 || nilai>100){ st.className='error'; st.textContent='Isi angka 0 sampai 100.'; return; } }
+  }
+  btn.disabled = true; st.className='muted'; st.textContent='Menyimpan...';
+  let oleh = ''; try{ const { data } = await supa.auth.getUser(); oleh = (data && data.user && data.user.email) || ''; }catch(e){}
+  const sekarang = new Date().toISOString();
+  try{
+    if(mode==='batal'){
+      const { error } = await supa.from('arsip_penyesuaian').delete().in('sesi_id', ids);
+      if(error) throw error;
+    } else {
+      const payload = baris.map(r=>({ sesi_id:r.sesi_id, siswa_nisn:r.siswa_nisn, siswa_nama:r.siswa_nama, paket_judul:r.paket_judul, mapel_nama:r.mapel_nama, diubah_oleh:oleh, diubah_pada:sekarang,
+        ...(mode==='abaikan' ? { abaikan:true, alasan_abaikan:alasan } : { susulan:true, susulan_aturan:aturan, susulan_nilai:nilai, alasan_susulan:alasan }) }));
+      const { error } = await supa.from('arsip_penyesuaian').upsert(payload, { onConflict:'sesi_id' });
+      if(error) throw error;
+    }
+    document.getElementById('arsip-dlg').remove();
+    arsipPilih = new Set(); dataNilaiSiap = false;   // Leger/Rapor dihitung ulang saat dibuka
+    await loadArsipNilai();
+  }catch(e){ btn.disabled = false; st.className='error'; st.textContent = 'Gagal: '+(/arsip_penyesuaian|relation|does not exist/i.test(e.message||'') ? 'tabel belum ada, jalankan migrasi-v39-abaikan-susulan.sql' : e.message); }
 }
 function eksporArsipNilai(){
   const rows = arsipTersaring();
   if(!rows.length) return alert('Tidak ada data untuk diekspor.');
-  const hdr = ['Nama Siswa','NISN','Paket Ujian','Mata Pelajaran','Jenis','Kelas','Program','Semester','Tahun Ajaran','Nilai','Waktu Selesai','Status Data'];
+  const hdr = ['Nama Siswa','NISN','Paket Ujian','Mata Pelajaran','Jenis','Kelas','Program','Semester','Tahun Ajaran','Nilai','Waktu Selesai','Status Data','Penanda','Nilai Dihitung'];
   const aoa = [hdr, ...rows.map(r=>[r.siswa_nama||'', r.siswa_nisn||'', r.paket_judul||'', r.mapel_nama||'', r.jenis_ujian||'', r.kelas||'', r.program||'', r.semester||'', r.tahun_ajaran||'',
-    r.total_skor==null?'':Number(r.total_skor), r.waktu_selesai ? new Date(r.waktu_selesai).toLocaleString('id-ID') : '', r.sesi_dihapus_pada ? 'Data dihapus (aman di arsip)' : 'Masih aktif'])];
+    r.total_skor==null?'':Number(r.total_skor), r.waktu_selesai ? new Date(r.waktu_selesai).toLocaleString('id-ID') : '', r.sesi_dihapus_pada ? 'Data dihapus (aman di arsip)' : 'Masih aktif', (()=>{ const pn = arsipPen.get(r.sesi_id); return pn ? (pn.abaikan ? 'Diabaikan: '+pn.alasan_abaikan : '')+(pn.susulan ? 'Susulan ('+teksAturanSusulan(pn)+'): '+pn.alasan_susulan : '') : ''; })(), (()=>{ const pn = arsipPen.get(r.sesi_id); if(r.total_skor==null) return ''; if(pn && pn.abaikan) return 'tidak dihitung'; return pn && pn.susulan ? skorSusulan(Number(r.total_skor), pn, ambilKKM(r.program, r.kelas, r.mapel_nama)) : Number(r.total_skor); })()])];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = [22,16,32,26,8,8,10,10,12,8,20,26].map(w=>({ wch:w }));
+  ws['!cols'] = [22,16,32,26,8,8,10,10,12,8,20,26,40,14].map(w=>({ wch:w }));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Arsip Nilai');
   XLSX.writeFile(wb, `arsip-nilai-${new Date().toISOString().slice(0,10)}.xlsx`);
 }
@@ -9958,14 +10094,31 @@ async function toggleRaporMapel(i){
   renderRekapNilai();
 }
 
+// ---------- Penanda Arsip Nilai (v39): Abaikan nilai & Susulan ----------
+// Abaikan : baris arsip tidak ikut perhitungan sama sekali (nilai asli tetap utuh di arsip).
+// Susulan : nilai tetap dihitung, tetapi dibatasi aturan: 'kkm' (maks. KKM mapel), 'maks' (maks. angka tetap), 'potong' (dikurangi N poin). Tidak pernah menaikkan nilai.
+let arsipPenMap = new Map();
+function skorSusulan(asli, pen, kkm){
+  const n = Number(pen.susulan_nilai);
+  if(pen.susulan_aturan==='kkm') return Math.min(asli, kkm);
+  if(pen.susulan_aturan==='maks' && !isNaN(n)) return Math.min(asli, n);
+  if(pen.susulan_aturan==='potong' && !isNaN(n)) return Math.max(0, asli - n);
+  return asli;
+}
+function teksAturanSusulan(pen){
+  if(!pen) return '';
+  if(pen.susulan_aturan==='kkm') return 'maks. KKM';
+  if(pen.susulan_aturan==='maks') return 'maks. '+Number(pen.susulan_nilai);
+  return 'dipotong '+Number(pen.susulan_nilai)+' poin';
+}
 async function siapkanDataNilai(){
   kosongkanCachePel();   // poin pelanggaran dihitung ulang setelah data/pengaturan dimuat
-  const [arsip, manual, cat, peng, tgs, tjw, katr] = await Promise.all([
+  const [arsip, manual, cat, peng, tgs, tjw, katr, penyes] = await Promise.all([
     (async ()=>{
       const kolom = 'siswa_nisn, siswa_nama, paket_id, paket_judul, jenis_ujian, mapel_nama, program, kelas, semester, tahun_ajaran, status, total_skor, waktu_selesai';
-      let r = await ambilSemuaBaris(()=>supa.from('arsip_nilai').select(kolom+', remedial_komponen').order('id'));
+      let r = await ambilSemuaBaris(()=>supa.from('arsip_nilai').select('sesi_id, '+kolom+', remedial_komponen').order('id'));
       // Sebelum migrasi-v15 dijalankan kolom remedial_komponen belum ada: baca tanpa kolom itu.
-      if(r.error && /remedial_komponen/i.test(r.error.message||'')) r = await ambilSemuaBaris(()=>supa.from('arsip_nilai').select(kolom).order('id'));
+      if(r.error && /remedial_komponen/i.test(r.error.message||'')) r = await ambilSemuaBaris(()=>supa.from('arsip_nilai').select('sesi_id, '+kolom).order('id'));
       return r;
     })(),
     ambilSemuaBaris(()=>supa.from('nilai_manual_komponen').select('*').order('id')),
@@ -9973,8 +10126,10 @@ async function siapkanDataNilai(){
     supa.from('pengaturan_nilai').select('*').eq('id','umum').maybeSingle(),
     ambilSemuaBaris(()=>supa.from('tugas').select('id, kelas, program, jurusan, semester, tahun_ajaran, mapel_nama, status, batas_waktu, wajib, nilai_maks').order('id')),
     ambilSemuaBaris(()=>supa.from('tugas_jawaban').select('tugas_id, siswa_nisn, status, skor').order('id')),
-    ambilSemuaBaris(()=>supa.from('katrol_nilai').select('*').order('id'))
+    ambilSemuaBaris(()=>supa.from('katrol_nilai').select('*').order('id')),
+    ambilSemuaBaris(()=>supa.from('arsip_penyesuaian').select('*').order('sesi_id'))
   ]);
+  arsipPenMap = new Map((penyes.error ? [] : (penyes.data||[])).map(x=>[x.sesi_id, x]));   // tabel belum ada (migrasi-v39): tanpa penanda
   dbKatrolTersedia = !katr.error;   // tabel belum ada (migrasi-v29 belum dijalankan): tanpa katrol, tanpa peringatan
   katrolBaris = katr.error ? [] : (katr.data||[]);
   katrolBangunMap();
@@ -10016,7 +10171,7 @@ async function siapkanDataNilai(){
     if(t>0) hadirNilaiMap.set(`${r.siswa_nisn}##${r.tahun_ajaran}##${r.semester}`, Math.round(Number(r.hadir)/t*1000)/10);
   });
 
-  const semua = arsip.data || [];
+  const semua = (arsip.data || []).filter(r=>!(arsipPenMap.get(r.sesi_id) || {}).abaikan);   // nilai yang diabaikan admin tidak dihitung
   remOnlineMap = new Map();
   semua.filter(r=>r.jenis_ujian==='Remedial' && r.status==='dinilai' && r.total_skor!=null && r.siswa_nisn && ['uts','uas'].includes(r.remedial_komponen)).forEach(r=>{
     const n = normSmtTa(r);
@@ -10028,7 +10183,9 @@ async function siapkanDataNilai(){
   nilaiMenunggu = semua.filter(r=>r.status!=='dinilai').length;
   nilaiArsip = semua.filter(r=>r.status==='dinilai' && r.total_skor!=null && r.siswa_nisn).map(r=>{
     const n = normSmtTa(r);
-    return { ...r, smt:n.smt, ta:n.ta, komp:komponenNilai(r.jenis_ujian), skor:Number(r.total_skor) };
+    const asli = Number(r.total_skor), pen = arsipPenMap.get(r.sesi_id);
+    const skor = (pen && pen.susulan) ? skorSusulan(asli, pen, ambilKKM(r.program, r.kelas, r.mapel_nama)) : asli;
+    return { ...r, smt:n.smt, ta:n.ta, komp:komponenNilai(r.jenis_ujian), skor, skorAsli:asli, susulan:!!(pen && pen.susulan) };
   }).filter(r=>r.komp);
   raporSembunyi = new Map();
   try{
