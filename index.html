@@ -1313,12 +1313,15 @@ nav.sidebar.mencari .subjudul{display:none;}
       <p class="muted">Gabungan nilai <b>Ulangan Harian</b>, <b>UTS</b>, <b>UAS</b>, serta <b>Tugas</b> &amp; <b>Praktik</b> (bila diisi) seorang siswa per mata pelajaran,
         lengkap dengan Nilai Akhir dan status KKM. Nilai ujian diambil dari Arsip Nilai (permanen), jadi tetap utuh walau paket ujian sudah dihapus.</p>
       <div class="card">
-        <div class="grid3">
+        <div class="grid3" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
           <div class="field"><label>Kelas</label>
             <select id="rn-kelas" onchange="saringPickerSiswa('rn')">
               <option value="">Semua Kelas</option><option value="VII">Kelas VII</option><option value="VIII">Kelas VIII</option>
               <option value="IX">Kelas IX</option><option value="X">Kelas X</option><option value="XI">Kelas XI</option><option value="XII">Kelas XII</option>
             </select></div>
+          <div class="field"><label>Peminatan (Paket C)</label>
+            <select id="rn-jur" onchange="saringPickerSiswa('rn')" title="Saring siswa kelas XI/XII menurut peminatan; semua rombel IPA atau IPS digabung">
+              <option value="">Semua Peminatan</option><option value="IPA">IPA</option><option value="IPS">IPS</option></select></div>
           <div class="field"><label>Cari Siswa (nama / NISN)</label>
             <input type="text" id="rn-cari" placeholder="Ketik nama atau NISN..." oninput="saringPickerSiswa('rn')" /></div>
           <div class="field"><label>Pilih Siswa</label>
@@ -10340,13 +10343,14 @@ function opsiTahunAjaranNilai(){
 function taBerjalan(){ return `${tahunAjaranSekarang()}/${tahunAjaranSekarang()+1}`; }
 // Opsi "Semua siswa" muncul di dropdown Pilih Siswa begitu sebuah kelas dipilih (Laporan Siswa, Raport Siswa, Transkrip).
 const SEMUA_SISWA = '__SEMUA__';
-function opsiSemuaSiswaHtml(kelas, jumlah){
-  return (kelas && jumlah>0) ? `<option value="${SEMUA_SISWA}">★ Semua siswa Kelas ${esc2(kelas)} (${jumlah} siswa)</option>` : '';
+function opsiSemuaSiswaHtml(kelas, jumlah, jur){
+  return (kelas && jumlah>0) ? `<option value="${SEMUA_SISWA}">★ Semua siswa Kelas ${esc2(kelas)}${jur?' '+esc2(jur):''} (${jumlah} siswa)</option>` : '';
 }
 function daftarPickerSiswa(p){
   const q = document.getElementById(p+'-cari').value.trim().toLowerCase();
   const kelas = document.getElementById(p+'-kelas').value;
-  return daftarSiswaNilai.filter(s=>(!kelas || s.kelasRomawi===kelas) &&
+  const jurEl = document.getElementById(p+'-jur'), jur = jurEl ? jurEl.value : '';   // peminatan IPA/IPS (rombel 1/2/dst digabung)
+  return daftarSiswaNilai.filter(s=>(!kelas || s.kelasRomawi===kelas) && (!jur || jurusanSiswaBU(s)===jur) &&
     (!q || String(s.nama).toLowerCase().includes(q) || String(s.nisn).toLowerCase().includes(q)));
 }
 function saringPickerSiswa(p){
@@ -10354,7 +10358,7 @@ function saringPickerSiswa(p){
   const sel = document.getElementById(p+'-siswa');
   const prev = sel.value;
   const list = daftarPickerSiswa(p);
-  sel.innerHTML = '<option value="">— pilih siswa —</option>' + opsiSemuaSiswaHtml(kelas, list.length) +
+  sel.innerHTML = '<option value="">— pilih siswa —</option>' + opsiSemuaSiswaHtml(kelas, list.length, (document.getElementById(p+'-jur')||{}).value) +
     list.map(s=>`<option value="${esc2(s.nisn)}">${esc2(s.nama)} (${esc2(s.nisn)})${s.nonaktif?' — tidak aktif':''}</option>`).join('');
   if(list.some(s=>s.nisn===prev) || (prev===SEMUA_SISWA && kelas && list.length)) sel.value = prev;
   // Tampilan "Semua siswa" harus ikut berubah saat kelas/pencarian diganti
@@ -11112,7 +11116,7 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
   }catch(e){ catWali = ''; }
   const namaSekolah = String(SEKOLAH.nama_aplikasi || SEKOLAH.nama_lembaga || '').toUpperCase();
   const jabKepala = SEKOLAH.jabatan_kepala || 'Kepala';
-  // Jurusan (IPA/IPS) hanya untuk Paket C kelas XI & XII, diambil dari nama rombel siswa (mis. "12 IPA 1").
+  // Peminatan (IPA/IPS) hanya untuk Paket C kelas XI & XII, diambil dari nama rombel siswa (mis. "12 IPA 1").
   const jurKode = (program==='Paket C' && kelasBerjurusan(kelas) && s) ? jurusanSiswaBU(s) : null;
   const jurRapor = jurKode==='IPA' ? 'IPA (Ilmu Pengetahuan Alam)' : jurKode==='IPS' ? 'IPS (Ilmu Pengetahuan Sosial)' : '';
   // Alamat sekolah dirapikan: spasi ganda, koma/titik di ujung, dan spasi sebelum koma dibuang.
@@ -11144,7 +11148,7 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
       <colgroup><col style="width:116px"><col style="width:10px"><col><col style="width:104px"><col style="width:10px"><col style="width:190px"></colgroup>
       <tr><td>Nama Peserta Didik</td><td>:</td><td><b>${esc2(nama)}</b></td><td>Kelas</td><td>:</td><td>${esc2(kelas)}${KELAS_TERBILANG[kelas]?' ('+KELAS_TERBILANG[kelas]+')':''}</td></tr>
       <tr><td>NISN / NIPD</td><td>:</td><td>${esc2(nisn)}${nipd?' / '+esc2(nipd):''}</td><td>Fase</td><td>:</td><td>${esc2(FASE_KELAS[kelas]||'-')}</td></tr>
-      <tr><td>Sekolah</td><td>:</td><td>${esc2(namaSekolah)}</td>${jurRapor ? `<td>Jurusan</td><td>:</td><td>${esc2(jurRapor)}</td>` : `<td>Semester</td><td>:</td><td>${smt==='Genap'?'II (Dua)':'I (Satu)'}</td>`}</tr>
+      <tr><td>Sekolah</td><td>:</td><td>${esc2(namaSekolah)}</td>${jurRapor ? `<td>Peminatan</td><td>:</td><td>${esc2(jurRapor)}</td>` : `<td>Semester</td><td>:</td><td>${smt==='Genap'?'II (Dua)':'I (Satu)'}</td>`}</tr>
       <tr><td>Alamat</td><td>:</td><td>${esc2(alamatSekolah)}</td>${jurRapor ? `<td>Semester</td><td>:</td><td>${smt==='Genap'?'II (Dua)':'I (Satu)'}</td>` : `<td>Tahun Pelajaran</td><td>:</td><td>${esc2(ta)}</td>`}</tr>
       ${jurRapor ? `<tr><td></td><td></td><td></td><td>Tahun Pelajaran</td><td>:</td><td>${esc2(ta)}</td></tr>` : ''}
     </table>
