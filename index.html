@@ -9879,7 +9879,23 @@ function urPindah(i, nomor){
 function urStandar(){
   if(!urList.length) return;
   const rank = n => { const k = URUTAN_STANDAR_RAPOR.findIndex(p=>new RegExp(p,'i').test(n)); return k<0 ? 999 : k; };
-  urList.sort((a,c)=>rank(a.nama)-rank(c.nama) || String(a.nama).localeCompare(String(c.nama),'id'));
+  if(document.getElementById('ur-program').value === 'Paket C'){
+    // Paket C: Mapel Umum (sampai Bahasa Inggris) -> Peminatan (IPA/IPS) -> mapel lainnya -> Pemberdayaan -> Keterampilan.
+    const NAMA_PEMINATAN = /fisika|kimia|biologi|ekonomi|sosiologi|geografi|matematika\s+(tingkat\s+lanjut|peminatan)|ilmu pengetahuan (alam|sosial)|^ipa$|^ips$/i;
+    const NAMA_UMUM_INTI = /agama|akhlak|budi pekerti|pancasila|kewarganegaraan|ppkn|bahasa indonesia|^matematika|sejarah|bahasa inggris/i;
+    const kelompok = m => {
+      const n = String(m.nama||'');
+      if(/pemberdayaan/i.test(n)) return 3;
+      if(/keterampilan/i.test(n)) return 4;
+      if(m.jurusan || NAMA_PEMINATAN.test(n)) return 1;
+      if(NAMA_UMUM_INTI.test(n) && !/pilihan/i.test(n)) return 0;
+      return 2;
+    };
+    const rankC = n => /pilihan/i.test(n) ? 998 : rank(n);
+    urList.sort((a,c)=>kelompok(a)-kelompok(c) || rankC(a.nama)-rankC(c.nama) || String(a.nama).localeCompare(String(c.nama),'id'));
+  } else {
+    urList.sort((a,c)=>rank(a.nama)-rank(c.nama) || String(a.nama).localeCompare(String(c.nama),'id'));
+  }
   urRender();
 }
 async function urSimpan(){
