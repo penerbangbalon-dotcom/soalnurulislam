@@ -317,7 +317,7 @@ async function daftarRemedialSiswa(nisn) {
   const [pengRows, manualRows, paketRows] = await Promise.all([
     sb('pengaturan_nilai?id=eq.umum&select=kkm,kkm_mapel,remedial').catch(() => []),
     sb(`nilai_manual_komponen?siswa_nisn=eq.${n}&komponen=in.(rem_uh,rem_uts,rem_uas)&select=program,kelas,tahun_ajaran,semester,mapel_nama,komponen,nilai`).catch(() => []),
-    sb(`paket_ujian?jenis_ujian=eq.Remedial&status=eq.siap&diarsipkan=eq.false&select=id,judul,kode_akses,durasi_menit,kelas,program,semester,tahun_ajaran,remedial_komponen,remedial_batas,created_at,mata_pelajaran(nama)&order=created_at.asc`),
+    sb(`paket_ujian?jenis_ujian=eq.Remedial&status=eq.siap&diarsipkan=eq.false&select=id,judul,kode_akses,durasi_menit,kelas,program,semester,tahun_ajaran,remedial_komponen,remedial_batas,created_at,mata_pelajaran(*)&order=created_at.asc`),
   ]);
   const peng = (pengRows && pengRows[0]) || {};
   const kkmUmum = peng.kkm != null ? Number(peng.kkm) : 70;
@@ -538,6 +538,16 @@ async function verifikasiSiswa(nisn, pin, kolomTambahan) {
 // ---------------------------------------------------------------------------
 const KELAS_ANGKA_KE_ROMAWI = { '7': 'VII', '8': 'VIII', '9': 'IX', '10': 'X', '11': 'XI', '12': 'XII' };
 const JENIS_IKUTI = { UTS: 'UTS', UAS: 'UAS' };
+// Jurusan bawaan paket = jurusan mapelnya (kelas XI & XII, mulai Genap 2026/2027).
+// Pengaturan manual di paket_jurusan didahulukan.
+function jurusanMapel(p) {
+  const m = p && p.mata_pelajaran;
+  if (!m || (m.kelas !== 'XI' && m.kelas !== 'XII')) return null;
+  const { smt, ta } = pisahSmtTa(p.semester, p.tahun_ajaran);
+  const berlaku = ta > '2026/2027' || (ta === '2026/2027' && smt === 'Genap');
+  return berlaku ? (m.jurusan || null) : null;
+}
+
 function profilKelasSiswa(siswa) {
   const kelasAsli = String((siswa && siswa.kelas) || '').trim();
   const m = kelasAsli.match(/^(\d+)/);
@@ -558,7 +568,7 @@ async function daftarUjianSiswa(nisn, siswa, jenis) {
     return { profil: prof, ujian: [], pesan: 'Kelas atau program kamu belum terdata untuk ujian online. Hubungi guru, atau gunakan tab Ujian dengan kode akses dari guru.' };
   }
   const n = encodeURIComponent(String(nisn).trim());
-  const paketRows = await sb(`paket_ujian?jenis_ujian=eq.${jns}&status=eq.siap&diarsipkan=eq.false&kelas=eq.${encodeURIComponent(prof.kelas)}&program=eq.${encodeURIComponent(prof.program)}&select=id,judul,kode_akses,durasi_menit,semester,tahun_ajaran,created_at,mata_pelajaran(nama)&order=created_at.asc`);
+  const paketRows = await sb(`paket_ujian?jenis_ujian=eq.${jns}&status=eq.siap&diarsipkan=eq.false&kelas=eq.${encodeURIComponent(prof.kelas)}&program=eq.${encodeURIComponent(prof.program)}&select=id,judul,kode_akses,durasi_menit,semester,tahun_ajaran,created_at,mata_pelajaran(*)&order=created_at.asc`);
   const paket = paketRows || [];
   if (!paket.length) return { profil: prof, ujian: [] };
   const ids = paket.map((p) => p.id).join(',');
@@ -575,7 +585,7 @@ async function daftarUjianSiswa(nisn, siswa, jenis) {
   const hasil = [];
   const cacheHadir = {};
   for (const p of paket) {
-    const jur = jurPaket.get(p.id);
+    const jur = jurPaket.get(p.id) || jurusanMapel(p);
     if (jur && prof.jurusan && jur !== prof.jurusan) continue;   // paket khusus jurusan lain
     if (tidakWajib.has(p.id)) continue;                          // guru menandai siswa ini tidak wajib
     const sesi = sesiPaket.get(p.id);
@@ -685,7 +695,7 @@ async function hitungSyaratRapor({ ta, smt, siswaList }) {
   let paket = [];
   const jur = new Map(), peng = new Map(), sesiSelesai = new Set();
   if (cfg.ujian.aktif && cfg.ujian.jenis.length) {
-    const semuaPaket = await sbSemua('paket_ujian?status=in.(siap,ditutup)&select=id,judul,jenis_ujian,kelas,program,semester,tahun_ajaran,mata_pelajaran(nama)', 'id');
+    const semuaPaket = await sbSemua('paket_ujian?status=in.(siap,ditutup)&select=id,judul,jenis_ujian,kelas,program,semester,tahun_ajaran,mata_pelajaran(*)', 'id');
     paket = semuaPaket.filter((p) => {
       if (!cfg.ujian.jenis.includes(p.jenis_ujian) || !kelasProg.has(`${p.program}|${p.kelas}`)) return false;
       const n = pisahSmtTa(p.semester, p.tahun_ajaran);
@@ -705,6 +715,9 @@ async function hitungSyaratRapor({ ta, smt, siswaList }) {
       }
     }
   }
+
+  // Paket tanpa pengaturan manual mengikuti jurusan mapelnya.
+  paket.forEach((p) => { const j = !jur.get(p.id) && jurusanMapel(p); if (j) jur.set(p.id, j); });
 
   // ---------- TUGAS ----------
   let tugas = [];
@@ -816,7 +829,11 @@ async function cekSasaranPaket(nisn, paket) {
   const r = await sb(`students?nisn=eq.${encodeURIComponent(String(nisn).trim())}&select=kelas,program`);
   const prof = profilKelasSiswa(r && r[0]);
   const jur = await sb(`paket_jurusan?paket_ujian_id=eq.${paket.id}&select=jurusan`).catch(() => []);
-  const j = jur && jur[0] && jur[0].jurusan;
+  let j = jur && jur[0] && jur[0].jurusan;
+  if (!j) {
+    const pm = await sb(`paket_ujian?id=eq.${paket.id}&select=semester,tahun_ajaran,mata_pelajaran(*)`).catch(() => []);
+    j = jurusanMapel(pm && pm[0]);
+  }
   const ok = prof.program === paket.program && (!paket.kelas || paket.kelas === 'SEMUA' || prof.kelas === paket.kelas) && !(j && prof.jurusan && j !== prof.jurusan);
   return ok ? { ok: true } : { ok: false, pesan: 'Kode akses ini bukan untuk kelas/program kamu. Hubungi guru.' };
 }

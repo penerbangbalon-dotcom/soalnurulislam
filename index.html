@@ -8738,7 +8738,7 @@ async function loadBelumUjian(){
     const [siswa, rPaket, rSesi] = await Promise.all([
       ambilSemuaSiswaAbsensi(),
       ambilSemuaBaris(()=>supa.from('paket_ujian')
-        .select('id, judul, jenis_ujian, kelas, program, semester, tahun_ajaran, durasi_menit, status, mata_pelajaran(nama)')
+        .select('id, judul, jenis_ujian, kelas, program, semester, tahun_ajaran, durasi_menit, status, mata_pelajaran(*)')
         .eq('diarsipkan', false).in('status', ['siap','ditutup']).order('id')),
       ambilSemuaBaris(()=>supa.from('sesi_ujian')
         .select('id, paket_ujian_id, siswa_nisn, status, total_skor, waktu_mulai').order('id'))
@@ -8774,9 +8774,13 @@ function jurusanSiswaBU(s){
   const m = String(s.kelasAsli||'').match(/\b(IPA|IPS)\b/i);
   return m ? m[1].toUpperCase() : null;
 }
+// XI & XII mulai Genap 2026/2027: jurusan mapel, dipakai bila paket tidak diatur manual.
+const kelasBerjurusan = kelas => kelas==='XI' || kelas==='XII';
+const jurusanMapelPaket = p => p.mata_pelajaran && kelasBerjurusan(p.mata_pelajaran.kelas)
+  && (p.tahun_ajaran > '2026/2027' || (p.tahun_ajaran === '2026/2027' && p.semester === 'Genap')) ? (p.mata_pelajaran.jurusan || null) : null;
 function statusSelBU(p, siswa){
   const nisn = siswa.nisn;
-  const jur = bu.jur.get(p.id);
+  const jur = bu.jur.get(p.id) || jurusanMapelPaket(p);
   if(jur){ const js = jurusanSiswaBU(siswa); if(js && js!==jur) return { k:'na' }; }
   const s = bu.sesi.get(p.id+'|'+nisn);
   if(!s){
@@ -8943,7 +8947,7 @@ function renderBelumUjian(){
         ${kembar.get([p.mata_pelajaran?.nama,p.jenis_ujian,p.semester].join('|'))>1 ? `<div style="font-weight:400;font-size:11px;color:#555;">${escapeHtml(p.judul||'')}</div>` : ''}
         <div class="muted" style="font-weight:400;">${escapeHtml(p.jenis_ujian)}${p.semester?' · '+escapeHtml(p.semester):''}${p.status==='ditutup'?' · <span style="color:#8A2E1E;">ditutup</span>':''}</div>
         ${bu.fitur && g.program==='Paket C' ? `<select data-id="${escapeHtml(p.id)}" onchange="ubahJurusanBU(this)" style="font-size:11px;padding:1px 2px;margin:2px 0;" title="Atur paket ini berlaku untuk siapa">
-          <option value="">Semua jurusan</option><option value="IPA" ${bu.jur.get(p.id)==='IPA'?'selected':''}>Khusus IPA</option><option value="IPS" ${bu.jur.get(p.id)==='IPS'?'selected':''}>Khusus IPS</option></select><br>` : ''}
+          <option value="">${jurusanMapelPaket(p) ? 'Ikut mapel ('+jurusanMapelPaket(p)+')' : 'Semua jurusan'}</option><option value="IPA" ${bu.jur.get(p.id)==='IPA'?'selected':''}>Khusus IPA</option><option value="IPS" ${bu.jur.get(p.id)==='IPS'?'selected':''}>Khusus IPS</option></select><br>` : ''}
         <a href="#" class="muted" style="font-size:11px;font-weight:400;" data-id="${escapeHtml(p.id)}" onclick="bukaPaketDariBU(this.dataset.id);return false;">Buka paket</a>
       </th>`).join('')}<th style="min-width:260px;text-align:left;">Ringkasan</th><th></th></tr>`;
     const body = g.tampil.map(r=>`<tr class="${(r.belum||r.macet||r.susulan)?'bu-perlu':''}">
@@ -10866,10 +10870,18 @@ function renderRekapNilai(){
 }
 // ---------- CETAK RAPOR SEMESTER (satu siswa, satu semester) ----------
 // Peringkat memakai rata-rata Nilai Akhir (NA) semua siswa pada kelas/jenjang/semester yang sama.
+// Peringkat kelas XI & XII dihitung terpisah per jurusan (IPA / IPS); kelas lain satu kelompok.
+function jurusanPeringkat(nisn, kelas, ta){
+  if(!kelasBerjurusan(kelas) || ta < '2026/2027') return '';
+  const s = daftarSiswaNilai.find(x=>x.nisn===nisn);
+  return (s && jurusanSiswaBU(s)) || '';
+}
 function peringkatRaporSemester(nisn, ta, smt, kelas, program){
   const set = new Set(nilaiArsip.filter(r=>r.ta===ta && r.smt===smt && r.kelas===kelas && r.program===program).map(r=>r.siswa_nisn));
   const daftar = [];
+  const jurTarget = jurusanPeringkat(nisn, kelas, ta);
   set.forEach(n=>{
+    if(jurusanPeringkat(n, kelas, ta)!==jurTarget) return;
     const nas = susunNilaiSiswa(n, ta, smt).filter(r=>r.kelas===kelas && r.program===program).map(r=>r.na).filter(x=>x!=null);
     if(nas.length) daftar.push({ nisn:n, rata:rataRata(nas) });
   });
@@ -11569,7 +11581,9 @@ function bangunLeger(){
     return { ...s, nilai, jumlah: nas.length ? nas.reduce((x,y)=>x+y,0) : null, rata: rataRata(nas), belumTuntas: nilai.filter(n=>n.tuntas===false).length, catatan };
   });
   const urut = baris.filter(x=>x.rata!=null).sort((x,y)=>y.rata-x.rata);
-  urut.forEach((x,i)=>{ x.peringkat = (i>0 && Math.abs(urut[i-1].rata-x.rata)<1e-9) ? urut[i-1].peringkat : i+1; });
+  const kelompok = new Map();
+  urut.forEach(x=>{ const k = jurusanPeringkat(x.nisn, kelas, ta); if(!kelompok.has(k)) kelompok.set(k, []); kelompok.get(k).push(x); });
+  kelompok.forEach(g=>g.forEach((x,i)=>{ x.peringkat = (i>0 && Math.abs(g[i-1].rata-x.rata)<1e-9) ? g[i-1].peringkat : i+1; }));
   return { program, kelas, ta, smt, mapel, mapelFilter, kkmMapel, kolom, baris, jumlahRows: rows.length + manualKelas.length };
 }
 let legerAktif = null;
@@ -11655,7 +11669,7 @@ function unduhLeger(){
     ['KKM','Kriteria Ketuntasan Minimal per mata pelajaran (baris KKM di bawah judul mapel). NA di bawah KKM = belum tuntas.'],
     ['Sikap','A = Sangat Baik, B = Baik, C = Cukup, D = Kurang. H/S/I/A = jumlah Hadir/Sakit/Izin/Alpa semester ini.'],
     ['Sel kosong','Belum ada nilai final (belum ujian, atau essay belum selesai dikoreksi).'],
-    ['Peringkat','Berdasarkan rata-rata Nilai Akhir dalam kelas (nilai sama = peringkat sama).'],
+    ['Peringkat','Berdasarkan rata-rata Nilai Akhir dalam kelas; kelas XI & XII dipisah per jurusan (nilai sama = peringkat sama).'],
     ['Catatan','Leger ini acuan pengisian rapor; periksa kembali sebelum dipakai resmi.']
   ]);
   ket['!cols'] = [{wch:14},{wch:110}];
