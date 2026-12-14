@@ -10927,8 +10927,10 @@ const CSS_RAPOR = `
       .rp-kepala img{position:absolute;left:0;top:50%;transform:translateY(-50%);height:68px;width:auto;}
       .rp-judul{text-align:center;font-weight:bold;font-size:14px;line-height:1.35;margin:0;}
       table.rp-info{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:12px;}
-      table.rp-info td{padding:2px 4px;vertical-align:top;}
-      table.rp-info td:nth-child(1),table.rp-info td:nth-child(3){white-space:nowrap;}
+      table.rp-info{table-layout:fixed;}
+      table.rp-info td{padding:2px 3px;vertical-align:top;overflow-wrap:break-word;}
+      table.rp-info td:nth-child(1),table.rp-info td:nth-child(4){white-space:nowrap;}
+      table.rp-info td:nth-child(2),table.rp-info td:nth-child(5){padding-left:0;padding-right:0;text-align:center;}
       table.rp-nilai{width:100%;border-collapse:collapse;font-size:11.5px;}
       table.rp-nilai th,table.rp-nilai td{border:1px solid #000;padding:4px 6px;vertical-align:top;}
       table.rp-nilai th{background:#e9e9e9;text-align:center;}
@@ -11094,6 +11096,11 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
   }catch(e){ catWali = ''; }
   const namaSekolah = String(SEKOLAH.nama_aplikasi || SEKOLAH.nama_lembaga || '').toUpperCase();
   const jabKepala = SEKOLAH.jabatan_kepala || 'Kepala';
+  // Jurusan (IPA/IPS) hanya untuk Paket C kelas XI & XII, diambil dari nama rombel siswa (mis. "12 IPA 1").
+  const jurKode = (program==='Paket C' && kelasBerjurusan(kelas) && s) ? jurusanSiswaBU(s) : null;
+  const jurRapor = jurKode==='IPA' ? 'IPA (Ilmu Pengetahuan Alam)' : jurKode==='IPS' ? 'IPS (Ilmu Pengetahuan Sosial)' : '';
+  // Alamat sekolah dirapikan: spasi ganda, koma/titik di ujung, dan spasi sebelum koma dibuang.
+  const alamatSekolah = String(SEKOLAH.alamat||'').replace(/\s+/g,' ').replace(/\s+,/g,',').replace(/[,\s.]+$/,'').trim() || '-';
   // Semua jenjang: pembagian halaman dihitung dari panjang teks, lalu baris halaman 1 diregangkan lewat CSS sampai penuh.
   const BATAS_HAL1 = 730;   // perkiraan tinggi (px) untuk baris mapel di halaman 1
   const teks = rows.map((r,i)=>String(capaian[i]||''));
@@ -11118,11 +11125,12 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
     <div class="rp-kepala"><img src="${escapeHtml(logoSekolah())}" alt="Logo">
       <div class="rp-judul">LAPORAN HASIL BELAJAR<br>(RAPOR)<br>${esc2('PROGRAM '+String(program).toUpperCase())}</div></div>
     <table class="rp-info">
-      <colgroup><col style="width:128px"><col><col style="width:122px"><col style="width:132px"></colgroup>
-      <tr><td>Nama Peserta Didik</td><td><b>: ${esc2(nama)}</b></td><td>Kelas</td><td>: ${esc2(kelas)}${KELAS_TERBILANG[kelas]?' ('+KELAS_TERBILANG[kelas]+')':''}</td></tr>
-      <tr><td>NISN / NIPD</td><td>: ${esc2(nisn)}${nipd?' / '+esc2(nipd):''}</td><td>Fase</td><td>: ${esc2(FASE_KELAS[kelas]||'-')}</td></tr>
-      <tr><td>Sekolah</td><td>: ${esc2(namaSekolah)}</td><td>Semester</td><td>: ${smt==='Genap'?'II (Dua)':'I (Satu)'}</td></tr>
-      <tr><td>Alamat</td><td>: ${esc2(SEKOLAH.alamat||'-')}</td><td>Tahun Pelajaran</td><td>: ${esc2(ta)}</td></tr>
+      <colgroup><col style="width:116px"><col style="width:10px"><col><col style="width:104px"><col style="width:10px"><col style="width:190px"></colgroup>
+      <tr><td>Nama Peserta Didik</td><td>:</td><td><b>${esc2(nama)}</b></td><td>Kelas</td><td>:</td><td>${esc2(kelas)}${KELAS_TERBILANG[kelas]?' ('+KELAS_TERBILANG[kelas]+')':''}</td></tr>
+      <tr><td>NISN / NIPD</td><td>:</td><td>${esc2(nisn)}${nipd?' / '+esc2(nipd):''}</td><td>Fase</td><td>:</td><td>${esc2(FASE_KELAS[kelas]||'-')}</td></tr>
+      <tr><td>Sekolah</td><td>:</td><td>${esc2(namaSekolah)}</td>${jurRapor ? `<td>Jurusan</td><td>:</td><td>${esc2(jurRapor)}</td>` : `<td>Semester</td><td>:</td><td>${smt==='Genap'?'II (Dua)':'I (Satu)'}</td>`}</tr>
+      <tr><td>Alamat</td><td>:</td><td>${esc2(alamatSekolah)}</td>${jurRapor ? `<td>Semester</td><td>:</td><td>${smt==='Genap'?'II (Dua)':'I (Satu)'}</td>` : `<td>Tahun Pelajaran</td><td>:</td><td>${esc2(ta)}</td>`}</tr>
+      ${jurRapor ? `<tr><td></td><td></td><td></td><td>Tahun Pelajaran</td><td>:</td><td>${esc2(ta)}</td></tr>` : ''}
     </table>
     <div class="rp-isi">${tabelMapelRapor(rows.map((r,i)=>({r,i})).filter(x=>!diHalaman2(x.r)))}</div>
     </div>
