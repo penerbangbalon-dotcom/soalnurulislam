@@ -10079,10 +10079,19 @@ let catatanBaris = [];
 //   tampil, kecuali mapel yang BELUM ada nilainya dan di luar jurusan siswa (otomatis tidak tampil).
 let raporSembunyi = new Map(), rnAksiRef = [];
 const kunciSembunyi = (nisn, r) => [nisn, r.ta, r.smt, r.program, r.kelas, String(r.mapel).trim().toLowerCase()].join('##');
+// XI & XII mulai 2026/2027: mapel jurusan lain tidak dicetak di rapor, walaupun sudah bernilai. Nilainya tetap tersimpan.
+function mapelJurusanLain(nisn, r){
+  if(!kelasBerjurusan(r.kelas) || r.ta < '2026/2027') return false;
+  const s = daftarSiswaNilai.find(x=>x.nisn===nisn), jur = s ? jurusanSiswaBU(s) : null;
+  if(!jur) return false;
+  const n = String(r.mapel).trim().toLowerCase();
+  const sama = (currentMapelList||[]).filter(m=>m.program===r.program && m.kelas===r.kelas && String(m.nama).trim().toLowerCase()===n);
+  return sama.length>0 && sama.every(m=>m.jurusan && m.jurusan!==jur);
+}
 function tampilDiRapor(nisn, r){
   const k = kunciSembunyi(nisn, r);
   if(raporSembunyi.has(k)) return !raporSembunyi.get(k);
-  return !(r.kosong && r.jurLain) && !mapelDisembunyikanKelas(r);
+  return !(r.kosong && r.jurLain) && !mapelJurusanLain(nisn, r) && !mapelDisembunyikanKelas(r);
 }
 // Urutan mapel pada rapor mengikuti menu "Urutan Mapel Rapor" (kolom mata_pelajaran.urutan_rapor); yang belum diatur di bawah, urut abjad.
 function urutanMapelRapor(program, kelas, nama){
@@ -10126,7 +10135,7 @@ async function toggleRaporMapel(i){
   const a = rnAksiRef[i]; if(!a) return;
   const k = kunciSembunyi(a.nisn, a);
   const baru = !tampilDiRapor(a.nisn, a);              // true = tampil
-  const bawaan = !(a.kosong && a.jurLain) && !mapelDisembunyikanKelas(a);              // aturan bawaan tanpa entri
+  const bawaan = !(a.kosong && a.jurLain) && !mapelJurusanLain(a.nisn, a) && !mapelDisembunyikanKelas(a);              // aturan bawaan tanpa entri
   let error;
   if(baru === bawaan){
     ({ error } = await supa.from('rapor_mapel_sembunyi').delete()
@@ -10882,7 +10891,7 @@ function peringkatRaporSemester(nisn, ta, smt, kelas, program){
   const jurTarget = jurusanPeringkat(nisn, kelas, ta);
   set.forEach(n=>{
     if(jurusanPeringkat(n, kelas, ta)!==jurTarget) return;
-    const nas = susunNilaiSiswa(n, ta, smt).filter(r=>r.kelas===kelas && r.program===program).map(r=>r.na).filter(x=>x!=null);
+    const nas = susunNilaiSiswa(n, ta, smt).filter(r=>r.kelas===kelas && r.program===program && !mapelJurusanLain(n, r)).map(r=>r.na).filter(x=>x!=null);
     if(nas.length) daftar.push({ nisn:n, rata:rataRata(nas) });
   });
   daftar.sort((a,b)=>b.rata-a.rata);
@@ -11576,9 +11585,10 @@ function bangunLeger(){
       const h = hitungMapel(perSiswaMapel.get(s.nisn+'||'+m) || [], manEfektif(`${s.nisn}##${[ta, smt, kelas, program, m].join('||')}`), kkmMapel[j], katEfektif(`${s.nisn}##${[ta, smt, kelas, program, m].join('||')}`), mapelNonUjian(m));
       return { ...h, kkm:kkmMapel[j], tuntas: h.na==null ? null : h.na>=kkmMapel[j] };
     });
-    const nas = nilai.map(n=>n.na).filter(x=>x!=null);
+    const dihitung = mapelFilter ? nilai : nilai.filter((_,j)=>!mapelJurusanLain(s.nisn, { program, kelas, ta, mapel:mapel[j] }));
+    const nas = dihitung.map(n=>n.na).filter(x=>x!=null);
     const catatan = catatanMap.get(`${s.nisn}##${ta}##${smt}`) || null;
-    return { ...s, nilai, jumlah: nas.length ? nas.reduce((x,y)=>x+y,0) : null, rata: rataRata(nas), belumTuntas: nilai.filter(n=>n.tuntas===false).length, catatan };
+    return { ...s, nilai, jumlah: nas.length ? nas.reduce((x,y)=>x+y,0) : null, rata: rataRata(nas), belumTuntas: dihitung.filter(n=>n.tuntas===false).length, catatan };
   });
   const urut = baris.filter(x=>x.rata!=null).sort((x,y)=>y.rata-x.rata);
   const kelompok = new Map();
