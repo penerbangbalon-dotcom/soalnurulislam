@@ -1555,7 +1555,16 @@ nav.sidebar.mencari .subjudul{display:none;}
           <div class="field"><label>Pilih Siswa <span class="muted" id="cr-jumlah"></span></label>
             <select id="cr-siswa" onchange="crPilih()"><option value="">— pilih siswa —</option></select></div>
         </div>
+        <div style="border:1px solid #dbe2ee;border-radius:10px;padding:10px;margin-bottom:12px;">
+          <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
+            <label style="display:flex;gap:6px;align-items:center;margin:0;cursor:pointer;"><input type="checkbox" id="cr-semua" style="width:auto;margin:0;" onchange="crCentangSemua(this.checked)"><b>Pilih semua siswa (sesuai filter)</b></label>
+            <span class="muted" id="cr-terpilih"></span>
+            <button class="btn outline" style="padding:4px 10px;margin-left:auto;" onclick="crKosongkanPilihan()">Kosongkan pilihan</button>
+          </div>
+          <div id="cr-daftar" style="max-height:220px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:2px 12px;"></div>
+        </div>
         <div class="toolbar" style="margin:0;">
+          <button class="btn gold" id="cr-btn-pilih" onclick="crCetakTerpilih()" disabled>🖨 Cetak Terpilih</button>
           <button class="btn gold" onclick="crCetak()">🖨 Cetak Cover Rapor</button>
           <button class="btn gold" onclick="crCetakSemua()" title="Cetak semua siswa sesuai Program/Kelas/pencarian yang dipilih">🖨 Cetak Semua (terfilter)</button>
           <button class="btn outline" onclick="crEdit('sekolah')">✎ Edit Identitas Sekolah</button>
@@ -11489,8 +11498,26 @@ function crSaringDaftar(){
   sel.innerHTML = '<option value="">— pilih siswa —</option>' + list.map(s=>`<option value="${esc2(s.nisn)}">${esc2(s.nama)} (${esc2(s.nisn)}) — ${esc2(s.kelas||'')}</option>`).join('');
   if(list.some(s=>s.nisn===prev)) sel.value = prev; else crSiswa = null;
   crEl('cr-jumlah').textContent = list.length + ' siswa aktif';
+  crRenderDaftar();
   crPilih(true);
 }
+// ---------- Checklist siswa (pilihan tetap tersimpan saat filter diganti) ----------
+const crPilihan = new Set();
+function crRenderDaftar(){
+  crEl('cr-daftar').innerHTML = crDaftarTersaring().map(s=>`<label style="display:flex;gap:6px;align-items:center;margin:0;padding:3px 0;cursor:pointer;font-weight:normal;"><input type="checkbox" style="width:auto;margin:0;flex:none;" value="${esc2(s.nisn)}" ${crPilihan.has(s.nisn)?'checked':''} onchange="crCentang(this.value,this.checked)"><span>${esc2(s.nama)} <span class="muted">${esc2(s.kelas||'')}</span></span></label>`).join('') || '<span class="muted">Tidak ada siswa pada filter ini.</span>';
+  crHitungPilihan();
+}
+function crHitungPilihan(){
+  const tampil = crDaftarTersaring(), n = tampil.filter(s=>crPilihan.has(s.nisn)).length, total = crList.filter(s=>crPilihan.has(s.nisn)).length;
+  const semua = crEl('cr-semua');
+  semua.checked = !!tampil.length && n===tampil.length;
+  semua.indeterminate = n>0 && n<tampil.length;
+  crEl('cr-terpilih').textContent = total ? `${total} siswa terpilih` + (total>n ? ` (${total-n} di luar filter ini)` : '') : 'belum ada yang dipilih';
+  crEl('cr-btn-pilih').disabled = !total;
+}
+function crCentang(nisn, ya){ if(ya) crPilihan.add(nisn); else crPilihan.delete(nisn); crHitungPilihan(); }
+function crCentangSemua(ya){ crDaftarTersaring().forEach(s=>ya ? crPilihan.add(s.nisn) : crPilihan.delete(s.nisn)); crRenderDaftar(); }
+function crKosongkanPilihan(){ crPilihan.clear(); crRenderDaftar(); }
 async function crAmbilExtra(nisns){
   const peta = new Map(); if(!crTabelAda || !nisns.length) return peta;
   for(let i=0;i<nisns.length;i+=100){
@@ -11635,8 +11662,13 @@ async function crCetak(){
   const win = await bukaJendelaCetak(); if(!win) return;
   win.document.open(); win.document.write(crDokumen(crHtmlCover(crSiswa,crExtra)+crHtmlSekolah()+crHtmlSiswa(crSiswa,crExtra,ttd), 'Cover Rapor - '+crSiswa.nama)); win.document.close();
 }
-async function crCetakSemua(){
-  const list = crDaftarTersaring(); if(!list.length) return alert('Tidak ada siswa pada filter ini.');
+function crCetakTerpilih(){
+  const list = crList.filter(s=>crPilihan.has(s.nisn));
+  if(!list.length) return alert('Centang minimal satu siswa.');
+  return crCetakSemua(list);
+}
+async function crCetakSemua(daftar){
+  const list = daftar || crDaftarTersaring(); if(!list.length) return alert('Tidak ada siswa pada filter ini.');
   if(!confirm(`Cetak cover rapor ${list.length} siswa (cover, identitas sekolah, identitas peserta didik per siswa)?`)) return;
   const ttd = await ambilTtd('kepala_pkbm','');
   const win = await bukaJendelaCetak(); if(!win) return;
