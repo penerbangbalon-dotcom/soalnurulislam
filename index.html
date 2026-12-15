@@ -2325,8 +2325,11 @@ nav.sidebar.mencari .subjudul{display:none;}
     <div class="toolbar" style="margin-bottom:10px;">
       <select id="kol-soal" onchange="kolPindah(this.value)" style="max-width:260px;"></select>
       <label style="display:inline-flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" id="kol-sembunyi" style="width:auto;" onchange="kolRender()"> Sembunyikan yang sudah dinilai</label>
-      <button class="btn outline" style="padding:5px 10px;" onclick="kolIsiKosong('penuh')">Kosong &rarr; nilai penuh</button>
-      <button class="btn outline" style="padding:5px 10px;" onclick="kolIsiKosong('nol')">Tidak dijawab &rarr; 0</button>
+      <span class="muted" style="font-size:13px;">Isi yang kosong dengan:</span>
+      <button class="btn outline" style="padding:5px 14px;" onclick="kolIsiKosong(0)">0</button>
+      <button class="btn outline" style="padding:5px 14px;" onclick="kolIsiKosong(0.5)">0.5</button>
+      <button class="btn outline" style="padding:5px 14px;" onclick="kolIsiKosong(1)">1</button>
+      <button class="btn outline" style="padding:5px 10px;" onclick="kolIsiKosong('nol')" title="Hanya siswa yang tidak menjawab diberi 0">Tidak dijawab &rarr; 0</button>
     </div>
     <div id="kol-soal-box"></div>
     <div class="muted" id="kol-progres" style="margin:8px 0;"></div>
@@ -7830,14 +7833,26 @@ function kolRender(){
     const s = kolCtx.nama.get(j.sesi_ujian_id)||{}, jwb = (j.jawaban||'').toString().trim();
     return `<tr class="${j.skor==null?'':''}"><td>${n+1}</td><td><b>${escapeHtml(s.siswa_nama||'-')}</b><br><span class="muted">${escapeHtml(s.siswa_nisn||'')}</span></td>
       <td style="white-space:pre-wrap;">${jwb?escapeHtml(jwb):'<i class="muted">(tidak dijawab)</i>'}</td>
-      <td><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><input type="number" id="kol-skor-${j.id}" min="0" max="${maks}" step="0.5" value="${j.skor!=null?j.skor:''}" style="width:80px;" oninput="kolProgres()" /><span class="muted">/ ${maks}</span>
-        <button class="btn outline" style="padding:2px 8px;" onclick="kolSet('${j.id}',${maks})">Penuh</button>
-        <button class="btn outline" style="padding:2px 8px;" onclick="kolSet('${j.id}',0)">0</button></div></td></tr>`;
+      <td><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><input type="number" id="kol-skor-${j.id}" min="0" max="${maks}" step="0.5" value="${j.skor!=null?j.skor:''}" style="width:80px;" oninput="kolProgres();kolTandai('${j.id}')" /><span class="muted">/ ${maks}</span>
+        ${kolOpsiAngka(maks).map(v=>`<button class="btn outline kol-pil-${j.id}" data-skor="${v}" style="padding:2px 10px;min-width:34px;" onclick="kolSet('${j.id}',${v})">${v}</button>`).join('')}</div></td></tr>`;
   }).join('') || '<tr><td colspan="4" class="muted">Semua jawaban soal ini sudah dinilai.</td></tr>';
   document.getElementById('kol-simpan-lanjut').disabled = kolCtx.idx >= kolCtx.soalIds.length-1;
+  tampil.forEach(j=>kolTandai(j.id));
   kolProgres();
 }
-function kolSet(id, v){ document.getElementById('kol-skor-'+id).value = v; kolProgres(); }
+// Pilihan skor berupa angka saja: 0, 0.5, 1 (yang melebihi skor maksimal soal tidak ditampilkan; bila skor maks > 1, angka maksimalnya ikut ditampilkan).
+function kolOpsiAngka(maks){
+  const o = [0, 0.5, 1].filter(v=>v<=maks);
+  if(maks>1 && !o.includes(maks)) o.push(maks);
+  return o;
+}
+// Tombol angka yang sesuai dengan isi kolom skor diberi warna penuh.
+function kolTandai(id){
+  const el = document.getElementById('kol-skor-'+id); if(!el) return;
+  const v = el.value==='' ? null : parseFloat(el.value);
+  document.querySelectorAll('.kol-pil-'+id).forEach(b=>{ b.className = 'btn kol-pil-'+id + ((v!==null && Number(b.dataset.skor)===v) ? '' : ' outline'); });
+}
+function kolSet(id, v){ document.getElementById('kol-skor-'+id).value = v; kolTandai(id); kolProgres(); }
 function kolProgres(){
   if(!kolCtx) return;
   const baris = kolBarisSoal();
@@ -7850,7 +7865,8 @@ function kolIsiKosong(mode){
   kolBarisSoal().forEach(j=>{
     const el = document.getElementById('kol-skor-'+j.id); if(!el || el.value!=='') return;
     const kosong = !(j.jawaban||'').toString().trim();
-    if(mode==='penuh') el.value = maks; else if(kosong) el.value = 0;
+    if(typeof mode==='number') el.value = Math.min(mode, maks); else if(kosong) el.value = 0;
+    kolTandai(j.id);
   });
   kolProgres();
 }
