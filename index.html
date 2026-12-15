@@ -8554,10 +8554,7 @@ async function simpanTtdKepala(){
   const nama = document.getElementById('ttd-kepala-nama').value.trim();
   const tinggi_px = parseInt(document.getElementById('ttd-kepala-ukuran').value, 10) || 90;
   if(!nama) return alert('Nama Kepala PKBM wajib diisi.');
-  if(!ttdSementara.kepala){
-    const existing = await ambilTtd('kepala_pkbm', '');
-    if(!existing || !existing.ttd_base64) return alert('Unggah foto tanda tangan (JPG/PNG) terlebih dahulu.');
-  }
+  // Foto tanda tangan boleh menyusul (nama tetap tersimpan; cetakan memberi garis kosong).
   const payload = { jenis:'kepala_pkbm', kelas:'', nama, tinggi_px, updated_at:new Date().toISOString() };
   if(ttdSementara.kepala) payload.ttd_base64 = ttdSementara.kepala;
   const { error } = await upsertTtdDenganNip(payload, document.getElementById('ttd-kepala-nip').value);
@@ -8572,10 +8569,7 @@ async function simpanTtdWali(){
   const tinggi_px = parseInt(document.getElementById('ttd-wali-ukuran').value, 10) || 90;
   if(!kelas) return alert('Pilih kelas terlebih dahulu.');
   if(!nama) return alert('Nama Wali Kelas wajib diisi.');
-  if(!ttdSementara.wali){
-    const existing = await ambilTtd('wali_kelas', kelas);
-    if(!existing || !existing.ttd_base64) return alert('Unggah foto tanda tangan (JPG/PNG) terlebih dahulu.');
-  }
+  // Foto tanda tangan boleh menyusul: tanpa foto, nama (dan NIP) tetap tersimpan dan tercetak dengan garis kosong untuk tanda tangan basah.
   const payload = { jenis:'wali_kelas', kelas, nama, tinggi_px, updated_at:new Date().toISOString() };
   if(ttdSementara.wali) payload.ttd_base64 = ttdSementara.wali;
   const { error } = await upsertTtdDenganNip(payload, document.getElementById('ttd-wali-nip').value);
@@ -8583,7 +8577,8 @@ async function simpanTtdWali(){
   ttdSementara.wali = null;
   document.getElementById('ttd-wali-prev').innerHTML = '';
   waliTtdCache.clear();
-  alert(`Tanda tangan Wali Kelas ${kelas} tersimpan.`);
+  const tersimpan = await ambilTtd('wali_kelas', kelas);
+  alert(tersimpan && tersimpan.ttd_base64 ? `Tanda tangan Wali Kelas ${kelas} tersimpan.` : `Data Wali Kelas ${kelas} tersimpan. Foto tanda tangan belum ada, jadi di cetakan tampil garis kosong untuk tanda tangan basah.`);
   muatDaftarWaliTtd();
 }
 
