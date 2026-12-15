@@ -1485,6 +1485,8 @@ nav.sidebar.mencari .subjudul{display:none;}
           <li><b>Satu kelompok, satu rumus.</b> Rumus berlaku bagi semua siswa. Pengecualian dapat diketik di kolom "Setelah katrol" dan tercatat sebagai edit manual.</li>
           <li><b>Hanya menaikkan.</b> Nilai tidak pernah diturunkan dan urutan peringkat tidak pernah terbalik (siswa yang nilainya lebih tinggi tidak akan berada di bawah siswa yang lebih rendah). Batas 100 atau batas kenaikan maksimal dapat membuat dua nilai berbeda menjadi sama; bila itu terjadi sistem memberi peringatan.</li>
           <li><b>Ada batas.</b> Pada metode selain Tuntaskan ke KKM, kenaikan per siswa paling banyak <b>10 poin</b> (dapat diatur sampai 15) dan nilai hasil katrol paling tinggi <b>95</b> (bawaan; dapat diatur sampai 100). Dengan batas 95, katrol tidak pernah menghasilkan nilai sempurna. Nilai minimal (opsional) menarik siswa yang berada di bawahnya, tetapi tetap dibatasi kenaikan maksimal, sehingga siswa yang sangat rendah tidak otomatis mencapainya dan perlu remedial. Siswa yang nilai aslinya sudah di atas 95 tidak diubah dan tidak diturunkan. Kebutuhan kenaikan yang lebih besar berarti soal perlu dianalisis ulang.</li>
+          <li><b>Yang sudah dikatrol terkunci.</b> Nilai katrol yang sudah tersimpan tidak dihitung ulang, tidak ditimpa, dan tidak dihapus saat katrol diterapkan lagi. Bila satu mapel sudah pernah dikatrol, penerapan berikutnya hanya memproses siswa susulan, dengan metode dan angka yang sama seperti sebelumnya. Untuk menghitung ulang semuanya, pakai tombol Batalkan di Riwayat.</li>
+          <li><b>Siswa susulan.</b> Dikenali dari tanda Susulan, atau UH/UTS/UAS yang selesai setelah tanggal di Jadwal Ujian (UTS/UAS tanpa jadwal: setelah hari ketika paling banyak siswa mengerjakan). Tanda "Bukan susulan" mengalahkan deteksi. Nilai susulan tidak ikut menentukan rumus, dan hasil katrolnya tidak melebihi nilai katrol siswa yang ujian pada hari H. Bila belum ada siswa hari H yang dikatrol, susulan tidak dikatrol. Nilai asli susulan yang sudah di atas batas tidak diturunkan.</li>
           <li><b>Siswa tanpa nilai tidak dikatrol.</b> Siswa yang belum mengikuti ujian tidak mendapat nilai dari katrol.</li>
           <li><b>Katrol hanya pada Nilai Akhir.</b> Katrol dihitung setelah Nilai Akhir terbentuk (bobot UH/UTS/UAS dan remedial sudah masuk), sehingga yang berubah hanya Nilai Akhir yang dicetak di rapor. Nilai UH, UTS, dan UAS tetap apa adanya. Bila nilai asli berubah setelah katrol (mis. ada remedial atau ujian susulan baru), terapkan katrol ulang.</li>
           <li><b>Jangan dipakai bila nilai sudah baik.</b> Bila rata-rata kelas sudah di atas KKM dan mayoritas tuntas, sistem memberi peringatan.</li>
@@ -1518,6 +1520,7 @@ nav.sidebar.mencari .subjudul{display:none;}
           <div class="field hidden" id="kt-f-tmax"><label>Nilai tertinggi baru</label><input type="number" id="kt-tmax" min="0" max="100" step="1" oninput="ktRender()" /></div>
           <div class="field hidden" id="kt-f-selisih"><label>Jangkauan di bawah KKM (poin)</label><input type="number" id="kt-selisih" value="5" min="1" max="10" step="0.5" oninput="ktRender()" /></div>
         </div>
+        <div class="field"><label>Batas nilai katrol siswa susulan</label><select id="kt-batas-sus" onchange="kt.manual.clear();ktRender()"><option value="min">Tidak melebihi nilai katrol TERENDAH siswa hari H (disarankan)</option><option value="max">Tidak melebihi nilai katrol TERTINGGI siswa hari H</option></select></div>
         <p class="muted" id="kt-rumus" style="margin:0 0 10px;"></p>
         <div id="kt-aksi">
           <div class="field"><label>Alasan katrol (wajib, tercatat)</label><textarea id="kt-alasan" rows="2" placeholder="mis. Soal UAS terlalu sulit: rata-rata kelas 48 dan hanya 12% siswa tuntas."></textarea></div>
@@ -10617,6 +10620,54 @@ function katStat(arr, kkm){
   return { n, rata, med, min:a[0], max:a[n-1], tuntas:a.filter(v=>v>=kkm).length };
 }
 
+// ---------- deteksi siswa susulan (untuk katrol) ----------
+let ktJadwal = [];
+const ktNorm = t => String(t||'').trim().toLowerCase();
+const ktSmtKunci = t => (ktNorm(t).match(/ganjil|genap/)||[''])[0];
+function ktTanggalJadwal(r){
+  const kelasArr = t => String(t||'').split(',').map(x=>x.trim()).filter(Boolean);
+  const sw = daftarSiswaNilai.find(x=>x.nisn===r.siswa_nisn), jur = sw ? jurusanSiswaBU(sw) : null;
+  let tgl = null;   // bila ada beberapa tanggal yang cocok, dipakai yang paling akhir
+  ktJadwal.forEach(j=>{
+    if(komponenNilai(j.jenis_ujian)!==komponenNilai(r.jenis_ujian) || j.program!==r.program || j.tahun_ajaran!==r.ta || ktSmtKunci(j.semester)!==ktSmtKunci(r.smt)) return;
+    (j.baris||[]).forEach(b=>{
+      const kl = kelasArr(b.kelas || (j.kelas==='SEMUA' ? '' : j.kelas)), jr = b.jurusan || j.jurusan;
+      if(ktNorm(b.mapel)!==ktNorm(r.mapel_nama) || (kl.length && !kl.includes(r.kelas)) || (jr && jur && jr!==jur) || !b.tanggal) return;
+      if(!tgl || b.tanggal>tgl) tgl = b.tanggal;
+    });
+  });
+  return tgl;
+}
+const ktSelisihHari = (a, b) => Math.round((Date.parse(a)-Date.parse(b))/86400000);
+function ktAlasanSusulan(r){
+  const pn = arsipPenMap.get(r.sesi_id) || {};
+  if(pn.bukan_susulan) return null;
+  if(pn.susulan || susDaftar.has(r.paket_id+'|'+r.siswa_nisn)) return 'ditandai Susulan';
+  if(!r.waktu_selesai) return null;
+  const d = tglWIB(r.waktu_selesai), tol = susAuto.toleransi||0;
+  const jadwal = ktTanggalJadwal(r);
+  if(jadwal){
+    // Pengaman: bila lebih dari separuh peserta paket "terlambat", jadwalnya dianggap tidak sesuai pelaksanaan.
+    const peserta = nilaiArsip.filter(x=>x.paket_id===r.paket_id && x.waktu_selesai);
+    const telat = peserta.filter(x=>ktSelisihHari(tglWIB(x.waktu_selesai), jadwal)>tol).length;
+    if(telat*2 <= peserta.length) return ktSelisihHari(d, jadwal)>tol ? `dikerjakan ${d}, jadwal ${jadwal}` : null;
+  }
+  const t = susTerlambat(r);
+  return t ? `dikerjakan ${t.tgl}, hari ujian ${t.acuan}` : null;
+}
+function ktSusulanSiswa(nisn, c, mapel){
+  for(const r of nilaiArsip){
+    if(r.siswa_nisn!==nisn || r.ta!==c.ta || r.smt!==c.smt || r.program!==c.program || r.mapel_nama!==mapel) continue;
+    if(c.komp!=='na' && r.komp!==c.komp) continue;
+    const a = ktAlasanSusulan(r);
+    if(a) return `${String(r.komp).toUpperCase()} ${a}`;
+  }
+  return null;
+}
+function ktTersimpan(c, mapel){
+  return new Map(katrolBaris.filter(r=>r.tahun_ajaran===c.ta && r.semester===c.smt && r.program===c.program && r.kelas===c.kelas && r.mapel_nama===mapel && r.komponen===c.komp).map(r=>[r.siswa_nisn, r]));
+}
+
 // ---------- data dasar kelompok ----------
 let kt = { dasar:null, grup:[], manual:new Map(), hasil:null, riwayat:[] };
 const KT_SEMUA = '__semua';
@@ -10638,7 +10689,7 @@ function katrolDasar(c, mapel){
       // Dasar katrol = nilai ASLI sebelum remedial (remedial dihitung sesudah katrol).
       if(r) nilai = (c.komp!=='na' && r.rem && r.rem[c.komp]) ? r.rem[c.komp].asli : r[c.komp];
       if(nilai==null || isNaN(nilai)){ tanpaNilai++; return; }
-      baris.push({ nisn:s.nisn, nama:s.nama, nilai:Number(nilai) });
+      baris.push({ nisn:s.nisn, nama:s.nama, nilai:Number(nilai), sus:ktSusulanSiswa(s.nisn, c, mapel) });
     });
   } finally { katrolMode = lama; }
   baris.sort((a,b)=>a.nama.localeCompare(b.nama,'id'));
@@ -10648,6 +10699,8 @@ function katrolDasar(c, mapel){
 // ---------- filter ----------
 async function loadKatrol(){
   if(!await siapkanDataNilai()) return;
+  const jdw = await supa.from('jadwal_ujian').select('*');
+  ktJadwal = jdw.error ? [] : (jdw.data||[]);
   const selTa = ktEl('kt-ta'), prevTa = selTa.value, opsi = opsiTahunAjaranNilai();
   selTa.innerHTML = opsi.map(t=>`<option>${esc2(t)}</option>`).join('');
   selTa.value = opsi.includes(prevTa) ? prevTa : taBerjalan();
@@ -10706,9 +10759,10 @@ function ktMuat(){
     kt.dasar = kt.grup[0] || semua[0] || null;
     // nilai awal parameter dari sebaran nilai kelompok
     if(kt.grup.length){
-      const nil = kt.dasar.baris.map(b=>b.nilai), mn = Math.min(...nil);
+      const hariH = kt.dasar.baris.filter(b=>!b.sus), dasarH = hariH.length ? { ...kt.dasar, baris:hariH } : kt.dasar;
+      const mn = Math.min(...dasarH.baris.map(b=>b.nilai));
       ktEl('kt-tmin').value = Math.round(Math.min(kt.dasar.kkm, mn + KATROL.POIN_DEFAULT));
-      ktEl('kt-tmax').value = ktTmaxAuto(kt.dasar, Number(ktEl('kt-plafon').value)||KATROL.PLAFON_DEFAULT, c.metode);
+      ktEl('kt-tmax').value = ktTmaxAuto(dasarH, Number(ktEl('kt-plafon').value)||KATROL.PLAFON_DEFAULT, c.metode);
     }
   }
   ktGantiMetode();   // memanggil ktRender
@@ -10762,26 +10816,65 @@ function ktRender(){
   const d = kt.dasar, semua = c.mapel===KT_SEMUA;
   if(!kt.grup.length){ stat.innerHTML = ''; isi.innerHTML = `<div class="card muted">Belum ada siswa yang memiliki ${esc2(NAMA_KOMP_KATROL[c.komp])} pada kelompok ini.</div>`; return; }
   const ada = katrolBaris.filter(r=>r.tahun_ajaran===c.ta && r.semester===c.smt && r.program===c.program && r.kelas===c.kelas && (semua || r.mapel_nama===c.mapel) && r.komponen===c.komp);
-  if(ada.length) ban.innerHTML = `<div class="card" style="border-color:#1F5A8C;background:#EEF4FF;">Kelompok ini <b>sudah pernah dikatrol</b> (${ada.length} nilai). Pratinjau dihitung dari nilai asli; menerapkan lagi akan <b>menggantikan</b> katrol sebelumnya.</div>`;
+  if(ada.length) ban.innerHTML = `<div class="card" style="border-color:#1F5A8C;background:#EEF4FF;">Kelompok ini <b>sudah pernah dikatrol</b> (${ada.length} nilai). Nilai tersebut <b>terkunci dan tidak berubah</b>. Pada mapel yang sudah dikatrol, hanya siswa susulan yang diproses, memakai metode dan angka katrol sebelumnya.</div>`;
   const rows = []; let tanpaNilai = 0;
+  const modeBatas = ktEl('kt-batas-sus').value;
   for(const g of kt.grup){
-    const pr = ktParam(c, g);
-    if(pr.error){ stat.innerHTML = ''; isi.innerHTML = `<div class="card" style="color:#b3261e;">${esc2(pr.error)}</div>`; return; }
-    const p = pr.p, nil = g.baris.map(b=>b.nilai), st = { min:Math.min(...nil), max:Math.max(...nil) };
-    tanpaNilai += g.tanpaNilai;
-    for(const b of g.baris){
-      const h = katrolHitung(c.metode, b.nilai, p, st), key = g.mapel+'|'+b.nisn;
-      let pb = p, ket = '';
-      if(semua && c.metode==='tuntas'){
-        const a = katrolAturanHadir(b.nisn, c, b.nilai, h.hasil, p.plafon);
-        h.hasil = a.hasil; ket = a.ket; pb = { ...p, kehadiran:a.persen };
+    const simpan = ktTersimpan(c, g.mapel), hariH = g.baris.filter(b=>!b.sus);
+    const contoh = [...simpan.values()].filter(r=>r.metode!=='manual' && r.parameter);
+    const templat = contoh.find(r=>hariH.some(b=>b.nisn===r.siswa_nisn)) || contoh[0];
+    let metode = c.metode, p = null;
+    if(templat){ metode = templat.metode; p = { ...templat.parameter }; }
+    else if(hariH.length){
+      const pr = ktParam(c, { ...g, baris:hariH });
+      if(pr.error){ stat.innerHTML = ''; isi.innerHTML = `<div class="card" style="color:#b3261e;">${esc2(pr.error)}</div>`; return; }
+      p = pr.p;
+    }
+    const nil = hariH.map(b=>simpan.has(b.nisn) ? Number(simpan.get(b.nisn).nilai_asli) : b.nilai), st = { min:Math.min(...nil), max:Math.max(...nil) };
+    const hitung = b => {
+      let h = katrolHitung(metode, b.nilai, p, st), ket = '', pb = p;
+      if(!Number.isFinite(h.hasil)) h = { hasil:b.nilai, dibatasi:false };
+      if(metode==='tuntas' && (templat ? 'kehadiran' in templat.parameter : semua)){
+        const at = katrolAturanHadir(b.nisn, c, b.nilai, h.hasil, p.plafon);
+        h.hasil = at.hasil; ket = at.ket; pb = { ...p, kehadiran:at.persen };
       }
-      const manual = kt.manual.has(key);
-      rows.push({ ...b, mapel:g.mapel, kkm:g.kkm, p:pb, key, ket, otomatis:h.hasil, baru: manual ? kt.manual.get(key) : h.hasil, manual, dibatasi: !manual && h.dibatasi });
+      return { h, ket, pb };
+    };
+    tanpaNilai += g.tanpaNilai;
+    const acuanH = [];   // nilai katrol siswa hari H: dasar batas untuk susulan
+    let batas = null;
+    for(const b of [...hariH, ...g.baris.filter(x=>x.sus)]){
+      if(b.sus && batas===null && acuanH.length) batas = Math[modeBatas](...acuanH);
+      const key = g.mapel+'|'+b.nisn, lama = simpan.get(b.nisn);
+      const r = { ...b, mapel:g.mapel, kkm:g.kkm, key, p:p||{}, metode, ket:'', baru:b.nilai, otomatis:b.nilai, manual:false, dibatasi:false, terkunci:false, batas:null };
+      if(lama){
+        r.terkunci = true; r.nilai = Number(lama.nilai_asli); r.baru = r.otomatis = Number(lama.nilai_katrol);
+        r.ket = 'terkunci (sudah dikatrol)';
+        if(!b.sus) acuanH.push(r.baru);
+        else if(batas!==null && r.baru>batas) r.ket += ` — susulan, di atas batas ${fmtN(batas)}`;
+      } else if(!b.sus){
+        if(simpan.size) r.ket = 'tidak berubah (kelompok sudah dikatrol)';
+        else {
+          const x = hitung(b), manual = kt.manual.has(key);
+          Object.assign(r, { p:x.pb, ket:x.ket, otomatis:x.h.hasil, baru: manual ? kt.manual.get(key) : x.h.hasil, manual, dibatasi: !manual && x.h.dibatasi });
+          if(r.baru>r.nilai) acuanH.push(r.baru);
+        }
+      } else if(batas===null || !p){
+        r.ket = 'susulan: belum ada nilai katrol siswa hari H';
+      } else {
+        const x = hitung(b), maks = Math.max(b.nilai, batas);
+        const otomatis = Math.min(x.h.hasil, maks), manual = kt.manual.has(key);
+        const baru = manual ? Math.min(kt.manual.get(key), maks) : otomatis;
+        Object.assign(r, { p:{ ...x.pb, susulan:b.sus, batas_susulan:batas }, batas:maks, otomatis, baru, manual,
+          ket: b.nilai>=batas ? `susulan: nilai asli sudah mencapai batas ${fmtN(batas)}` : `susulan: maks. ${fmtN(batas)}` });
+      }
+      if(b.sus) r.ket += ` (${b.sus})`;
+      rows.push(r);
     }
   }
+  rows.sort((x,y)=>x.mapel.localeCompare(y.mapel,'id') || x.nama.localeCompare(y.nama,'id'));
   const n = rows.length, rata = f => rows.reduce((a,r)=>a+f(r),0)/n, tuntas = f => rows.filter(r=>f(r)>=r.kkm).length;
-  const naik = rows.filter(r=>r.baru>r.nilai), bawah = n - tuntas(r=>r.baru);
+  const naik = rows.filter(r=>!r.terkunci && r.baru>r.nilai), bawah = n - tuntas(r=>r.baru);
   stat.innerHTML = `<div class="card"><table><thead><tr><th></th><th>Jumlah nilai</th><th>Rata-rata</th><th>Tuntas</th></tr></thead><tbody>
     <tr><td><b>Sebelum katrol</b></td><td>${n}</td><td>${fmtN(rata(r=>r.nilai))}</td><td>${tuntas(r=>r.nilai)}</td></tr>
     <tr><td><b>Sesudah katrol</b></td><td>${n}</td><td><b>${fmtN(rata(r=>r.baru))}</b></td><td><b>${tuntas(r=>r.baru)}</b></td></tr></tbody></table>
@@ -10791,8 +10884,8 @@ function ktRender(){
     rows.map((r,i)=>{
       const tAsli = r.nilai>=r.kkm, tBaru = r.baru>=r.kkm;
       const status = tAsli ? 'Tuntas' : tBaru ? '<span style="color:#1F5A25;font-weight:600;">Belum tuntas &rarr; tuntas</span>' : '<span style="color:#b3261e;font-weight:600;">Belum tuntas</span>';
-      const sel = boleh ? `<input type="number" aria-label="Nilai setelah katrol ${esc2(r.nama)}" value="${r.baru}" min="${r.nilai}" max="${Math.max(r.p.plafon, r.nilai)}" step="0.1" style="width:90px;" onchange="ktUbahNilai(${i},this.value)" />` : `<b>${fmtN(r.baru)}</b>`;
-      return `<tr><td>${i+1}</td><td>${esc2(r.nama)}</td>${semua?`<td>${esc2(r.mapel)}</td>`:''}<td${tAsli?'':' style="color:#b3261e;"'}>${fmtN(r.nilai)}</td><td>${sel}</td><td>${r.baru>r.nilai?'+'+fmtN(r.baru-r.nilai):'0'}</td><td>${status}</td><td class="muted">${r.manual?'diedit manual':r.ket?r.ket:r.dibatasi?'dibatasi maks. +'+fmtN(r.p.maks):''}</td></tr>`;
+      const sel = boleh && !r.terkunci ? `<input type="number" aria-label="Nilai setelah katrol ${esc2(r.nama)}" value="${r.baru}" min="${r.nilai}" max="${r.batas!=null ? r.batas : Math.max(r.p.plafon||100, r.nilai)}" step="0.1" style="width:90px;" onchange="ktUbahNilai(${i},this.value)" />` : `<b>${fmtN(r.baru)}</b>`;
+      return `<tr><td>${i+1}</td><td>${esc2(r.nama)}</td>${semua?`<td>${esc2(r.mapel)}</td>`:''}<td${tAsli?'':' style="color:#b3261e;"'}>${fmtN(r.nilai)}</td><td>${sel}</td><td>${r.baru>r.nilai?'+'+fmtN(r.baru-r.nilai):'0'}</td><td>${status}</td><td class="muted">${esc2([r.manual?'diedit manual':'', r.ket || (r.dibatasi?'dibatasi maks. +'+fmtN(r.p.maks):'')].filter(Boolean).join('; '))}</td></tr>`;
     }).join('') + '</tbody></table></div>';
   kt.hasil = { rows };
   if(aksi) aksi.disabled = !(naik.length && boleh);
@@ -10814,7 +10907,7 @@ function katrolAturanHadir(nisn, c, asli, tuntas, plafon){
 }
 function ktUbahNilai(i, teks){
   const r = kt.hasil && kt.hasil.rows[i]; if(!r) return;
-  const v = Math.round(Number(String(teks).replace(',','.'))*10)/10, maks = Math.max(r.p.plafon, r.nilai);
+  const v = Math.round(Number(String(teks).replace(',','.'))*10)/10, maks = r.batas!=null ? r.batas : Math.max(r.p.plafon||100, r.nilai);
   if(String(teks).trim()==='') kt.manual.delete(r.key);   // dikosongkan = kembali ke hasil otomatis
   else if(isNaN(v) || v<r.nilai || v>maks) alert(`Isi nilai antara ${fmtN(r.nilai)} (nilai asli) dan ${fmtN(maks)}.`);
   else if(v===r.otomatis) kt.manual.delete(r.key);
@@ -10845,7 +10938,7 @@ async function ktTerapkan(){
   const c = ktCtx(), h = kt.hasil; if(!c || !h) return alert('Lengkapi pilihan dan parameter terlebih dahulu.');
   const alasan = ktEl('kt-alasan').value.trim();
   if(alasan.length < KATROL.MIN_ALASAN) return alert(`Alasan katrol wajib diisi (minimal ${KATROL.MIN_ALASAN} karakter), mis. "Soal UAS terlalu sulit: rata-rata kelas 48 dan hanya 12% siswa tuntas."`);
-  const berubah = h.rows.filter(r=>r.baru>r.nilai);
+  const berubah = h.rows.filter(r=>!r.terkunci && r.baru>r.nilai);
   if(!berubah.length) return alert('Tidak ada nilai yang berubah dengan pengaturan ini.');
   const daftarMapel = [...new Set(h.rows.map(r=>r.mapel))], nManual = berubah.filter(r=>r.manual).length;
   if(!confirm(`Terapkan katrol?\n\n${daftarMapel.length>1 ? daftarMapel.length+' mata pelajaran' : daftarMapel[0]} — Kelas ${c.kelas} (${c.program}), ${labelSmt(c.smt)} ${c.ta}\nMetode: ${NAMA_METODE_KATROL[c.metode]}\nNilai dinaikkan: ${berubah.length} dari ${h.rows.length}${nManual?` (${nManual} diedit manual)`:''}\n\nNilai asli tetap tersimpan dan katrol dapat dibatalkan.`)) return;
@@ -10853,17 +10946,9 @@ async function ktTerapkan(){
   try{ const { data } = await supa.auth.getUser(); oleh = (data && data.user && data.user.email) || ''; }catch(e){}
   const sekarang = new Date().toISOString();
   const payload = berubah.map(r=>({ siswa_nisn:r.nisn, siswa_nama:r.nama, tahun_ajaran:c.ta, semester:c.smt, kelas:c.kelas, program:c.program, mapel_nama:r.mapel,
-    komponen:c.komp, nilai_asli:r.nilai, nilai_katrol:r.baru, metode:r.manual?'manual':c.metode, parameter:r.manual?{ ...r.p, otomatis:r.otomatis }:r.p, alasan, diterapkan_oleh:oleh, created_at:sekarang }));
-  const { error } = await supa.from('katrol_nilai').upsert(payload, { onConflict:KT_KONFLIK });
+    komponen:c.komp, nilai_asli:r.nilai, nilai_katrol:r.baru, metode:r.manual?'manual':r.metode, parameter:r.manual?{ ...r.p, otomatis:r.otomatis }:r.p, alasan, diterapkan_oleh:oleh, created_at:sekarang }));
+  const { error } = await supa.from('katrol_nilai').upsert(payload, { onConflict:KT_KONFLIK, ignoreDuplicates:true });   // nilai yang sudah dikatrol tidak pernah ditimpa
   if(error) return alert('Gagal menyimpan katrol: '+ktPesanDb(error));
-  // katrol lama pada kelompok yang sama untuk siswa yang kini tidak berubah dihapus
-  for(const mapel of daftarMapel){
-    const baruSet = new Set(berubah.filter(r=>r.mapel===mapel).map(r=>r.nisn));
-    const basi = katrolBaris.filter(r=>r.tahun_ajaran===c.ta && r.semester===c.smt && r.program===c.program && r.kelas===c.kelas && r.mapel_nama===mapel && r.komponen===c.komp && !baruSet.has(r.siswa_nisn)).map(r=>r.siswa_nisn);
-    if(!basi.length) continue;
-    const r2 = await supa.from('katrol_nilai').delete().eq('tahun_ajaran',c.ta).eq('semester',c.smt).eq('program',c.program).eq('kelas',c.kelas).eq('mapel_nama',mapel).eq('komponen',c.komp).in('siswa_nisn', basi);
-    if(r2.error) alert('Katrol baru tersimpan, tetapi sisa katrol lama gagal dibersihkan: '+r2.error.message);
-  }
   if(typeof syaratCache!=='undefined') syaratCache.clear();
   ktEl('kt-alasan').value = '';
   await siapkanDataNilai();
