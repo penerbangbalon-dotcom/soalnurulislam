@@ -11698,7 +11698,7 @@ function bukaDokumenRapor(win, judul, isi, daftarJudul){
     css = `@page{ ${MARGIN} }
 ` + daftarJudul.map((j,i)=>{
       const t = cssTeks(j), kotak = hal => `@top-center{ content:"${t}"; ${F} } @bottom-left{ content:"${t}"; ${F} } @bottom-right{ content:"${hal} / 2"; ${F} }`;
-      return `@page hn${i}a{ ${MARGIN} ${kotak(1)} } @page hn${i}b{ ${MARGIN} ${kotak(2)} } .hs${i} .rp-hal1{ page:hn${i}a; } .hs${i} .rp-hal2{ page:hn${i}b; }`;
+      return `@page hn${i}a{ ${MARGIN} ${kotak(1)} } @page hn${i}b{ ${MARGIN} ${kotak(2)} } .hs${i} .rp-hal1{ page:hn${i}a; } .hs${i} .rp-hal1 + div, .hs${i} .rp-hal2{ page:hn${i}b; }`;   // pemisah kosong ikut lembar 2 agar tidak muncul halaman kosong
     }).join('\n');
   }
   win.document.open();
@@ -11741,7 +11741,7 @@ async function cetakRaporSemester(){
   if(!isi) return alert('Rapor tidak dapat dibuat: siswa ini tidak aktif dan belum punya nilai pada semester tersebut.');
   const win = await bukaJendelaCetak(); if(!win) return;
   const s = daftarSiswaNilai.find(x=>x.nisn===nisn);
-  bukaDokumenRapor(win, 'Rapor - '+(s?s.nama:nisn), `<div class="halaman">${isi}</div>`);
+  bukaDokumenRapor(win, `Rapor - ${s?s.nama:nisn} - ${labelSmt(smt)} ${ta}`, `<div class="halaman">${isi}</div>`);
 }
 // Rapor SEMUA siswa pada kelas terpilih: satu dokumen, satu halaman per siswa (Cetak / Simpan PDF).
 async function cetakRaporSemesterSemua(){
@@ -11780,7 +11780,7 @@ async function cetakRaporSemesterSemua(){
       const p = win.document.getElementById('p'); if(p) p.textContent = Math.min(i+5, daftar.length);
     }
     const siap = daftar.map((s,i)=>({ s, h:hasil[i] })).filter(x=>x.h);
-    bukaDokumenRapor(win, `Rapor Kelas ${kelas} - ${labelSmt(smt)} ${ta}`, siap.map(x=>`<div class="halaman">${x.h}</div>`).join(''), siap.map(x=>'Rapor - '+x.s.nama));
+    bukaDokumenRapor(win, `Rapor Kelas ${kelas} - ${labelSmt(smt)} ${ta}`, siap.map(x=>`<div class="halaman">${x.h}</div>`).join(''), siap.map(x=>`Rapor - ${x.s.nama} - ${labelSmt(smt)} ${ta}`));
   }catch(err){ win.close(); alert('Gagal menyiapkan rapor: '+err.message); }
 }
 function unduhRekapNilaiSiswa(){
