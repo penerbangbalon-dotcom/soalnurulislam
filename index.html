@@ -1334,6 +1334,7 @@ nav.sidebar.mencari .subjudul{display:none;}
           <button class="btn outline" onclick="loadRekapNilai()">↻ Muat Ulang Data</button>
           <button class="btn gold" onclick="unduhRekapNilaiSiswa()">⬇ Unduh Excel</button>
           <label style="display:flex;align-items:center;gap:6px;">Tanggal rapor <input type="date" id="rn-tglrapor" style="max-width:170px;" onchange="simpanTglRapor(this.value)" /></label>
+          <select id="rn-filter-lengkap" style="max-width:260px;" title="Berlaku untuk Cetak Rapor Semester; syarat rapor tetap diperiksa"><option value="">Cetak: semua siswa</option><option value="lengkap">Cetak: hanya yang nilainya lengkap</option></select>
           <button class="btn" onclick="cetakRaporSemester()" title="Satu siswa; pilih 'Semua siswa' untuk mencetak satu kelas sekaligus">🖨 Cetak Rapor Semester</button>
         </div>
         <p class="muted" id="rn-info-bobot" style="margin:10px 0 0;"></p>
@@ -11650,6 +11651,12 @@ function pembuatTtdWali(){
   const cache = new Map();
   return (k, nisn) => nisn ? ambilTtdWaliSiswa(nisn, k) : (cache.has(k) ? cache.get(k) : (cache.set(k, ambilTtd('wali_kelas', k)), cache.get(k)));
 }
+// Mapel yang akan tercetak di rapor tetapi belum punya Nilai Akhir (daftar mapelnya sama persis dengan isi rapor).
+function mapelBelumBernilai(nisn, ta, smt){
+  const rows = lengkapiMapelSiswa(nisn, ta, smt, susunNilaiSiswa(nisn, ta, smt)).filter(r=>tampilDiRapor(nisn, r));
+  return rows.length ? rows.filter(r=>r.na==null).map(r=>r.mapel) : ['semua mata pelajaran'];
+}
+const hanyaRaporLengkap = () => document.getElementById('rn-filter-lengkap').value==='lengkap';
 async function cetakRaporSemester(){
   const nisn = document.getElementById('rn-siswa').value;
   if(!nisn) return alert('Pilih siswa terlebih dahulu.');
@@ -11657,6 +11664,10 @@ async function cetakRaporSemester(){
   const ta = document.getElementById('rn-ta').value, smt = document.getElementById('rn-smt').value;
   if(!ta || !smt) return alert('Pilih Tahun Ajaran dan Semester dulu (rapor dicetak per semester).');
   if(!dataNilaiSiap) return alert('Data nilai belum termuat. Klik "Muat Ulang Data".');
+  if(hanyaRaporLengkap()){
+    const kurang = mapelBelumBernilai(nisn, ta, smt);
+    if(kurang.length) return alert('Rapor tidak dicetak karena nilai belum lengkap:\n\n- '+kurang.join('\n- '));
+  }
   const rowsCek = susunNilaiSiswa(nisn, ta, smt);
   const sCek = daftarSiswaNilai.find(x=>x.nisn===nisn);
   const progCek = rowsCek.length ? rowsCek[0].program : (sCek && !sCek.nonaktif ? sCek.programLabel : null);
@@ -11677,6 +11688,14 @@ async function cetakRaporSemesterSemua(){
   if(!dataNilaiSiap) return alert('Data nilai belum termuat. Klik "Muat Ulang Data".');
   let daftar = daftarPickerSiswa('rn').filter(s=>susunNilaiSiswa(s.nisn, ta, smt).length || (!s.nonaktif && s.kelasRomawi && s.programLabel));
   if(!daftar.length) return alert('Tidak ada siswa aktif pada Kelas '+kelas+'.');
+  if(hanyaRaporLengkap()){
+    const cek = daftar.map(s=>({ s, kurang:mapelBelumBernilai(s.nisn, ta, smt) }));
+    const tidak = cek.filter(x=>x.kurang.length);
+    daftar = cek.filter(x=>!x.kurang.length).map(x=>x.s);
+    const rinci = tidak.slice(0,15).map(x=>`- ${x.s.nama}: ${x.kurang.length>3 ? x.kurang.slice(0,3).join(', ')+', +'+(x.kurang.length-3)+' lagi' : x.kurang.join(', ')}`).join('\n') + (tidak.length>15 ? `\n... dan ${tidak.length-15} siswa lain` : '');
+    if(!daftar.length) return alert('Tidak ada siswa dengan nilai lengkap.\n\nBelum lengkap:\n'+rinci);
+    if(tidak.length && !confirm(`${daftar.length} siswa nilainya lengkap. ${tidak.length} siswa tidak dicetak:\n\n${rinci}\n\nLanjutkan?`)) return;
+  }
   // Siswa yang belum memenuhi syarat rapor (ujian/tugas/kehadiran): pilih cetak hanya yang memenuhi, semua, atau batal.
   const r0 = susunNilaiSiswa(daftar[0].nisn, ta, smt)[0];
   const p0 = r0 || { program:daftar[0].programLabel, kelas:daftar[0].kelasRomawi };
