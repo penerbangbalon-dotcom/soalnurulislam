@@ -1563,6 +1563,12 @@ nav.sidebar.mencari .subjudul{display:none;}
           </div>
           <div id="cr-daftar" style="max-height:220px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:2px 12px;"></div>
         </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px;">
+          <b>Tanggal pada cover:</b>
+          <input type="date" id="cr-tgl-ttd" style="width:170px;" onchange="crSimpanTanggal()">
+          <button class="btn outline" style="padding:4px 10px;" onclick="crEl('cr-tgl-ttd').value='';crSimpanTanggal()">Pakai tanggal cetak</button>
+          <span class="muted" id="cr-tgl-info"></span>
+        </div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:13px;">
           <b>Kalibrasi bingkai cover:</b>
           <label style="display:flex;gap:4px;align-items:center;margin:0;">tambah jarak kiri <input type="number" id="cr-pad-kiri" min="0" max="25" step="0.5" style="width:70px;" onchange="crSimpanPad()"> mm</label>
@@ -11404,7 +11410,7 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
 // Data siswa memakai tabel `students` yang sudah ada; isian tambahan (agama, orang tua, dst.) disimpan di rapor_identitas_siswa.
 const CR_DEF_SEKOLAH = {
   nama_satuan:'PKBM NURUL ISLAM', npsn:'P9934650', alamat1:'Dusun Sindangpalay RT.009 RW.003', alamat2:'Kab. Karawang Prov. Jawa Barat',
-  kode_pos:'41381', website:'https://www.pkbmnurulislam.sch.id', email:'pkbm.nurulislam@gmail.com', telepon:'081399911353', prefix_no_rapor:'018'
+  kode_pos:'41381', website:'https://www.pkbmnurulislam.sch.id', email:'pkbm.nurulislam@gmail.com', telepon:'081399911353', prefix_no_rapor:'018', tanggal_ttd:''
 };
 const CR_FIELD_SEKOLAH = [
   { k:'nama_satuan', label:'Nama Satuan Pendidikan' }, { k:'npsn', label:'NPSN' },
@@ -11468,7 +11474,7 @@ const crProgramLabel = s => ({ PAKET_B:'PAKET B SETARA SMP', PAKET_C:'PAKET C SE
 async function crBuka(){
   if(!crEl('cr-css')){ const st = document.createElement('style'); st.id = 'cr-css'; st.textContent = CSS_COVER + '.cr-prev{zoom:.62;} @media(max-width:900px){.cr-prev{zoom:.42;}} #cr-pratinjau .crp{box-shadow:0 1px 6px rgba(0,0,0,.3);margin:0 auto;page-break-after:auto;}'; document.head.appendChild(st); }
   await crMuatSekolah();
-  crIsiPad();
+  crIsiPad(); crIsiTanggal();
   if(!crSiapList) await crMuatDaftar();
   crIsiKelas();
   crSaringDaftar();
@@ -11575,7 +11581,7 @@ function crHtmlSiswa(s, ex, ttdKepala){
     ${b(13,'Nama Wali Peserta Didik',ex.nama_wali)}${b(14,'Pekerjaan Wali Peserta Didik',ex.pekerjaan_wali)}
   </table>
   <div class="ttdbaris"><div class="foto"><span>${s.foto_url ? `<img src="${escapeHtml(s.foto_url)}" alt="Foto">` : ''}</span></div>
-    <div class="ttdkotak" style="text-align:left;">${esc2((SEKOLAH.kota_ttd||'Karawang')+', '+(tgl || fmtTglSekarang()))}<br>Kepala Sekolah,<br>${esc2(String(SEKOLAH.nama_aplikasi||crSekolah.nama_satuan).toUpperCase())}
+    <div class="ttdkotak" style="text-align:left;">${esc2((SEKOLAH.kota_ttd||'Karawang')+', '+(crTglPanjang(crTanggalTtd()) || fmtTglSekarang()))}<br>Kepala Sekolah,<br>${esc2(String(SEKOLAH.nama_aplikasi||crSekolah.nama_satuan).toUpperCase())}
       <div style="height:${ttd.ruang_px!=null ? Number(ttd.ruang_px) : TTD_RUANG}px;position:relative;">${gambar}</div><b>${esc2(ttd.nama||'(...........................)')}</b><br>NIP: ${esc2(ttd.nip||'-')}</div></div></div></div>`;
 }
 function crTombolEdit(bagian){ return `<button class="btn outline" style="padding:4px 10px;" onclick="crEdit('${bagian}')">✎ Edit</button>`; }
@@ -11658,6 +11664,25 @@ function crSaringDaftarTanpaReset(){
   sel.value = prev;
 }
 // ---------- Cetak ----------
+// Tanggal tanda tangan pada Identitas Peserta Didik: diatur di sini; kosong = tanggal cetak (hari ini).
+// Disimpan di database (berlaku untuk semua perangkat). Bila migrasi-v43 belum dijalankan, disimpan di browser ini.
+function crTanggalTtd(){
+  let lokal = ''; try{ lokal = localStorage.getItem('cr_tanggal_ttd') || ''; }catch(e){}
+  return String(crSekolah.tanggal_ttd || lokal || '').slice(0,10);
+}
+function crIsiTanggal(){
+  const t = crTanggalTtd();
+  crEl('cr-tgl-ttd').value = t;
+  crEl('cr-tgl-info').textContent = t ? 'Tercetak: ' + crTglPanjang(t) : 'Kosong: tercetak tanggal hari ini (' + fmtTglSekarang() + ')';
+}
+async function crSimpanTanggal(){
+  const v = crEl('cr-tgl-ttd').value || null;
+  const { error } = await supa.from('rapor_identitas_sekolah').upsert({ id:1, tanggal_ttd:v, updated_at:new Date().toISOString() }, { onConflict:'id' });
+  if(!error){ try{ localStorage.removeItem('cr_tanggal_ttd'); }catch(e){} crSekolah.tanggal_ttd = v || ''; crIsiTanggal(); return; }
+  try{ if(v) localStorage.setItem('cr_tanggal_ttd', v); else localStorage.removeItem('cr_tanggal_ttd'); }catch(e){}
+  crSekolah.tanggal_ttd = ''; crIsiTanggal();
+  crEl('cr-tgl-info').textContent += ' — tersimpan di browser ini saja (jalankan migrasi-v43-cover-tanggal.sql agar berlaku di semua perangkat)';
+}
 // Kalibrasi posisi bingkai cover (mm), disimpan di browser ini. Menambah jarak satu sisi mempersempit bingkai dari sisi itu.
 function crPad(){
   const ambil = k => { try{ const v = parseFloat(localStorage.getItem(k)); return Number.isFinite(v) ? Math.min(25, Math.max(0, v)) : 0; }catch(e){ return 0; } };
