@@ -1563,6 +1563,12 @@ nav.sidebar.mencari .subjudul{display:none;}
           </div>
           <div id="cr-daftar" style="max-height:220px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:2px 12px;"></div>
         </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:13px;">
+          <b>Kalibrasi bingkai cover:</b>
+          <label style="display:flex;gap:4px;align-items:center;margin:0;">tambah jarak kiri <input type="number" id="cr-pad-kiri" min="0" max="25" step="0.5" style="width:70px;" onchange="crSimpanPad()"> mm</label>
+          <label style="display:flex;gap:4px;align-items:center;margin:0;">tambah jarak kanan <input type="number" id="cr-pad-kanan" min="0" max="25" step="0.5" style="width:70px;" onchange="crSimpanPad()"> mm</label>
+          <span class="muted">Bingkai terlalu mepet ke kiri → tambah jarak kiri (dan sebaliknya). Tersimpan di browser ini.</span>
+        </div>
         <div class="toolbar" style="margin:0;">
           <button class="btn gold" id="cr-btn-pilih" onclick="crCetakTerpilih()" disabled>🖨 Cetak Terpilih</button>
           <button class="btn gold" onclick="crCetak()">🖨 Cetak Cover Rapor</button>
@@ -11452,7 +11458,7 @@ const CSS_COVER = `
     @top-left{content:"";} @top-center{content:"";} @top-right{content:"";}
     @bottom-left{content:"";} @bottom-center{content:"";} @bottom-right{content:"";} }
   @media print{ @page{ size:A4; margin:0; } body{margin:0;}
-    .crp.cover{ page:cover; width:190mm; height:276mm; padding:0; }
+    .crp.cover{ page:cover; width:190mm; height:276mm; padding:0 var(--pn,0mm) 0 var(--pk,0mm); }
     .crp.cover .bingkai{ width:100%; margin:0 auto; } }
 `;
 let crSekolah = { ...CR_DEF_SEKOLAH }, crList = [], crSiswa = null, crExtra = {}, crTabelAda = true, crSiapList = false;
@@ -11462,6 +11468,7 @@ const crProgramLabel = s => ({ PAKET_B:'PAKET B SETARA SMP', PAKET_C:'PAKET C SE
 async function crBuka(){
   if(!crEl('cr-css')){ const st = document.createElement('style'); st.id = 'cr-css'; st.textContent = CSS_COVER + '.cr-prev{zoom:.62;} @media(max-width:900px){.cr-prev{zoom:.42;}} #cr-pratinjau .crp{box-shadow:0 1px 6px rgba(0,0,0,.3);margin:0 auto;page-break-after:auto;}'; document.head.appendChild(st); }
   await crMuatSekolah();
+  crIsiPad();
   if(!crSiapList) await crMuatDaftar();
   crIsiKelas();
   crSaringDaftar();
@@ -11651,8 +11658,20 @@ function crSaringDaftarTanpaReset(){
   sel.value = prev;
 }
 // ---------- Cetak ----------
+// Kalibrasi posisi bingkai cover (mm), disimpan di browser ini. Menambah jarak satu sisi mempersempit bingkai dari sisi itu.
+function crPad(){
+  const ambil = k => { try{ const v = parseFloat(localStorage.getItem(k)); return Number.isFinite(v) ? Math.min(25, Math.max(0, v)) : 0; }catch(e){ return 0; } };
+  return { kiri:ambil('cr_pad_kiri'), kanan:ambil('cr_pad_kanan') };
+}
+function crSimpanPad(){
+  const v = id => Math.min(25, Math.max(0, parseFloat(crEl(id).value) || 0));
+  try{ localStorage.setItem('cr_pad_kiri', v('cr-pad-kiri')); localStorage.setItem('cr_pad_kanan', v('cr-pad-kanan')); }catch(e){ alert('Browser tidak mengizinkan penyimpanan pengaturan.'); }
+  crIsiPad();
+}
+function crIsiPad(){ const p = crPad(); crEl('cr-pad-kiri').value = p.kiri; crEl('cr-pad-kanan').value = p.kanan; }
 function crDokumen(isi, judul){
-  return `<html><head><title>${esc2(judul)}</title><style>${CSS_COVER} body{margin:0;background:#eee;} @media print{body{background:#fff;}}</style></head><body>
+  const pad = crPad();
+  return `<html><head><title>${esc2(judul)}</title><style>${CSS_COVER} .crp.cover{--pk:${pad.kiri}mm;--pn:${pad.kanan}mm;} body{margin:0;background:#eee;} @media print{body{background:#fff;}}</style></head><body>
     <button onclick="window.print()" style="position:fixed;top:10px;right:10px;z-index:9;" class="noprint">Cetak / Simpan PDF</button>
     <style>@media print{.noprint{display:none;}} @media screen{.crp{margin:10px auto;box-shadow:0 1px 6px rgba(0,0,0,.3);}}</style>${isi}</body></html>`;
 }
