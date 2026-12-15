@@ -1542,16 +1542,18 @@ nav.sidebar.mencari .subjudul{display:none;}
       <h2>Cover Rapor</h2>
       <p class="muted">Cetak cover rapor dengan urutan: <b>Cover</b> &rarr; <b>Identitas Sekolah</b> &rarr; <b>Identitas Peserta Didik</b>. Data siswa diambil dari Data Siswa yang sudah ada; setiap bagian punya tombol <b>Edit</b>.</p>
       <div class="card">
-        <div class="grid3">
+        <div class="grid3" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">
           <div class="field"><label>Program</label>
-            <select id="cr-prog" onchange="crSaringDaftar()"><option value="">Semua Program</option><option value="PAKET_B">Paket B (setara SMP)</option><option value="PAKET_C">Paket C (setara SMA)</option></select></div>
+            <select id="cr-prog" onchange="crIsiKelas();crSaringDaftar()"><option value="">Semua Program</option><option value="PAKET_B">Paket B (setara SMP)</option><option value="PAKET_C">Paket C (setara SMA)</option></select></div>
+          <div class="field"><label>Kelas / Rombel</label>
+            <select id="cr-kelas" onchange="crSaringDaftar()"><option value="">Semua kelas</option></select></div>
           <div class="field"><label>Cari Siswa (nama / NISN)</label><input type="text" id="cr-cari" placeholder="Ketik nama atau NISN..." oninput="crSaringDaftar()" /></div>
           <div class="field"><label>Pilih Siswa <span class="muted" id="cr-jumlah"></span></label>
             <select id="cr-siswa" onchange="crPilih()"><option value="">— pilih siswa —</option></select></div>
         </div>
         <div class="toolbar" style="margin:0;">
           <button class="btn gold" onclick="crCetak()">🖨 Cetak Cover Rapor</button>
-          <button class="btn gold" onclick="crCetakSemua()" title="Cetak semua siswa sesuai Program/pencarian yang dipilih">🖨 Cetak Semua (terfilter)</button>
+          <button class="btn gold" onclick="crCetakSemua()" title="Cetak semua siswa sesuai Program/Kelas/pencarian yang dipilih">🖨 Cetak Semua (terfilter)</button>
           <button class="btn outline" onclick="crEdit('sekolah')">✎ Edit Identitas Sekolah</button>
           <button class="btn outline" onclick="crMuatUlang()">↻ Muat Ulang Data</button>
         </div>
@@ -2078,7 +2080,7 @@ nav.sidebar.mencari .subjudul{display:none;}
 
       <div class="card">
         <h3 style="margin-top:0;">Wali Kelas</h3>
-        <p class="muted">Tanda tangan disimpan per kelas, karena tiap kelas punya wali kelas berbeda.</p>
+        <p class="muted">Tanda tangan disimpan <b>per rombel</b> (mis. 7 A dan 7 B berbeda; Paket C IPA dan IPS dipisah). Bila satu wali memegang beberapa rombel, isi pilihan <b>&quot;semua rombel&quot;</b> saja: dipakai untuk rombel yang belum diisi khusus. Isian per rombel selalu didahulukan.</p>
         <div class="grid2">
           <div class="field"><label>Kelas</label>
             <select id="ttd-wali-kelas" onchange="muatTtdWaliUntukKelas()"></select>
@@ -3107,8 +3109,16 @@ async function loadDaftarSiswaEdit(){
     swSemua = data || [];
     const sel = document.getElementById('sw-filter-kelas'), prev = sel.value;
     const kelas = [...new Set(swSemua.map(s=>swTingkat(s.kelas)).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'id',{ numeric:true }));
-    sel.innerHTML = '<option value="">Semua kelas</option>' + kelas.map(k=>`<option value="${escapeHtml(k)}">${/^\d+$/.test(k) ? 'Kelas ' : ''}${escapeHtml(k)} (${swSemua.filter(s=>swTingkat(s.kelas)===k).length})</option>`).join('');
-    if(kelas.includes(prev)) sel.value = prev;
+    // Pilihan bertingkat: "Semua kelas 7" lalu tiap rombel (7 A, 7 B, ...), supaya guru tidak perlu menghafal rombel siswa.
+    const rombelDari = k => [...new Set(swSemua.filter(s=>swTingkat(s.kelas)===k).map(s=>String(s.kelas||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id',{ numeric:true }));
+    const nilaiValid = new Set(['']);
+    sel.innerHTML = '<option value="">Semua kelas</option>' + kelas.map(k=>{
+      nilaiValid.add(k);
+      const rb = rombelDari(k);
+      const ops = rb.length>1 ? rb.map(r=>{ nilaiValid.add('k:'+r); return `<option value="${escapeHtml('k:'+r)}">&nbsp;&nbsp;${escapeHtml(r)} (${swSemua.filter(s=>String(s.kelas||'').trim()===r).length})</option>`; }).join('') : '';
+      return `<optgroup label="${/^\d+$/.test(k) ? 'Kelas ' : ''}${escapeHtml(k)}"><option value="${escapeHtml(k)}">Semua ${/^\d+$/.test(k) ? 'kelas ' : ''}${escapeHtml(k)} (${swSemua.filter(s=>swTingkat(s.kelas)===k).length})</option>${ops}</optgroup>`;
+    }).join('');
+    if(nilaiValid.has(prev)) sel.value = prev;
     renderDaftarSiswaEdit();
   }catch(err){
     body.innerHTML = `<tr><td colspan="8" class="error">${escapeHtml(err.message||String(err))}</td></tr>`;
@@ -3118,7 +3128,10 @@ function swTersaring(){
   const kata = (document.getElementById('sw-cari').value||'').toLowerCase().split(/\s+/).filter(Boolean);
   const kl = document.getElementById('sw-filter-kelas').value;
   return swSemua.filter(s=>{
-    if(kl && swTingkat(s.kelas)!==kl) return false;
+    if(kl){
+      if(kl.startsWith('k:')){ if(String(s.kelas||'').trim()!==kl.slice(2)) return false; }
+      else if(swTingkat(s.kelas)!==kl) return false;
+    }
     const t = [s.nama, s.nisn, s.nipd, s.kelas].map(x=>String(x||'').toLowerCase()).join(' ');
     return kata.every(k=>t.includes(k));
   });
@@ -8391,6 +8404,64 @@ async function ambilTtd(jenis, kelas){
   return data;
 }
 
+// ---------- WALI KELAS PER ROMBEL ----------
+// Kunci di tabel pengaturan_ttd (kolom kelas), dari yang paling khusus: "VII A" / "XI IPS 3" (satu rombel)
+// -> "XI IPS" (semua rombel IPS) -> "VII" (semua rombel kelas itu). Data lama per kelas ("VII") tetap berlaku sebagai cadangan.
+function pecahKelasWali(kelasSiswa){
+  const rom = kelasSiswaKeRomawi(kelasSiswa);
+  const sisa = String(kelasSiswa||'').trim().replace(/^kelas\s*/i,'').replace(/^\d+\s*/,'').toUpperCase().replace(/\s+/g,' ').trim();
+  return { rom, sisa };
+}
+function kandidatKunciWali(kelasSiswa, romawiCadangan){
+  const { rom, sisa } = pecahKelasWali(kelasSiswa);
+  const r = rom || romawiCadangan; if(!r) return [];
+  const out = [];
+  if(sisa) out.push(`${r} ${sisa}`);
+  const jur = (sisa.match(/^(IPA|IPS)\b/)||[])[1];
+  if(jur && !out.includes(`${r} ${jur}`)) out.push(`${r} ${jur}`);
+  out.push(r);
+  return out;
+}
+const waliTtdCache = new Map();
+function ambilTtdWaliKunci(kunci){
+  if(!waliTtdCache.has(kunci)) waliTtdCache.set(kunci, ambilTtd('wali_kelas', kunci));
+  return waliTtdCache.get(kunci);
+}
+async function ambilTtdWaliSiswa(nisn, romawiCadangan){
+  const sw = daftarSiswaNilai.find(x=>x.nisn===nisn);
+  for(const k of kandidatKunciWali(sw && sw.kelasAsli, romawiCadangan)){
+    const d = await ambilTtdWaliKunci(k);
+    if(d && (d.nama || d.ttd_base64)) return d;
+  }
+  return null;
+}
+// Dokumen satu kelas (mis. daftar kenaikan): bila semua siswanya satu wali, pakai wali itu; jika beda-beda, pakai isian "semua rombel".
+async function ambilTtdWaliKelasan(romawi, daftarNisn){
+  const hasil = [];
+  for(const n of new Set(daftarNisn)) hasil.push(await ambilTtdWaliSiswa(n, romawi));
+  const unik = new Set(hasil.map(h=>h ? (h.nama||'') : ''));
+  if(hasil.length && unik.size===1 && hasil[0]) return hasil[0];
+  return ambilTtd('wali_kelas', romawi);
+}
+let kunciWaliDaftar = [];
+async function siapkanKunciWali(){
+  let kelasList = [];
+  try{
+    const { data } = await ambilSemuaBaris(()=>supa.from('students').select('nisn, kelas').eq('status','AKTIF').order('nisn'));
+    kelasList = [...new Set((data||[]).map(x=>String(x.kelas||'').trim()).filter(Boolean))];
+  }catch(e){ console.warn(e); }
+  const peta = new Map();
+  SEMUA_KELAS.forEach(k=>peta.set(k, { key:k, rom:k, bobot:0, label:`Kelas ${k} — semua rombel` }));
+  kelasList.forEach(kl=>{
+    const { rom, sisa } = pecahKelasWali(kl);
+    if(!SEMUA_KELAS.includes(rom) || !sisa) return;
+    peta.set(`${rom} ${sisa}`, { key:`${rom} ${sisa}`, rom, bobot:2, label:`Kelas ${rom} ${sisa}` });
+    const jur = (sisa.match(/^(IPA|IPS)\b/)||[])[1];
+    if(jur) peta.set(`${rom} ${jur}`, { key:`${rom} ${jur}`, rom, bobot:1, label:`Kelas ${rom} ${jur} — semua rombel ${jur}` });
+  });
+  kunciWaliDaftar = [...peta.values()].sort((a,b)=> SEMUA_KELAS.indexOf(a.rom)-SEMUA_KELAS.indexOf(b.rom) || a.bobot-b.bobot || a.key.localeCompare(b.key,'id',{ numeric:true }));
+}
+
 function pratinjauTtd(kunci, src){
   const tinggi = document.getElementById(`ttd-${kunci}-ukuran`).value;
   document.getElementById(`ttd-${kunci}-prev`).innerHTML = src
@@ -8423,8 +8494,10 @@ function pilihTtd(inp, kunci){
 async function loadTabTtd(){
   const selKelas = document.getElementById('ttd-wali-kelas');
   const prevKelas = selKelas.value;
-  selKelas.innerHTML = '<option value="">— pilih kelas —</option>' + SEMUA_KELAS.map(k=>`<option value="${k}">Kelas ${k}</option>`).join('');
-  if(SEMUA_KELAS.includes(prevKelas)) selKelas.value = prevKelas;
+  await siapkanKunciWali();
+  selKelas.innerHTML = '<option value="">— pilih kelas / rombel —</option>' + SEMUA_KELAS.map(k=>
+    `<optgroup label="Kelas ${k}">${kunciWaliDaftar.filter(x=>x.rom===k).map(x=>`<option value="${escapeHtml(x.key)}">${escapeHtml(x.label)}</option>`).join('')}</optgroup>`).join('');
+  if(kunciWaliDaftar.some(x=>x.key===prevKelas)) selKelas.value = prevKelas;
 
   ttdSementara = { kepala: null, wali: null };
   document.getElementById('ttd-kepala-prev').innerHTML = '';
@@ -8456,10 +8529,13 @@ async function muatDaftarWaliTtd(){
   const body = document.getElementById('ttd-wali-body');
   if(error){ body.innerHTML = `<tr><td colspan="3" class="muted">${escapeHtml(error.message)}</td></tr>`; return; }
   const map = new Map((data||[]).map(d=>[d.kelas, d]));
-  body.innerHTML = SEMUA_KELAS.map(k=>{
-    const d = map.get(k);
+  if(!kunciWaliDaftar.length) await siapkanKunciWali();
+  const baris = [...kunciWaliDaftar];
+  map.forEach((d,k)=>{ if(!baris.some(x=>x.key===k)) baris.push({ key:k, label:`Kelas ${k}` }); });   // isian lama yang rombelnya sudah tidak ada tetap terlihat
+  body.innerHTML = baris.map(x=>{
+    const d = map.get(x.key);
     const gambar = d?.ttd_base64 ? `<img src="${d.ttd_base64}" style="max-height:34px;">` : '<span class="muted">belum ada</span>';
-    return `<tr><td>Kelas ${k}</td><td>${escapeHtml(d?.nama||'-')}</td><td>${gambar}</td></tr>`;
+    return `<tr><td>${escapeHtml(x.label)}</td><td>${escapeHtml(d?.nama||'-')}</td><td>${gambar}</td></tr>`;
   }).join('');
 }
 
@@ -8506,6 +8582,7 @@ async function simpanTtdWali(){
   if(error) return alert('Gagal menyimpan: '+error.message);
   ttdSementara.wali = null;
   document.getElementById('ttd-wali-prev').innerHTML = '';
+  waliTtdCache.clear();
   alert(`Tanda tangan Wali Kelas ${kelas} tersimpan.`);
   muatDaftarWaliTtd();
 }
@@ -8524,6 +8601,7 @@ async function hapusTtd(jenis, kelas, kunci){
   document.getElementById(`ttd-${kunci}-ukuran`).value = 90;
   document.getElementById(`ttd-${kunci}-ukuran-label`).textContent = 90;
   document.getElementById(`ttd-${kunci}-prev`).innerHTML = '';
+  waliTtdCache.clear();
   alert(`Tanda tangan ${labelJenis} sudah dihapus.`);
   if(kunci==='wali') muatDaftarWaliTtd();
 }
@@ -9587,7 +9665,7 @@ async function cetakRapor(){
   const rekapHadir = await ambilRekapKehadiran(nisn, p0.program, p0.kelas, ta, smt);
   const judulRekap = jenisRekap ? `RAPORT SISWA ${jenisRekap}` : 'RAPORT SISWA UJIAN ONLINE (TRANSKRIP)';
   const periodeRapor = formatPeriode(escapeHtml(smt), escapeHtml(ta), 'Semua Tahun Ajaran &amp; Semester');
-  const [ttdKepala, ttdWali] = await Promise.all([ambilTtd('kepala_pkbm',''), ambilTtd('wali_kelas', p0.kelas)]);
+  const [ttdKepala, ttdWali] = await Promise.all([ambilTtd('kepala_pkbm',''), ambilTtdWaliSiswa(nisn, p0.kelas)]);
 
   const win = window.open('', '_blank');
   win.document.write(`
@@ -11098,7 +11176,7 @@ async function htmlRaporSiswa(nisn, ta, smt, ttdKepala, ambilWali){
   // Nilai Akhir pada rapor dibulatkan ke bilangan bulat (standar); capaian kompetensi & rata-rata ikut memakai angka bulat ini.
   rows.forEach(r=>{ if(r.na!=null) r.na = bulatRapor(r.na); });
   const [hadirRek, ttdWali, nipd, capaian, ekskul] = await Promise.all([
-    ambilRekapKehadiran(nisn, program, kelas, ta, smt), ambilWali(kelas), nipdSiswa(nisn), capaianKompetensiRapor(nama, nisn, ta, smt, rows),
+    ambilRekapKehadiran(nisn, program, kelas, ta, smt), ambilWali(kelas, nisn), nipdSiswa(nisn), capaianKompetensiRapor(nama, nisn, ta, smt, rows),
     ambilEkskulKelas(program, kelas, ta, smt).then(r=>(r.data||[]).filter(e=>e.siswa_nisn===nisn), ()=>[]) ]);
   const cel = v => v==null ? '-' : fmtN(v);
   const hari = v => v==null ? '-' : v+' hari';
@@ -11262,6 +11340,7 @@ async function crBuka(){
   if(!crEl('cr-css')){ const st = document.createElement('style'); st.id = 'cr-css'; st.textContent = CSS_COVER + '.cr-prev{zoom:.62;} @media(max-width:900px){.cr-prev{zoom:.42;}} #cr-pratinjau .crp{box-shadow:0 1px 6px rgba(0,0,0,.3);margin:0 auto;page-break-after:auto;}'; document.head.appendChild(st); }
   await crMuatSekolah();
   if(!crSiapList) await crMuatDaftar();
+  crIsiKelas();
   crSaringDaftar();
 }
 async function crMuatSekolah(){
@@ -11279,9 +11358,17 @@ async function crMuatDaftar(){
   crList = res.data || []; crSiapList = !res.error;
 }
 async function crMuatUlang(){ crSiapList = false; crSiswa = null; await crBuka(); crRender(); }
+function crIsiKelas(){
+  const prog = crEl('cr-prog').value, sel = crEl('cr-kelas'), prev = sel.value;
+  const hitung = new Map();
+  crList.filter(s=>!prog || s.program===prog).forEach(s=>{ const k = String(s.kelas||'').trim(); if(k) hitung.set(k, (hitung.get(k)||0)+1); });
+  const urut = [...hitung.keys()].sort((a,b)=>a.localeCompare(b,'id',{ numeric:true }));
+  sel.innerHTML = '<option value="">Semua kelas</option>' + urut.map(k=>`<option value="${esc2(k)}">${esc2(k)} (${hitung.get(k)} siswa)</option>`).join('');
+  if(hitung.has(prev)) sel.value = prev;
+}
 function crDaftarTersaring(){
-  const prog = crEl('cr-prog').value, q = crEl('cr-cari').value.trim().toLowerCase();
-  return crList.filter(s=>(!prog || s.program===prog) && (!q || String(s.nama).toLowerCase().includes(q) || String(s.nisn).includes(q)));
+  const prog = crEl('cr-prog').value, kls = crEl('cr-kelas').value, q = crEl('cr-cari').value.trim().toLowerCase();
+  return crList.filter(s=>(!prog || s.program===prog) && (!kls || String(s.kelas||'').trim()===kls) && (!q || String(s.nama).toLowerCase().includes(q) || String(s.nisn).includes(q)));
 }
 function crSaringDaftar(){
   const sel = crEl('cr-siswa'), prev = sel.value, list = crDaftarTersaring();
@@ -11465,7 +11552,7 @@ function bukaDokumenRapor(win, judul, isi){
 }
 function pembuatTtdWali(){
   const cache = new Map();
-  return k => { if(!cache.has(k)) cache.set(k, ambilTtd('wali_kelas', k)); return cache.get(k); };
+  return (k, nisn) => nisn ? ambilTtdWaliSiswa(nisn, k) : (cache.has(k) ? cache.get(k) : (cache.set(k, ambilTtd('wali_kelas', k)), cache.get(k)));
 }
 async function cetakRaporSemester(){
   const nisn = document.getElementById('rn-siswa').value;
@@ -12088,7 +12175,7 @@ async function cetakTranskrip(){
   const s = daftarSiswaNilai.find(x=>x.nisn===nisn);
   const nama = s ? s.nama : nisn;
   const terakhir = T.blok[T.blok.length-1];
-  const [ttdKepala, ttdWali] = await Promise.all([ambilTtd('kepala_pkbm',''), ambilTtd('wali_kelas', terakhir.kelas)]);
+  const [ttdKepala, ttdWali] = await Promise.all([ambilTtd('kepala_pkbm',''), ambilTtdWaliSiswa(nisn, terakhir.kelas)]);
   const win = window.open('', '_blank');
   if(!win) return alert('Pop-up diblokir browser. Izinkan pop-up untuk mencetak.');
   win.document.write(`<html><head><title>Transkrip - ${esc2(nama)}</title><style>${CSS_TRANSKRIP}</style></head><body>
@@ -12105,11 +12192,10 @@ async function cetakTranskripMassal(){
   const win = window.open('', '_blank');
   if(!win) return alert('Pop-up diblokir browser. Izinkan pop-up untuk mencetak.');
   win.document.write(`<p style="font-family:Arial;padding:20px;">Menyiapkan ${daftar.length} transkrip...</p>`);
-  const kelasSet = [...new Set(daftar.map(x=>x.T.blok[x.T.blok.length-1].kelas))];
   const waliMap = new Map();
   const [ttdKepala] = await Promise.all([
     ambilTtd('kepala_pkbm',''),
-    ...kelasSet.map(async k=>{ waliMap.set(k, await ambilTtd('wali_kelas', k)); })
+    ...daftar.map(async x=>{ waliMap.set(x.s.nisn, await ambilTtdWaliSiswa(x.s.nisn, x.T.blok[x.T.blok.length-1].kelas)); })
   ]);
   const kelas = document.getElementById('tk-kelas').value;
   win.document.open();
@@ -12117,7 +12203,7 @@ async function cetakTranskripMassal(){
     <button onclick="window.print()" style="position:fixed;top:10px;right:10px;">Cetak / Simpan PDF (${daftar.length} siswa)</button>
     ${daftar.map(x=>{
       const terakhir = x.T.blok[x.T.blok.length-1];
-      return `<div class="halaman">${htmlHalamanTranskrip(x.s.nisn, x.s.nama, x.T, ttdKepala, waliMap.get(terakhir.kelas))}</div>`;
+      return `<div class="halaman">${htmlHalamanTranskrip(x.s.nisn, x.s.nama, x.T, ttdKepala, waliMap.get(x.s.nisn))}</div>`;
     }).join('')}
     </body></html>`);
   win.document.close();
@@ -13876,7 +13962,7 @@ function uraianPelanggaranSurat(d){
 }
 function bukaFormSurat(nisn){
   const d = spData && spData.peta.get(nisn); if(!d) return;
-  spSiswa = d;
+  spSiswa = { ...d, nisn: d.nisn || nisn };
   const t = new Date(); t.setDate(t.getDate()+3);
   const tgl = tanggalLokal(t);
   document.getElementById('sp-form').innerHTML = `<div class="card"><h3 style="margin-top:0;">Surat Panggilan &mdash; ${esc2(d.nama)}</h3>
@@ -13900,7 +13986,7 @@ function fmtTglPanjang(iso){ if(!iso) return '.......................'; const [y
 async function cetakSuratPanggilan(){
   const d = spSiswa, c = spData; if(!d || !c) return;
   const v = id => document.getElementById(id).value.trim();
-  const [ttdKepala, ttdWali] = await Promise.all([ambilTtd('kepala_pkbm',''), ambilTtd('wali_kelas', c.kelas)]);
+  const [ttdKepala, ttdWali] = await Promise.all([ambilTtd('kepala_pkbm',''), ambilTtdWaliSiswa(d.nisn, c.kelas)]);
   const win = await bukaJendelaCetak(); if(!win) return;
   const ke = v('sp-ke');
   const html = `${kopSekolahHTML()}
@@ -14142,7 +14228,7 @@ async function batalkanKenaikan(){
 async function cetakDaftarKenaikan(){
   if(!knData) return;
   const { kelas, ta, program, baris, akhir } = knData;
-  const [ttdKepala, ttdWali] = await Promise.all([ambilTtd('kepala_pkbm',''), ambilTtd('wali_kelas', kelas)]);
+  const [ttdKepala, ttdWali] = await Promise.all([ambilTtd('kepala_pkbm',''), ambilTtdWaliKelasan(kelas, baris.map(b=>b.nisn))]);
   const rows = baris.map((b,i)=>{ const k = keputusanDipilih(i); return { b, k }; });
   const win = await bukaJendelaCetak(); if(!win) return;
   win.document.write(`<html><head><title>Daftar Kenaikan Kelas ${esc2(kelas)}</title><style>${CSS_TRANSKRIP} body{max-width:900px;} @media print{ @page{ margin:12mm; } }</style></head><body>
