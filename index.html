@@ -11682,14 +11682,28 @@ async function crCetakSemua(daftar){
 // footer = tulisan yang sama dengan header + nomor halaman. Karena ada kotak margin buatan sendiri, browser
 // otomatis tidak mencetak header/footer bawaannya (tanggal, jam, "about:blank").
 const cssTeks = t => String(t==null?'':t).replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/</g,'\\3C ').replace(/[\r\n]+/g,' ');
-function bukaDokumenRapor(win, judul, isi){
-  const jd = cssTeks(judul);
+// daftarJudul (opsional): satu judul per siswa, urut sesuai <div class="halaman">. Dipakai saat mencetak satu kelas supaya
+// header/footer tiap siswa sama dengan cetak per siswa ("Rapor - Nama", halaman 1/2 dan 2/2, nomor mulai dari 1 untuk tiap siswa).
+// Tiap lembar rapor siswa diberi "halaman bernama" (@page hnNa / hnNb). Satu rapor selalu 2 lembar.
+function bukaDokumenRapor(win, judul, isi, daftarJudul){
+  const jd = cssTeks(judul), F = 'font:9pt Arial,Helvetica,sans-serif; color:#000;';
+  const MARGIN = 'size:A4; margin:16mm 12mm 16mm 12mm;';
+  let css = `@page{ ${MARGIN}
+      @top-center{ content:"${jd}"; ${F} }
+      @bottom-left{ content:"${jd}"; ${F} }
+      @bottom-right{ content:counter(page) " / " counter(pages); ${F} } }`;
+  if(daftarJudul && daftarJudul.length){
+    let n = -1;
+    isi = isi.replace(/<div class="halaman">/g, ()=>{ n++; return `<div class="halaman hs${n}">`; });
+    css = `@page{ ${MARGIN} }
+` + daftarJudul.map((j,i)=>{
+      const t = cssTeks(j), kotak = hal => `@top-center{ content:"${t}"; ${F} } @bottom-left{ content:"${t}"; ${F} } @bottom-right{ content:"${hal} / 2"; ${F} }`;
+      return `@page hn${i}a{ ${MARGIN} ${kotak(1)} } @page hn${i}b{ ${MARGIN} ${kotak(2)} } .hs${i} .rp-hal1{ page:hn${i}a; } .hs${i} .rp-hal2{ page:hn${i}b; }`;
+    }).join('\n');
+  }
   win.document.open();
   win.document.write(`<html><head><title>${esc2(judul)}</title><style>${CSS_RAPOR}
-    @page{ size:A4; margin:16mm 12mm 16mm 12mm;
-      @top-center{ content:"${jd}"; font:9pt Arial,Helvetica,sans-serif; color:#000; }
-      @bottom-left{ content:"${jd}"; font:9pt Arial,Helvetica,sans-serif; color:#000; }
-      @bottom-right{ content:counter(page) " / " counter(pages); font:9pt Arial,Helvetica,sans-serif; color:#000; } }
+    ${css}
     body{max-width:none;} .halaman{width:186mm;margin-left:auto;margin-right:auto;}
     @media print{ button{display:none;} body{margin:0 auto;} }</style></head><body>
     <button onclick="window.print()" style="position:fixed;top:10px;right:10px;">Cetak / Simpan PDF</button>${isi}</body></html>`);
@@ -11765,7 +11779,8 @@ async function cetakRaporSemesterSemua(){
       hasil.push(...bagian);
       const p = win.document.getElementById('p'); if(p) p.textContent = Math.min(i+5, daftar.length);
     }
-    bukaDokumenRapor(win, `Rapor Kelas ${kelas} - ${labelSmt(smt)} ${ta}`, hasil.filter(Boolean).map(h=>`<div class="halaman">${h}</div>`).join(''));
+    const siap = daftar.map((s,i)=>({ s, h:hasil[i] })).filter(x=>x.h);
+    bukaDokumenRapor(win, `Rapor Kelas ${kelas} - ${labelSmt(smt)} ${ta}`, siap.map(x=>`<div class="halaman">${x.h}</div>`).join(''), siap.map(x=>'Rapor - '+x.s.nama));
   }catch(err){ win.close(); alert('Gagal menyiapkan rapor: '+err.message); }
 }
 function unduhRekapNilaiSiswa(){
