@@ -2100,6 +2100,8 @@ nav.sidebar.mencari .subjudul{display:none;}
           <input type="range" id="ttd-kepala-ruang" min="20" max="150" value="55" style="width:100%;" oninput="ubahUkuranTtd('kepala')">
           <label style="margin-top:8px;">Geser gambar naik (&minus;) / turun (+): <span id="ttd-kepala-geser-label">0</span> px</label>
           <input type="range" id="ttd-kepala-geser" min="-60" max="60" value="0" style="width:100%;" oninput="ubahUkuranTtd('kepala')">
+          <label style="margin-top:8px;">Ketebalan goresan: <span id="ttd-kepala-tebal-label">0</span> (0 = asli, makin besar makin tebal &amp; pekat)</label>
+          <input type="range" id="ttd-kepala-tebal" min="0" max="8" step="1" value="0" style="width:100%;" oninput="ubahUkuranTtd('kepala')">
         </div>
         <div class="toolbar" style="justify-content:flex-end;">
           <button class="btn danger" onclick="hapusTtd('kepala_pkbm','','kepala')">Hapus Tanda Tangan</button>
@@ -2128,6 +2130,8 @@ nav.sidebar.mencari .subjudul{display:none;}
           <input type="range" id="ttd-wali-ruang" min="20" max="150" value="55" style="width:100%;" oninput="ubahUkuranTtd('wali')">
           <label style="margin-top:8px;">Geser gambar naik (&minus;) / turun (+): <span id="ttd-wali-geser-label">0</span> px</label>
           <input type="range" id="ttd-wali-geser" min="-60" max="60" value="0" style="width:100%;" oninput="ubahUkuranTtd('wali')">
+          <label style="margin-top:8px;">Ketebalan goresan: <span id="ttd-wali-tebal-label">0</span> (0 = asli, makin besar makin tebal &amp; pekat)</label>
+          <input type="range" id="ttd-wali-tebal" min="0" max="8" step="1" value="0" style="width:100%;" oninput="ubahUkuranTtd('wali')">
         </div>
         <div class="toolbar" style="justify-content:flex-end;">
           <button class="btn danger" onclick="hapusTtdWaliTerpilih()">Hapus Tanda Tangan</button>
@@ -8445,7 +8449,51 @@ let ttdSementara = { kepala: null, wali: null };
 async function ambilTtd(jenis, kelas){
   const { data, error } = await supa.from('pengaturan_ttd').select('*').eq('jenis', jenis).eq('kelas', kelas||'').maybeSingle();
   if(error){ console.error(error); return null; }
+  if(data) await ttdSiapkanTebal(data);
   return data;
+}
+
+// ---------- KETEBALAN GORESAN TANDA TANGAN / STEMPEL ----------
+// Gambar digandakan beberapa kali dengan sedikit pergeseran (mode multiply di atas kanvas putih),
+// jadi warna asli tetap terjaga dan goresan menebal. Hasilnya satu PNG, di-cache per (gambar, ukuran, tebal).
+const ttdTebalCache = new Map();
+async function ttdBuatTebal(src, tebal, tinggiPx){
+  tebal = Number(tebal)||0;
+  if(!src || tebal<=0) return src;
+  const kunci = `${src.length}:${src.slice(-40)}:${tebal}:${tinggiPx}`;
+  if(ttdTebalCache.has(kunci)) return ttdTebalCache.get(kunci);
+  const hasil = await new Promise(res=>{
+    const img = new Image();
+    img.onload = ()=>{
+      try{
+        const w = img.naturalWidth, h = img.naturalHeight;
+        const skala = h / Math.max(20, Number(tinggiPx)||90);          // piksel gambar per piksel layar
+        const d = tebal*0.25*skala;                                      // 0,25 px layar per tingkat
+        const k = d*0.7;
+        const arah = [[0,0],[d,0],[-d,0],[0,d],[0,-d],[k,k],[k,-k],[-k,k],[-k,-k],[d/2,0],[-d/2,0],[0,d/2],[0,-d/2]];
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const x = c.getContext('2d');
+        x.fillStyle = '#fff'; x.fillRect(0,0,w,h);
+        x.globalCompositeOperation = 'multiply';
+        // tiap salinan digambar di atas latar putih lebih dulu, lalu dikalikan (multiply) ke hasil
+        arah.forEach(([dx,dy])=>{
+          const t = document.createElement('canvas'); t.width = w; t.height = h;
+          const tc = t.getContext('2d'); tc.fillStyle = '#fff'; tc.fillRect(0,0,w,h); tc.drawImage(img, dx, dy, w, h);
+          x.drawImage(t, 0, 0);
+        });
+        res(c.toDataURL('image/png'));
+      }catch(e){ console.warn('ketebalan tanda tangan gagal', e); res(src); }
+    };
+    img.onerror = ()=>res(src);
+    img.src = src;
+  });
+  ttdTebalCache.set(kunci, hasil);
+  return hasil;
+}
+async function ttdSiapkanTebal(ttd){
+  if(ttd && ttd.ttd_base64 && Number(ttd.tebal_goresan)>0)
+    ttd.ttd_tebal_src = await ttdBuatTebal(ttd.ttd_base64, ttd.tebal_goresan, ttd.tinggi_px||90);
+  return ttd;
 }
 
 // ---------- WALI KELAS PER ROMBEL ----------
@@ -8509,14 +8557,18 @@ async function siapkanKunciWali(){
 // 96 px = 1 inci = 2,54 cm (satuan CSS yang dipakai saat cetak)
 const pxKeCm = px => (px*2.54/96).toFixed(1).replace('.',',');
 const nilaiSlider = (kunci, n) => Number(document.getElementById(`ttd-${kunci}-${n}`).value);
-function pratinjauTtd(kunci, src){
-  const contoh = { ttd_base64:src, tinggi_px:nilaiSlider(kunci,'ukuran'), ruang_px:nilaiSlider(kunci,'ruang'), geser_px:nilaiSlider(kunci,'geser'), nama:document.getElementById(`ttd-${kunci}-nama`).value || 'Nama Lengkap' };
+const ttdPratinjauNo = { kepala:0, wali:0 };
+async function pratinjauTtd(kunci, src){
+  const no = ++ttdPratinjauNo[kunci];
+  const contoh = { ttd_base64:src, tinggi_px:nilaiSlider(kunci,'ukuran'), ruang_px:nilaiSlider(kunci,'ruang'), geser_px:nilaiSlider(kunci,'geser'), tebal_goresan:nilaiSlider(kunci,'tebal'), nama:document.getElementById(`ttd-${kunci}-nama`).value || 'Nama Lengkap' };
+  if(src && contoh.tebal_goresan>0) contoh.ttd_tebal_src = await ttdBuatTebal(src, contoh.tebal_goresan, contoh.tinggi_px);
+  if(no !== ttdPratinjauNo[kunci]) return;   // ada gerakan slider yang lebih baru
   document.getElementById(`ttd-${kunci}-prev`).innerHTML = src
     ? `<div style="width:260px;margin:6px 0;padding:30px 8px;border:1px solid #ddd;background:#fff;color:#000;text-align:center;font:12px Arial,sans-serif;">Mengetahui,<br>${blokTtd(kunci==='kepala' ? 'Kepala PKBM,' : 'Wali Kelas,', contoh)}</div>`
     : '';
 }
 function isiSliderTtd(kunci, d){
-  const isi = { ukuran:d?.tinggi_px || 90, ruang:d?.ruang_px ?? TTD_RUANG, geser:d?.geser_px || 0 };
+  const isi = { ukuran:d?.tinggi_px || 90, ruang:d?.ruang_px ?? TTD_RUANG, geser:d?.geser_px || 0, tebal:d?.tebal_goresan || 0 };
   for(const [n,v] of Object.entries(isi)){
     document.getElementById(`ttd-${kunci}-${n}`).value = v;
     document.getElementById(`ttd-${kunci}-${n}-label`).textContent = v;
@@ -8524,7 +8576,7 @@ function isiSliderTtd(kunci, d){
   }
 }
 function ubahUkuranTtd(kunci){
-  ['ukuran','ruang','geser'].forEach(n=>document.getElementById(`ttd-${kunci}-${n}-label`).textContent = nilaiSlider(kunci,n));
+  ['ukuran','ruang','geser','tebal'].forEach(n=>document.getElementById(`ttd-${kunci}-${n}-label`).textContent = nilaiSlider(kunci,n));
   document.getElementById(`ttd-${kunci}-ukuran-cm`).textContent = pxKeCm(nilaiSlider(kunci,'ukuran'));
   const img = document.querySelector(`#ttd-${kunci}-prev img`);
   if(img) pratinjauTtd(kunci, img.getAttribute('src'));
@@ -8603,6 +8655,11 @@ async function upsertTtdDenganNip(payload, nipTeks){
     alert('Pengaturan ruang & geser belum bisa disimpan: jalankan migrasi-v42-ttd-ruang.sql di Supabase SQL Editor dulu.');
     ({ error } = await supa.from('pengaturan_ttd').upsert({ ...payload, nip }, { onConflict:'jenis,kelas' }));
   }
+  if(error && /tebal_goresan/i.test(error.message||'')){   // migrasi-v44 belum dijalankan
+    delete payload.tebal_goresan;
+    alert('Pengaturan ketebalan belum bisa disimpan: jalankan migrasi-v44-ttd-tebal.sql di Supabase SQL Editor dulu. Pengaturan lain tetap disimpan.');
+    ({ error } = await supa.from('pengaturan_ttd').upsert({ ...payload, nip }, { onConflict:'jenis,kelas' }));
+  }
   if(error && /nip/i.test(error.message||'')){
     ({ error } = await supa.from('pengaturan_ttd').upsert(payload, { onConflict:'jenis,kelas' }));
     if(!error && nip) alert('Tanda tangan tersimpan, tetapi NIP belum bisa disimpan: jalankan migrasi-v18-ekskul-nip.sql di Supabase SQL Editor dulu.');
@@ -8614,7 +8671,7 @@ async function simpanTtdKepala(){
   const tinggi_px = parseInt(document.getElementById('ttd-kepala-ukuran').value, 10) || 90;
   if(!nama) return alert('Nama Kepala PKBM wajib diisi.');
   // Foto tanda tangan boleh menyusul (nama tetap tersimpan; cetakan memberi garis kosong).
-  const payload = { jenis:'kepala_pkbm', kelas:'', nama, tinggi_px, ruang_px:nilaiSlider('kepala','ruang'), geser_px:nilaiSlider('kepala','geser'), updated_at:new Date().toISOString() };
+  const payload = { jenis:'kepala_pkbm', kelas:'', nama, tinggi_px, ruang_px:nilaiSlider('kepala','ruang'), geser_px:nilaiSlider('kepala','geser'), tebal_goresan:nilaiSlider('kepala','tebal'), updated_at:new Date().toISOString() };
   if(ttdSementara.kepala) payload.ttd_base64 = ttdSementara.kepala;
   const { error } = await upsertTtdDenganNip(payload, document.getElementById('ttd-kepala-nip').value);
   if(error) return alert(/tinggi_px_check/i.test(error.message||'') ? 'Ukuran di atas 200 px ditolak database. Jalankan migrasi-v43-ttd-ukuran-besar.sql di Supabase SQL Editor dulu, lalu simpan lagi.' : 'Gagal menyimpan: '+error.message);
@@ -8629,7 +8686,7 @@ async function simpanTtdWali(){
   if(!kelas) return alert('Pilih kelas terlebih dahulu.');
   if(!nama) return alert('Nama Wali Kelas wajib diisi.');
   // Foto tanda tangan boleh menyusul: tanpa foto, nama (dan NIP) tetap tersimpan dan tercetak dengan garis kosong untuk tanda tangan basah.
-  const payload = { jenis:'wali_kelas', kelas, nama, tinggi_px, ruang_px:nilaiSlider('wali','ruang'), geser_px:nilaiSlider('wali','geser'), updated_at:new Date().toISOString() };
+  const payload = { jenis:'wali_kelas', kelas, nama, tinggi_px, ruang_px:nilaiSlider('wali','ruang'), geser_px:nilaiSlider('wali','geser'), tebal_goresan:nilaiSlider('wali','tebal'), updated_at:new Date().toISOString() };
   if(ttdSementara.wali) payload.ttd_base64 = ttdSementara.wali;
   const { error } = await upsertTtdDenganNip(payload, document.getElementById('ttd-wali-nip').value);
   if(error) return alert(/tinggi_px_check/i.test(error.message||'') ? 'Ukuran di atas 200 px ditolak database. Jalankan migrasi-v43-ttd-ukuran-besar.sql di Supabase SQL Editor dulu, lalu simpan lagi.' : 'Gagal menyimpan: '+error.message);
@@ -8675,7 +8732,7 @@ function blokTtd(labelJabatan, ttd, denganNip){
   const geser = (ttd && Number(ttd.geser_px)) || 0;
   // Seperti wrap text "di depan teks": hanya "ruang" yang memakan tempat, gambar melayang di atasnya.
   const gambarHtml = adaGambar
-    ? `<div style="height:${ruang}px;position:relative;"><img src="${ttd.ttd_base64}" style="position:absolute;left:50%;top:50%;transform:translate(-50%,calc(-50% + ${geser}px));max-height:${tinggi}px;max-width:none;width:auto;height:auto;mix-blend-mode:multiply;z-index:1;"></div>`
+    ? `<div style="height:${ruang}px;position:relative;"><img src="${ttd.ttd_tebal_src || ttd.ttd_base64}" style="position:absolute;left:50%;top:50%;transform:translate(-50%,calc(-50% + ${geser}px));max-height:${tinggi}px;max-width:none;width:auto;height:auto;mix-blend-mode:multiply;z-index:1;"></div>`
     : '';
   const namaHtml = (ttd && ttd.nama) ? escapeHtml(ttd.nama) : '(...........................)';
   const marginGaris = adaGambar ? '2px' : '60px';
@@ -11575,7 +11632,7 @@ function crHtmlSiswa(s, ex, ttdKepala){
   const tgl = crTglPanjang(ex.diterima_tanggal);
   const ttd = ttdKepala || {};
   const tinggi = ttd.tinggi_px || 70;
-  const gambar = ttd.ttd_base64 ? `<img src="${ttd.ttd_base64}" style="position:absolute;left:0;top:50%;transform:translateY(calc(-50% + ${Number(ttd.geser_px)||0}px));max-height:${tinggi}px;max-width:none;mix-blend-mode:multiply;">` : '';
+  const gambar = ttd.ttd_base64 ? `<img src="${ttd.ttd_tebal_src || ttd.ttd_base64}" style="position:absolute;left:0;top:50%;transform:translateY(calc(-50% + ${Number(ttd.geser_px)||0}px));max-height:${tinggi}px;max-width:none;mix-blend-mode:multiply;">` : '';
   return `<div class="crp"><div class="isi" style="padding-top:22mm;padding-bottom:0;"><h2 style="text-align:center;margin-bottom:14mm;font-size:13pt;">KETERANGAN DIRI TENTANG PESERTA DIDIK</h2><table class="idt polos">
     ${b(1,'Nama Peserta Didik',String(s.nama||'').toUpperCase())}${b(2,'NIPD / NISN',`${s.nipd||'-'}/ ${s.nisn||'-'}`)}${b(3,'Tempat, Tanggal Lahir',ttl)}${b(4,'Jenis Kelamin',jk)}
     ${b(5,'Agama',ex.agama)}${b(6,'Anak ke',ex.anak_ke)}${b(7,'Telepon',ex.telepon_rumah)}${b(8,'Alamat Peserta Didik',s.alamat)}${b(9,'Nomor Gawai',s.hp)}
