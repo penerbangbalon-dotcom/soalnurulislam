@@ -2094,8 +2094,8 @@ nav.sidebar.mencari .subjudul{display:none;}
           </div>
         </div>
         <div class="field">
-          <label>Ukuran Tanda Tangan (tinggi, saat dicetak): <span id="ttd-kepala-ukuran-label">90</span> px</label>
-          <input type="range" id="ttd-kepala-ukuran" min="20" max="200" value="90" style="width:100%;" oninput="ubahUkuranTtd('kepala')">
+          <label>Ukuran Tanda Tangan / Stempel (tinggi, saat dicetak): <span id="ttd-kepala-ukuran-label">90</span> px &asymp; <b><span id="ttd-kepala-ukuran-cm">2,4</span> cm</b> (maks. 400 px &asymp; 10,6 cm)</label>
+          <input type="range" id="ttd-kepala-ukuran" min="20" max="400" value="90" style="width:100%;" oninput="ubahUkuranTtd('kepala')">
           <label style="margin-top:8px;">Ruang yang dipakai di halaman: <span id="ttd-kepala-ruang-label">55</span> px (kecilkan untuk merapatkan)</label>
           <input type="range" id="ttd-kepala-ruang" min="20" max="150" value="55" style="width:100%;" oninput="ubahUkuranTtd('kepala')">
           <label style="margin-top:8px;">Geser gambar naik (&minus;) / turun (+): <span id="ttd-kepala-geser-label">0</span> px</label>
@@ -2122,8 +2122,8 @@ nav.sidebar.mencari .subjudul{display:none;}
           <div id="ttd-wali-prev"></div>
         </div>
         <div class="field">
-          <label>Ukuran Tanda Tangan (tinggi, saat dicetak): <span id="ttd-wali-ukuran-label">90</span> px</label>
-          <input type="range" id="ttd-wali-ukuran" min="20" max="200" value="90" style="width:100%;" oninput="ubahUkuranTtd('wali')">
+          <label>Ukuran Tanda Tangan / Stempel (tinggi, saat dicetak): <span id="ttd-wali-ukuran-label">90</span> px &asymp; <b><span id="ttd-wali-ukuran-cm">2,4</span> cm</b> (maks. 400 px &asymp; 10,6 cm)</label>
+          <input type="range" id="ttd-wali-ukuran" min="20" max="400" value="90" style="width:100%;" oninput="ubahUkuranTtd('wali')">
           <label style="margin-top:8px;">Ruang yang dipakai di halaman: <span id="ttd-wali-ruang-label">55</span> px (kecilkan untuk merapatkan)</label>
           <input type="range" id="ttd-wali-ruang" min="20" max="150" value="55" style="width:100%;" oninput="ubahUkuranTtd('wali')">
           <label style="margin-top:8px;">Geser gambar naik (&minus;) / turun (+): <span id="ttd-wali-geser-label">0</span> px</label>
@@ -8506,6 +8506,8 @@ async function siapkanKunciWali(){
   kunciWaliDaftar = [...peta.values()].sort((a,b)=> SEMUA_KELAS.indexOf(a.rom)-SEMUA_KELAS.indexOf(b.rom) || a.bobot-b.bobot || a.key.localeCompare(b.key,'id',{ numeric:true }));
 }
 
+// 96 px = 1 inci = 2,54 cm (satuan CSS yang dipakai saat cetak)
+const pxKeCm = px => (px*2.54/96).toFixed(1).replace('.',',');
 const nilaiSlider = (kunci, n) => Number(document.getElementById(`ttd-${kunci}-${n}`).value);
 function pratinjauTtd(kunci, src){
   const contoh = { ttd_base64:src, tinggi_px:nilaiSlider(kunci,'ukuran'), ruang_px:nilaiSlider(kunci,'ruang'), geser_px:nilaiSlider(kunci,'geser'), nama:document.getElementById(`ttd-${kunci}-nama`).value || 'Nama Lengkap' };
@@ -8518,10 +8520,12 @@ function isiSliderTtd(kunci, d){
   for(const [n,v] of Object.entries(isi)){
     document.getElementById(`ttd-${kunci}-${n}`).value = v;
     document.getElementById(`ttd-${kunci}-${n}-label`).textContent = v;
+    if(n==='ukuran') document.getElementById(`ttd-${kunci}-ukuran-cm`).textContent = pxKeCm(v);
   }
 }
 function ubahUkuranTtd(kunci){
   ['ukuran','ruang','geser'].forEach(n=>document.getElementById(`ttd-${kunci}-${n}-label`).textContent = nilaiSlider(kunci,n));
+  document.getElementById(`ttd-${kunci}-ukuran-cm`).textContent = pxKeCm(nilaiSlider(kunci,'ukuran'));
   const img = document.querySelector(`#ttd-${kunci}-prev img`);
   if(img) pratinjauTtd(kunci, img.getAttribute('src'));
 }
@@ -8613,7 +8617,7 @@ async function simpanTtdKepala(){
   const payload = { jenis:'kepala_pkbm', kelas:'', nama, tinggi_px, ruang_px:nilaiSlider('kepala','ruang'), geser_px:nilaiSlider('kepala','geser'), updated_at:new Date().toISOString() };
   if(ttdSementara.kepala) payload.ttd_base64 = ttdSementara.kepala;
   const { error } = await upsertTtdDenganNip(payload, document.getElementById('ttd-kepala-nip').value);
-  if(error) return alert('Gagal menyimpan: '+error.message);
+  if(error) return alert(/tinggi_px_check/i.test(error.message||'') ? 'Ukuran di atas 200 px ditolak database. Jalankan migrasi-v43-ttd-ukuran-besar.sql di Supabase SQL Editor dulu, lalu simpan lagi.' : 'Gagal menyimpan: '+error.message);
   ttdSementara.kepala = null;
   alert('Tanda tangan Kepala PKBM tersimpan. Rapor & Piagam yang dicetak berikutnya akan otomatis memakainya.');
 }
@@ -8628,7 +8632,7 @@ async function simpanTtdWali(){
   const payload = { jenis:'wali_kelas', kelas, nama, tinggi_px, ruang_px:nilaiSlider('wali','ruang'), geser_px:nilaiSlider('wali','geser'), updated_at:new Date().toISOString() };
   if(ttdSementara.wali) payload.ttd_base64 = ttdSementara.wali;
   const { error } = await upsertTtdDenganNip(payload, document.getElementById('ttd-wali-nip').value);
-  if(error) return alert('Gagal menyimpan: '+error.message);
+  if(error) return alert(/tinggi_px_check/i.test(error.message||'') ? 'Ukuran di atas 200 px ditolak database. Jalankan migrasi-v43-ttd-ukuran-besar.sql di Supabase SQL Editor dulu, lalu simpan lagi.' : 'Gagal menyimpan: '+error.message);
   ttdSementara.wali = null;
   document.getElementById('ttd-wali-prev').innerHTML = '';
   waliTtdCache.clear();
@@ -8671,7 +8675,7 @@ function blokTtd(labelJabatan, ttd, denganNip){
   const geser = (ttd && Number(ttd.geser_px)) || 0;
   // Seperti wrap text "di depan teks": hanya "ruang" yang memakan tempat, gambar melayang di atasnya.
   const gambarHtml = adaGambar
-    ? `<div style="height:${ruang}px;position:relative;"><img src="${ttd.ttd_base64}" style="position:absolute;left:50%;top:50%;transform:translate(-50%,calc(-50% + ${geser}px));max-height:${tinggi}px;max-width:98%;width:auto;height:auto;mix-blend-mode:multiply;z-index:1;"></div>`
+    ? `<div style="height:${ruang}px;position:relative;"><img src="${ttd.ttd_base64}" style="position:absolute;left:50%;top:50%;transform:translate(-50%,calc(-50% + ${geser}px));max-height:${tinggi}px;max-width:none;width:auto;height:auto;mix-blend-mode:multiply;z-index:1;"></div>`
     : '';
   const namaHtml = (ttd && ttd.nama) ? escapeHtml(ttd.nama) : '(...........................)';
   const marginGaris = adaGambar ? '2px' : '60px';
@@ -11571,7 +11575,7 @@ function crHtmlSiswa(s, ex, ttdKepala){
   const tgl = crTglPanjang(ex.diterima_tanggal);
   const ttd = ttdKepala || {};
   const tinggi = ttd.tinggi_px || 70;
-  const gambar = ttd.ttd_base64 ? `<img src="${ttd.ttd_base64}" style="position:absolute;left:0;top:50%;transform:translateY(calc(-50% + ${Number(ttd.geser_px)||0}px));max-height:${tinggi}px;max-width:60mm;mix-blend-mode:multiply;">` : '';
+  const gambar = ttd.ttd_base64 ? `<img src="${ttd.ttd_base64}" style="position:absolute;left:0;top:50%;transform:translateY(calc(-50% + ${Number(ttd.geser_px)||0}px));max-height:${tinggi}px;max-width:none;mix-blend-mode:multiply;">` : '';
   return `<div class="crp"><div class="isi" style="padding-top:22mm;padding-bottom:0;"><h2 style="text-align:center;margin-bottom:14mm;font-size:13pt;">KETERANGAN DIRI TENTANG PESERTA DIDIK</h2><table class="idt polos">
     ${b(1,'Nama Peserta Didik',String(s.nama||'').toUpperCase())}${b(2,'NIPD / NISN',`${s.nipd||'-'}/ ${s.nisn||'-'}`)}${b(3,'Tempat, Tanggal Lahir',ttl)}${b(4,'Jenis Kelamin',jk)}
     ${b(5,'Agama',ex.agama)}${b(6,'Anak ke',ex.anak_ke)}${b(7,'Telepon',ex.telepon_rumah)}${b(8,'Alamat Peserta Didik',s.alamat)}${b(9,'Nomor Gawai',s.hp)}
