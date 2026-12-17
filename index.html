@@ -209,6 +209,13 @@
 :root[data-tema=ungu]{--green:#7C3AED;--green-dark:#6D28D9;--primary-soft:#F1EAFE;--primary-ink:#6D28D9;--on-primary:#fff;--sidebar-bg:#2E1B5C;--side-active-bg:rgba(255,255,255,.16);--side-active-ink:#fff;--gold:#F59E0B;}
 :root[data-tema=teal]{--green:#0D9488;--green-dark:#0F766E;--primary-soft:#DFF5F2;--primary-ink:#0F766E;--on-primary:#fff;--sidebar-bg:#0B3A38;--side-active-bg:rgba(255,255,255,.16);--side-active-ink:#fff;--gold:#F59E0B;}
 :root[data-tema=mawar]{--green:#E11D48;--green-dark:#BE123C;--primary-soft:#FDE7EC;--primary-ink:#BE123C;--on-primary:#fff;--sidebar-bg:#4A1424;--side-active-bg:rgba(255,255,255,.16);--side-active-ink:#fff;--gold:#F59E0B;}
+/* ===== tema baru (v46) ===== */
+:root[data-tema=oranye]{--green:#EA580C;--green-dark:#C2410C;--primary-soft:#FFEDD5;--primary-ink:#C2410C;--on-primary:#fff;--sidebar-bg:#3B1608;--side-active-bg:rgba(255,255,255,.16);--side-active-ink:#fff;--gold:#F59E0B;}
+:root[data-tema=cokelat]{--green:#9A5B2E;--green-dark:#7C4521;--primary-soft:#F4E8D8;--primary-ink:#7C4521;--on-primary:#fff;--sidebar-bg:#2B1A10;--side-active-bg:rgba(255,255,255,.16);--side-active-ink:#fff;--gold:#F59E0B;--paper:#F6F0E6;}
+:root[data-tema=indigo]{--green:#6366F1;--green-dark:#4F46E5;--primary-soft:#E5E7FF;--primary-ink:#4F46E5;--on-primary:#fff;--sidebar-bg:#0A0D2B;--side-active-bg:rgba(255,255,255,.16);--side-active-ink:#fff;--gold:#F59E0B;}
+:root[data-tema=slate]{--green:#475569;--green-dark:#334155;--primary-soft:#E7ECF2;--primary-ink:#334155;--on-primary:#fff;--sidebar-bg:#1B2432;--side-active-bg:rgba(255,255,255,.16);--side-active-ink:#fff;--gold:#F59E0B;}
+:root[data-tema=zaitun]{--green:#6B7F1A;--green-dark:#556614;--primary-soft:#EDF1D5;--primary-ink:#556614;--on-primary:#fff;--sidebar-bg:#222B0F;--side-active-bg:rgba(255,255,255,.16);--side-active-ink:#fff;--gold:#F59E0B;}
+:root[data-tema=langit]{--green:#0284C7;--green-dark:#0369A1;--primary-soft:#DFF2FC;--primary-ink:#0369A1;--on-primary:#fff;--sidebar-bg:#0B4E78;--side-active-bg:rgba(255,255,255,.16);--side-active-ink:#fff;--gold:#F59E0B;}
 a{color:var(--primary-ink);}
 .btn{color:var(--on-primary);}
 .btn.outline{color:var(--primary-ink);}
@@ -383,7 +390,65 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
 #dash-perhatian:empty::before{content:"Tidak ada yang perlu ditindaklanjuti.";color:var(--ink-soft);font-size:13px}
 #dash-perhatian .dash-info{margin:0;padding:8px 12px;gap:8px;font-size:13px;border-radius:12px}
 #dash-perhatian .dash-info .btn{padding:5px 11px;font-size:12px}
-#dash-pintasan .dash-grup h4{margin:10px 0 6px}
+/* ===== v46: Alur Semester (pengganti kartu Pintasan di Dashboard) ===== */
+#alur{--ok:#16A34A;--ok-soft:#DCFCE7;--ok-ink:#116B34}
+#tab-dashboard #alur h3{display:flex;align-items:center;gap:0}
+.alur-head{display:flex;gap:14px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;margin:-2px 0 16px}
+.alur-head p{margin:0;color:var(--ink-soft);font-size:13.5px;max-width:58ch}
+.alur-per{display:flex;gap:8px;flex-wrap:wrap}
+.alur-chip{display:flex;flex-direction:column;gap:1px;padding:7px 13px;border-radius:12px;background:var(--primary-soft);border:1px solid color-mix(in srgb,var(--green) 35%,transparent)}
+.alur-chip small{font:700 9.5px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--primary-ink)}
+.alur-chip b{font:700 15px var(--f-display)}
+.alur-prog{margin:0 0 18px;padding:14px 16px;border-radius:16px;background:var(--surface-2);border:1px solid var(--line)}
+.alur-ptop{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.alur-ptop b{font:700 17px var(--f-display)}.alur-ptop b span{color:var(--ok)}
+.alur-ptop small{font:600 11.5px ui-monospace,Menlo,Consolas,monospace;color:var(--ink-soft)}
+.alur-seg,.alur-slab{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.alur-seg i{display:block;height:9px;background:var(--track);position:relative;overflow:hidden;clip-path:polygon(0 0,calc(100% - 5px) 0,100% 100%,5px 100%)}
+.alur-seg i.d{background:var(--green)}
+.alur-seg i.n{background:linear-gradient(90deg,var(--ok) 0 55%,color-mix(in srgb,var(--ok) 22%,transparent) 55%)}
+.alur-seg i.n::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent);transform:translateX(-100%);animation:alurShim 2.2s ease-in-out infinite}
+@keyframes alurShim{to{transform:translateX(100%)}}
+.alur-slab{margin-top:7px}
+.alur-slab span{font-size:11.5px;color:var(--ink-soft);line-height:1.2;font-weight:500}
+.alur-slab span.on{color:var(--ok-ink);font-weight:700}
+.alur-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px}
+.alur-st{position:relative;border-radius:18px;padding:18px 16px 14px;background:var(--surface);border:1px solid var(--line);display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.alur-st::before,.alur-st::after{content:"";position:absolute;width:15px;height:15px;pointer-events:none;border:2px solid var(--green);opacity:.85}
+.alur-st::before{left:7px;top:7px;border-right:0;border-bottom:0;border-radius:5px 0 0 0}
+.alur-st::after{right:7px;bottom:7px;border-left:0;border-top:0;border-radius:0 0 5px 0}
+.alur-wm{position:absolute;right:-14px;top:-12px;width:118px;height:118px;stroke:var(--green);fill:none;stroke-width:.9;stroke-linecap:round;stroke-linejoin:round;opacity:.13;pointer-events:none}
+.alur-sh{display:flex;gap:11px;align-items:center;position:relative}
+.alur-hex{width:44px;height:48px;flex:none;display:grid;place-items:center;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:var(--primary-soft);color:var(--primary-ink);font:700 15px ui-monospace,Menlo,Consolas,monospace}
+.alur-sh h4{margin:0;font:700 16.5px/1.15 var(--f-display);letter-spacing:-.01em}
+.alur-sh small{display:block;margin-top:3px;font:500 11.5px ui-monospace,Menlo,Consolas,monospace;color:var(--ink-soft)}
+.alur-pill{margin-left:auto;align-self:flex-start;display:inline-flex;gap:6px;align-items:center;white-space:nowrap;font:700 10.5px ui-monospace,Menlo,Consolas,monospace;border-radius:99px;padding:4px 10px;background:var(--track);color:var(--ink-soft)}
+.alur-pill i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.alur-steps{display:flex;flex-wrap:wrap;gap:7px;position:relative}
+.alur-step{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:500 13px var(--f-body);cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
+.alur-step svg{color:var(--primary-ink)}
+.alur-step:hover{border-color:var(--green);background:var(--primary-soft);transform:translateY(-1px)}
+.alur-foot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:11px;border-top:1px dashed var(--line);font-size:12.5px;color:var(--ink-soft)}
+.alur-mark{border:0;background:none;color:var(--primary-ink);font:700 12.5px var(--f-body);padding:2px 0;cursor:pointer}
+.alur-mark:hover{text-decoration:underline}
+.alur-st.done{background:linear-gradient(180deg,color-mix(in srgb,var(--ok) 5%,var(--surface)),var(--surface) 60%)}
+.alur-st.done .alur-pill{background:var(--ok-soft);color:var(--ok-ink)}
+.alur-st.done .alur-hex{background:var(--ok);color:#fff}
+.alur-st.todo{border-style:dashed;background:var(--surface-2)}
+.alur-st.todo::before,.alur-st.todo::after{opacity:.35}
+.alur-st.todo .alur-hex{background:var(--track);color:var(--ink-soft)}
+.alur-st.now{border:2px solid var(--ok);background:linear-gradient(180deg,color-mix(in srgb,var(--ok) 7%,var(--surface)),var(--surface) 45%);box-shadow:0 0 0 5px color-mix(in srgb,var(--ok) 13%,transparent),0 18px 40px -18px color-mix(in srgb,var(--ok) 70%,transparent);padding:17px 15px 13px}
+.alur-st.now::before,.alur-st.now::after{border-color:var(--ok);opacity:1;width:20px;height:20px;border-width:3px}
+.alur-st.now::before{left:5px;top:5px}.alur-st.now::after{right:5px;bottom:5px}
+.alur-st.now .alur-wm{stroke:var(--ok);opacity:.16}
+.alur-st.now .alur-hex{background:var(--ok);color:#fff;box-shadow:0 0 18px color-mix(in srgb,var(--ok) 60%,transparent)}
+.alur-st.now .alur-pill{background:var(--ok);color:#fff}
+.alur-st.now .alur-step:hover{border-color:var(--ok);background:var(--ok-soft)}
+.alur-st.now .alur-step svg,.alur-st.now .alur-mark{color:var(--ok-ink)}
+.alur-here{position:absolute;top:-1px;left:50%;transform:translateX(-50%);font:700 9.5px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;background:var(--ok);color:#fff;padding:3px 12px 4px;border-radius:0 0 9px 9px}
+@media(max-width:700px){.alur-slab{display:none}.alur-grid{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.alur-seg i.n::after{animation:none}}
+
 @media (max-width:1080px){.dash-row{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:560px){.prog{grid-template-columns:1fr}}
 
@@ -579,12 +644,21 @@ nav.sidebar.mencari .subjudul{display:none;}
           <button type="button" class="cta" onclick="showTab('laporan')"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Lihat Laporan</button>
         </section>
       </div>
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-          <h3 style="margin:0;">Pintasan</h3>
-          <input type="text" id="dash-cari" placeholder="Cari menu..." oninput="saringPintasan()" style="max-width:240px;" />
+      <div class="card" id="alur">
+        <h3>Alur Semester</h3>
+        <div class="alur-head">
+          <p>Ikuti tahap dari atas ke bawah. Klik langkah untuk membuka menunya.</p>
+          <div class="alur-per">
+            <div class="alur-chip"><small>Tahun Ajaran</small><b id="alur-ta">-</b></div>
+            <div class="alur-chip"><small>Semester</small><b id="alur-smt">-</b></div>
+          </div>
         </div>
-        <div id="dash-pintasan"></div>
+        <div class="alur-prog" role="group" aria-label="Progres semester">
+          <div class="alur-ptop"><b id="alur-judul">Tahap 1 dari 6</b><small id="alur-ringkas"></small></div>
+          <div class="alur-seg" id="alur-seg" aria-hidden="true"></div>
+          <div class="alur-slab" id="alur-slab" aria-hidden="true"></div>
+        </div>
+        <div class="alur-grid" id="alur-grid"></div>
       </div>
       <div class="dash-grid" id="dash-kartu"></div>
       <div class="dash-dua">
@@ -2764,7 +2838,7 @@ function terapkanBrandingSekolah(){
   const b = document.getElementById('brand-side-nama'); if(b) b.textContent = nama;
   if(SEKOLAH.logo_url) document.querySelectorAll('img.brand-logo').forEach(i=>{ i.src = SEKOLAH.logo_url; });
 }
-const TEMA_APP=[{id:'kuning',nama:'Kuning Emas',warna:'#F5B301'},{id:'biru',nama:'Biru',warna:'#2563EB'},{id:'hijau',nama:'Hijau',warna:'#059669'},{id:'ungu',nama:'Ungu',warna:'#7C3AED'},{id:'teal',nama:'Teal',warna:'#0D9488'},{id:'mawar',nama:'Merah Muda',warna:'#E11D48'}];
+const TEMA_APP=[{id:'kuning',nama:'Kuning Emas',warna:'#F5B301'},{id:'biru',nama:'Biru',warna:'#2563EB'},{id:'hijau',nama:'Hijau',warna:'#059669'},{id:'ungu',nama:'Ungu',warna:'#7C3AED'},{id:'teal',nama:'Teal',warna:'#0D9488'},{id:'mawar',nama:'Merah Muda',warna:'#E11D48'},{id:'oranye',nama:'Oranye Hangat',warna:'#EA580C'},{id:'cokelat',nama:'Cokelat Kertas',warna:'#9A5B2E'},{id:'indigo',nama:'Indigo Malam',warna:'#6366F1'},{id:'slate',nama:'Abu Slate',warna:'#475569'},{id:'zaitun',nama:'Hijau Zaitun',warna:'#6B7F1A'},{id:'langit',nama:'Langit Cerah',warna:'#0284C7'}];
 function terapkanTema(id,simpan){
   if(!TEMA_APP.some(t=>t.id===id)) return;
   document.documentElement.setAttribute('data-tema',id);
@@ -2918,29 +2992,111 @@ function dashBar(label, n, maks, teks){
   const w = maks>0 ? Math.max(n>0?3:0, Math.round(n/maks*100)) : 0;
   return `<div class="dash-bar"><span>${escapeHtml(label)}</span><div class="dash-bar-track"><i style="width:${w}%"></i></div><b>${escapeHtml(teks==null?String(n):teks)}</b></div>`;
 }
-function bangunPintasan(){
-  const grup = [];
-  document.querySelectorAll('nav.sidebar .group').forEach(g=>{
-    if(g.classList.contains('hidden')) return;
-    const nama = ((g.querySelector('.ghead span')||{}).textContent||'').trim();
-    const item = [...g.querySelectorAll('.subs .item[data-tab]')].filter(i=>!i.classList.contains('hidden')).map(i=>({
-      tab:i.dataset.tab,
-      label:([...i.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim() || i.textContent.trim())
-    }));
-    if(item.length) grup.push({ nama, item });
-  });
-  document.getElementById('dash-pintasan').innerHTML = grup.map(g=>`<div class="dash-grup" data-grup="${escapeHtml(g.nama.toLowerCase())}"><h4>${escapeHtml(g.nama)}</h4><div class="dash-aksi">${g.item.map(i=>`<button type="button" class="btn outline" data-label="${escapeHtml(i.label.toLowerCase())}" onclick="showTab('${i.tab}')">${escapeHtml(i.label)}</button>`).join('')}</div></div>`).join('');
+// ---------- ALUR SEMESTER (pengganti Pintasan, v46) ----------
+// Tiap langkah membuka menu lewat showTab(). Status tahap ditandai guru sendiri dan disimpan di perangkat (per tahun ajaran + semester).
+const ALUR_IKON = {
+  gear:'<circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  sliders:'<path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  book:'<path d="M4 19.5V5a2 2 0 0 1 2-2h13v14H6a2 2 0 0 0-2 2.5A2 2 0 0 0 6 21h13"/>',
+  bookopen:'<path d="M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2ZM12 6v14"/>',
+  users:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14.5c2.5 0 4.5 1.5 4.5 4"/>',
+  sign:'<path d="M4 17l1-4L16 2l3 3L8 16Zm9-13 3 3M3 21h18"/>',
+  school:'<path d="M3 10 12 4l9 6M5 10v9M19 10v9M9 19v-5h6v5M3 19h18"/>',
+  file:'<path d="M6 3h8l5 5v13H6ZM14 3v5h5M9 13h7M9 17h7"/>',
+  image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-9 9"/>',
+  stack:'<path d="M12 3 3 8l9 5 9-5ZM3 12.5l9 5 9-5M3 17l9 5 9-5"/>',
+  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  box:'<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5ZM3 7.5 12 12l9-4.5M12 12v9"/>',
+  cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  calcheck:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4m-7 9 2 2 4-4"/>',
+  idcard:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c0-1.5 1.5-2.5 3-2.5s3 1 3 2.5M14 10h4M14 14h3"/>',
+  printer:'<path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7Z"/>',
+  monitor:'<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 11l3 2 3-4 2 2"/>',
+  flag:'<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  clip:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 13l2 2 4-4"/>',
+  chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+  pencil:'<path d="M4 20l1-4L16 5l3 3L8 19ZM14 7l3 3"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  refresh:'<path d="M20 8a8 8 0 0 0-14-2M4 4v4h4M4 16a8 8 0 0 0 14 2M20 20v-4h-4"/>',
+  alert:'<path d="M12 3 2 20h20ZM12 10v4M12 17h0"/>',
+  mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  down:'<path d="M12 4v14M6 13l6 6 6-6"/>',
+  trend:'<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
+  table:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
+  listcheck:'<path d="M10 6h11M10 12h11M10 18h11M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>',
+  sort:'<path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/>',
+  eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  cover:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6"/>',
+  cap:'<path d="M2 9l10-5 10 5-10 5ZM6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5M22 9v6"/>',
+  swap:'<path d="M7 7h13l-3-3M17 17H4l3 3"/>',
+  up:'<path d="M12 20V6M6 11l6-6 6 6"/>',
+  archive:'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
+  calc:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h1M12 12h1M8 16h1M12 16h1"/>'
+};
+// [nama langkah, id menu (data-tab), ikon]. "serah" = Raport Siswa lalu Serah Terima Rapor.
+const ALUR_TAHAP = [
+  { nama:'Persiapan Semester', pendek:'Persiapan', ikon:'gear', langkah:[['Pengaturan Nilai','pengnilai','sliders'],['Mata Pelajaran','mapel','book'],['Data Siswa','siswa','users'],['Tanda Tangan','ttd','sign'],['Identitas Sekolah','sekolah','school']] },
+  { nama:'Perangkat & Bank Soal', pendek:'Perangkat', ikon:'bookopen', langkah:[['Generate RPP','rpp','file'],['Modul Ajar','modul','bookopen'],['LKPD + Gambar AI','lkpd','image'],['Bank Soal','bank','stack'],['CP & TP per Mapel','cptp','target']] },
+  { nama:'Pelaksanaan Ujian', pendek:'Ujian', ikon:'monitor', langkah:[['Buat Paket Ujian','paket','box'],['Jadwal Ujian','jadwal','cal'],['Kartu Peserta Ujian','kartupeserta','idcard'],['Daftar & Cetak','daftar','printer'],['Monitoring Ujian','monitor','monitor'],['Ujian Terlaksana','terlaksana','flag']] },
+  { nama:'Penilaian', pendek:'Penilaian', ikon:'clip', langkah:[['Penilaian Tugas','nilaitugas','clip'],['Hasil Ujian Online','hasil','chart'],['Ujian Cetak & Nilai Manual','manual','pencil'],['Belum Mengikuti Ujian','belumujian','clock'],['Paket Remedial','paketremedial','refresh']] },
+  { nama:'Olah Nilai', pendek:'Olah Nilai', ikon:'calc', langkah:[['Rekap Absen Semester','rekapabsen','calcheck'],['Catatan Pelanggaran','pelanggaran','alert'],['Surat Panggilan Orang Tua','suratpanggilan','mail'],['Input Nilai Tambahan','inputnilai','plus'],['Perlu Remedial','remedial','down'],['Katrol Nilai','katrol','trend'],['Leger Nilai','leger','table']] },
+  { nama:'Rapor & Penutupan', pendek:'Rapor', ikon:'cap', langkah:[['Syarat Rapor','syaratrapor','listcheck'],['Urutan Mapel Rapor','urutmapel','sort'],['Mapel Tampil di Rapor','tampilmapel','eye'],['Cover Rapor','coverrapor','cover'],['Raport Siswa','rekapnilai','cap'],['Serah Terima Rapor','serah','swap'],['Kenaikan Kelas','kenaikan','up'],['Arsip Nilai','arsip','archive']] }
+];
+function alurPeriode(){
+  const d = new Date(), y = d.getFullYear();
+  return d.getMonth() >= 6 ? { ta:`${y}/${y+1}`, smt:'Ganjil' } : { ta:`${y-1}/${y}`, smt:'Genap' };
 }
-function saringPintasan(){
-  const q = document.getElementById('dash-cari').value.trim().toLowerCase();
-  document.querySelectorAll('#dash-pintasan .dash-grup').forEach(g=>{
-    let ada = false;
-    g.querySelectorAll('button').forEach(b=>{
-      const cocok = !q || b.dataset.label.includes(q) || g.dataset.grup.includes(q);
-      b.classList.toggle('hidden', !cocok); if(cocok) ada = true;
-    });
-    g.classList.toggle('hidden', !ada);
-  });
+function alurKunci(){ const p = alurPeriode(); return `alur_selesai_${p.ta}_${p.smt}`; }
+function alurBaca(){ try{ const a = JSON.parse(localStorage.getItem(alurKunci())||'[]'); return Array.isArray(a) ? a.filter(n=>Number.isInteger(n)&&n>=0&&n<ALUR_TAHAP.length) : []; }catch(e){ return []; } }
+function alurSimpan(arr){ try{ localStorage.setItem(alurKunci(), JSON.stringify([...new Set(arr)])); }catch(e){} bangunAlur(); }
+function alurTampil(tab){
+  const kunci = tab==='serah' ? 'rekapnilai' : tab;
+  const el = document.querySelector(`nav.sidebar .item[data-tab="${kunci}"]`);
+  return !!el && !el.classList.contains('hidden');
+}
+function alurBuka(tab){
+  if(tab==='serah'){
+    showTab('rekapnilai');
+    setTimeout(()=>{ const a = document.getElementById('rn-ta'), s = document.getElementById('rn-smt'); if(a&&s&&a.value&&s.value&&typeof bukaSerahTerimaRapor==='function') bukaSerahTerimaRapor(); }, 700);
+    return;
+  }
+  showTab(tab);
+}
+function alurTandai(i){ alurSimpan([...alurBaca(), i]); }                       // tandai tahap i selesai
+function alurUbah(i){ alurSimpan(alurBaca().filter(n=>n!==i)); }                  // batalkan tanda selesai
+function alurJadikan(i){ alurSimpan(ALUR_TAHAP.map((_,n)=>n).filter(n=>n<i)); }    // tahap i jadi tahap saat ini (sebelumnya dianggap selesai)
+function bangunAlur(){
+  const grid = document.getElementById('alur-grid'); if(!grid) return;
+  const per = alurPeriode();
+  document.getElementById('alur-ta').textContent = per.ta;
+  document.getElementById('alur-smt').textContent = per.smt;
+  const selesai = new Set(alurBaca());
+  let aktif = ALUR_TAHAP.findIndex((_,i)=>!selesai.has(i));   // tahap saat ini = tahap pertama yang belum ditandai selesai
+  const ik = (k,c='i')=>`<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${ALUR_IKON[k]||''}</svg>`;
+  const stat = i => selesai.has(i) ? 'done' : (i===aktif ? 'now' : 'todo');
+  const LABEL = { done:'Selesai', now:'Sedang dikerjakan', todo:'Belum dimulai' };
+  grid.innerHTML = ALUR_TAHAP.map((t,i)=>{
+    const s = stat(i);
+    const lk = t.langkah.filter(l=>alurTampil(l[1]));
+    const kaki = s==='done' ? ['Selesai',`<button type="button" class="alur-mark" onclick="alurUbah(${i})">Ubah status</button>`]
+      : s==='now' ? ['Sedang berjalan',`<button type="button" class="alur-mark" onclick="alurTandai(${i})">Tandai selesai &rarr;</button>`]
+      : ['Belum dimulai',`<button type="button" class="alur-mark" onclick="alurJadikan(${i})">Jadikan tahap ini &rarr;</button>`];
+    return `<article class="alur-st ${s}" ${s==='now'?'aria-current="step"':''}>
+      ${s==='now'?'<span class="alur-here">Tahap saat ini</span>':''}
+      <svg class="alur-wm" viewBox="0 0 24 24" aria-hidden="true">${ALUR_IKON[t.ikon]}</svg>
+      <div class="alur-sh"><div class="alur-hex">${String(i+1).padStart(2,'0')}</div>
+        <div><h4>${escapeHtml(t.nama)}</h4><small>${lk.length} langkah</small></div>
+        <span class="alur-pill"><i></i>${LABEL[s]}</span></div>
+      <div class="alur-steps">${lk.map(l=>`<button type="button" class="alur-step" onclick="alurBuka('${l[1]}')">${ik(l[2])}${escapeHtml(l[0])}</button>`).join('')||'<span class="dash-kosong">Tidak ada menu yang bisa Anda buka di tahap ini.</span>'}</div>
+      <div class="alur-foot"><span>${kaki[0]}</span>${kaki[1]}</div>
+    </article>`;
+  }).join('');
+  const nSel = selesai.size;
+  document.getElementById('alur-judul').innerHTML = aktif<0 ? 'Semua tahap <span>selesai</span>' : `Tahap <span>${aktif+1}</span> dari ${ALUR_TAHAP.length}`;
+  document.getElementById('alur-ringkas').textContent = `${nSel} selesai \u00b7 ${aktif<0?0:1} berjalan \u00b7 ${ALUR_TAHAP.length-nSel-(aktif<0?0:1)} belum dimulai`;
+  document.getElementById('alur-seg').innerHTML = ALUR_TAHAP.map((_,i)=>`<i class="${({done:'d',now:'n',todo:''})[stat(i)]}"></i>`).join('');
+  document.getElementById('alur-slab').innerHTML = ALUR_TAHAP.map((t,i)=>`<span class="${stat(i)==='now'?'on':''}">${escapeHtml(t.pendek)}</span>`).join('');
 }
 // ---------- Aksi cepat di Dashboard: "Sedang ujian sekarang" ----------
 // Memakai fungsi yang sama dengan menu Monitoring Ujian (monAksi, monSudahi, monReset), jadi hasilnya identik.
@@ -2989,7 +3145,7 @@ async function loadDashboard(){
   await tutupPaketKedaluwarsa();
   const $ = id=>document.getElementById(id);
   $('dash-sub').textContent = 'Ringkasan ujian di ' + (SEKOLAH.nama_lembaga || SEKOLAH.nama_aplikasi || 'sekolah') + '.';
-  bangunPintasan(); saringPintasan();
+  bangunAlur();
   const hitung = async (tabel)=>{ const { count, error } = await supa.from(tabel).select('*',{ count:'exact', head:true }); return error ? null : count; };
   const [rp, rs, rw, nSoal, nMapel, rTdk] = await Promise.all([
     ambilSemuaBaris(()=>supa.from('paket_ujian').select('id, judul, jenis_ujian, kelas, program, status, durasi_menit, diarsipkan, mata_pelajaran(nama)').order('id')),
