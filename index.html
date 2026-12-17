@@ -1681,11 +1681,16 @@ nav.sidebar.mencari .subjudul{display:none;}
           <div class="field hidden" id="in-wrap-ekskul"><label>Nama Kegiatan Ekstrakurikuler</label><input type="text" id="in-ekskul" list="in-ekskul-daftar" placeholder="Ketik atau pilih dari daftar" /><datalist id="in-ekskul-daftar"></datalist>
             <div id="in-ekskul-chip" style="margin-top:4px;"></div></div>
         </div>
+        <div class="grid3">
+          <div class="field"><label>Siswa</label>
+            <select id="in-siswa" onchange="if(inCtx) muatInputNilai()"><option value="">Semua siswa di kelas ini</option></select></div>
+        </div>
         <div class="toolbar" style="margin:0;">
           <button class="btn" onclick="muatInputNilai()">Muat Siswa</button>
           <button class="btn outline" onclick="loadInputNilai()">↻ Muat Ulang Data</button>
         </div>
       </div>
+      <div id="in-filter-info" class="muted" style="margin:8px 2px;"></div>
       <div id="in-tabel"></div>
       <div id="in-simpan-bar" class="hidden"><button class="btn gold" id="in-simpan-btn" onclick="simpanInputNilai()">💾 Simpan</button>
         <span class="muted">Kosongkan kolom untuk menghapus nilai yang sudah tersimpan.</span></div>
@@ -12633,7 +12638,7 @@ let inRoster = [];
 let inCtx = null;   // pilihan saat tabel dimuat
 function ctxMasihSama(c){
   if(!inCtx) return false;
-  const k = x => [x.program, x.kelas, x.ta, x.smt, x.mode, (x.mode==='tugas'||x.mode==='remedial') ? x.mapel : '', x.mode==='ekskul' ? x.ekskul.toLowerCase() : ''].join('|');
+  const k = x => [x.program, x.kelas, x.ta, x.smt, x.mode, (x.mode==='tugas'||x.mode==='remedial') ? x.mapel : '', x.mode==='ekskul' ? x.ekskul.toLowerCase() : '', x.siswa||''].join('|');
   return k(c)===k(inCtx);
 }
 const PESAN_CTX_BEDA = 'Pilihan di atas sudah berubah sejak tabel dimuat, jadi dibatalkan agar data tidak masuk ke kelas/mapel yang salah.\n\nKlik "Muat Siswa" lagi, atau kembalikan pilihan seperti semula.';
@@ -12761,6 +12766,18 @@ function isiMapelInput(){
   const pr = document.getElementById('in-program').value, kl = document.getElementById('in-kelas').value;
   const list = currentMapelList.filter(m=>m.program===pr && m.kelas===kl && (!m.tidak_diujikan || mapelNonUjian(m.nama)));
   document.getElementById('in-mapel').innerHTML = list.length ? list.map(m=>`<option value="${esc2(m.nama)}">${esc2(m.nama)}${mapelNonUjian(m.nama)?' (penilaian praktik/proyek)':''}</option>`).join('') : '<option value="">— belum ada mapel —</option>';
+  isiSiswaInput();
+}
+// Pilihan siswa (opsional): kosong = semua siswa di kelas, atau pilih satu siswa saja.
+function isiSiswaInput(){
+  const sel = document.getElementById('in-siswa'); if(!sel) return;
+  const pr = document.getElementById('in-program').value, kl = document.getElementById('in-kelas').value;
+  const prev = sel.value;
+  const list = (typeof daftarSiswaNilai!=='undefined' && daftarSiswaNilai.length && pr && kl)
+    ? daftarSiswaNilai.filter(x=>!x.nonaktif && x.kelasRomawi===kl && x.programLabel===pr) : [];
+  sel.innerHTML = '<option value="">Semua siswa di kelas ini'+(list.length?' ('+list.length+')':'')+'</option>' +
+    list.map(x=>`<option value="${esc2(x.nisn)}">${esc2(x.nama)} (${esc2(x.nisn)})</option>`).join('');
+  sel.value = list.some(x=>x.nisn===prev) ? prev : '';
 }
 function bukaInputRemedial(){
   inCtx = null; document.getElementById('in-mode').value = 'remedial'; ubahModeInput(); showTab('inputnilai');
@@ -12771,6 +12788,7 @@ function ubahModeInput(){
   document.getElementById('in-wrap-ekskul').classList.toggle('hidden', mode!=='ekskul');
   if(mode==='ekskul') isiSaranEkskul();
   document.getElementById('in-tabel').innerHTML = '';
+  const fi = document.getElementById('in-filter-info'); if(fi) fi.innerHTML = '';
   document.getElementById('in-simpan-bar').classList.add('hidden');
   inCtx = null;
 }
@@ -12781,12 +12799,14 @@ async function loadInputNilai(){
   selTa.innerHTML = opsi.map(t=>`<option>${esc2(t)}</option>`).join('');
   selTa.value = opsi.includes(prevTa) ? prevTa : taBerjalan();
   if(!document.getElementById('in-smt').dataset.diatur){ document.getElementById('in-smt').value = semesterBerjalan(); document.getElementById('in-smt').dataset.diatur = '1'; }
+  isiSiswaInput();
   document.getElementById('in-banner').innerHTML = dbV7Tersedia ? '' : '<b style="color:#b3261e;">Tabel nilai tambahan belum ada di database — jalankan migrasi-v7.sql di Supabase SQL Editor dulu.</b>';
 }
 function ctxInput(){
   const c = { program:document.getElementById('in-program').value, kelas:document.getElementById('in-kelas').value,
     ta:document.getElementById('in-ta').value, smt:document.getElementById('in-smt').value, mode:document.getElementById('in-mode').value,
-    mapel:document.getElementById('in-mapel').value, ekskul:document.getElementById('in-ekskul').value.trim() };
+    mapel:document.getElementById('in-mapel').value, ekskul:document.getElementById('in-ekskul').value.trim(),
+    siswa:(document.getElementById('in-siswa')||{}).value || '' };
   if(!c.program || !c.kelas || !c.ta || !c.smt){ alert('Pilih Jenjang, Kelas, Tahun Ajaran, dan Semester dulu.'); return null; }
   if(c.mode==='ekskul' && !c.ekskul){ alert('Isi nama kegiatan ekstrakurikuler dulu (mis. Pramuka).'); return null; }
   if(c.mode!=='sikap' && c.mode!=='ekskul' && !c.mapel){ alert('Pilih mata pelajaran dulu.'); return null; }
@@ -12798,10 +12818,16 @@ async function muatInputNilai(){
   const c = ctxInput(); if(!c) return;
   if(!await siapkanDataNilai()) return;
   inRoster = daftarSiswaNilai.filter(s=>!s.nonaktif && s.kelasRomawi===c.kelas && s.programLabel===c.program);
+  isiSiswaInput();   // daftar siswa sudah pasti termuat di titik ini
+  const jumlahKelas = inRoster.length;
+  if(c.siswa) inRoster = inRoster.filter(s=>s.nisn===c.siswa);
+  const infoFilter = document.getElementById('in-filter-info');
+  if(infoFilter) infoFilter.innerHTML = (c.siswa && inRoster.length)
+    ? `Menampilkan <b>1 siswa</b>: <b>${esc2(inRoster[0].nama)}</b> (dari ${jumlahKelas} siswa di kelas). Pilih <b>Semua siswa</b> pada filter Siswa untuk menampilkan seluruh kelas.` : '';
   const tabel = document.getElementById('in-tabel'), bar = document.getElementById('in-simpan-bar');
   inCtx = inRoster.length ? c : null;
   if(!inRoster.length){
-    tabel.innerHTML = '<p class="muted">Tidak ada siswa aktif pada jenjang/kelas ini di database absensi.</p>'; bar.classList.add('hidden'); return;
+    tabel.innerHTML = c.siswa ? '<p class="muted">Siswa yang dipilih tidak ditemukan (mungkin sudah nonaktif atau pindah kelas). Pilih ulang pada filter Siswa.</p>' : '<p class="muted">Tidak ada siswa aktif pada jenjang/kelas ini di database absensi.</p>'; bar.classList.add('hidden'); return;
   }
   bar.classList.remove('hidden');
   if(c.mode==='remedial'){
