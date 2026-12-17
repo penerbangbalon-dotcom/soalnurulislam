@@ -1336,6 +1336,7 @@ nav.sidebar.mencari .subjudul{display:none;}
           <label style="display:flex;align-items:center;gap:6px;">Tanggal rapor <input type="date" id="rn-tglrapor" style="max-width:170px;" onchange="simpanTglRapor(this.value)" /></label>
           <select id="rn-filter-lengkap" style="max-width:260px;" title="Berlaku untuk Cetak Rapor Semester; syarat rapor tetap diperiksa"><option value="">Cetak: semua siswa</option><option value="lengkap">Cetak: hanya yang nilainya lengkap</option></select>
           <button class="btn" onclick="cetakRaporSemester()" title="Satu siswa; pilih 'Semua siswa' untuk mencetak satu kelas sekaligus">🖨 Cetak Rapor Semester</button>
+          <button class="btn outline" onclick="bukaSerahTerimaRapor()" title="Berita Acara & Daftar Serah Terima, otomatis dari rapor yang sudah dicetak pada semester terpilih">📋 Serah Terima Rapor</button>
         </div>
         <p class="muted" id="rn-info-bobot" style="margin:10px 0 0;"></p>
       </div>
@@ -8468,7 +8469,7 @@ async function ttdBuatTebal(src, tebal, tinggiPx){
       try{
         const w = img.naturalWidth, h = img.naturalHeight;
         const skala = h / Math.max(20, Number(tinggiPx)||90);          // piksel gambar per piksel layar
-        const d = tebal*0.25*skala;                                      // 0,25 px layar per tingkat
+        const d = tebal*0.4*skala;                                       // 0,4 px layar per tingkat (maks. 3,2 px)
         const k = d*0.7;
         const arah = [[0,0],[d,0],[-d,0],[0,d],[0,-d],[k,k],[k,-k],[-k,k],[-k,-k],[d/2,0],[-d/2,0],[0,d/2],[0,-d/2]];
         const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -8558,8 +8559,10 @@ async function siapkanKunciWali(){
 const pxKeCm = px => (px*2.54/96).toFixed(1).replace('.',',');
 const nilaiSlider = (kunci, n) => Number(document.getElementById(`ttd-${kunci}-${n}`).value);
 const ttdPratinjauNo = { kepala:0, wali:0 };
+const ttdAsliPratinjau = { kepala:null, wali:null };   // gambar asli (belum ditebalkan) yang sedang dipratinjau
 async function pratinjauTtd(kunci, src){
   const no = ++ttdPratinjauNo[kunci];
+  ttdAsliPratinjau[kunci] = src || null;
   const contoh = { ttd_base64:src, tinggi_px:nilaiSlider(kunci,'ukuran'), ruang_px:nilaiSlider(kunci,'ruang'), geser_px:nilaiSlider(kunci,'geser'), tebal_goresan:nilaiSlider(kunci,'tebal'), nama:document.getElementById(`ttd-${kunci}-nama`).value || 'Nama Lengkap' };
   if(src && contoh.tebal_goresan>0) contoh.ttd_tebal_src = await ttdBuatTebal(src, contoh.tebal_goresan, contoh.tinggi_px);
   if(no !== ttdPratinjauNo[kunci]) return;   // ada gerakan slider yang lebih baru
@@ -8578,8 +8581,7 @@ function isiSliderTtd(kunci, d){
 function ubahUkuranTtd(kunci){
   ['ukuran','ruang','geser','tebal'].forEach(n=>document.getElementById(`ttd-${kunci}-${n}-label`).textContent = nilaiSlider(kunci,n));
   document.getElementById(`ttd-${kunci}-ukuran-cm`).textContent = pxKeCm(nilaiSlider(kunci,'ukuran'));
-  const img = document.querySelector(`#ttd-${kunci}-prev img`);
-  if(img) pratinjauTtd(kunci, img.getAttribute('src'));
+  if(ttdAsliPratinjau[kunci]) pratinjauTtd(kunci, ttdAsliPratinjau[kunci]);
 }
 
 function pilihTtd(inp, kunci){
@@ -11847,6 +11849,7 @@ async function cetakRaporSemester(){
   const win = await bukaJendelaCetak(); if(!win) return;
   const s = daftarSiswaNilai.find(x=>x.nisn===nisn);
   bukaDokumenRapor(win, `Rapor - ${s?s.nama:nisn} - ${labelSmt(smt)} ${ta}`, `<div class="halaman">${isi}</div>`);
+  catatRaporTercetak([{ nisn, nama:s?s.nama:'', kelas:kelCek, program:progCek }], ta, smt);
 }
 // Rapor SEMUA siswa pada kelas terpilih: satu dokumen, satu halaman per siswa (Cetak / Simpan PDF).
 async function cetakRaporSemesterSemua(){
@@ -11886,8 +11889,138 @@ async function cetakRaporSemesterSemua(){
     }
     const siap = daftar.map((s,i)=>({ s, h:hasil[i] })).filter(x=>x.h);
     bukaDokumenRapor(win, `Rapor Kelas ${kelas} - ${labelSmt(smt)} ${ta}`, siap.map(x=>`<div class="halaman">${x.h}</div>`).join(''), siap.map(x=>`Rapor - ${x.s.nama} - ${labelSmt(smt)} ${ta}`));
+    catatRaporTercetak(siap.map(x=>{ const r = susunNilaiSiswa(x.s.nisn, ta, smt)[0]; return { nisn:x.s.nisn, nama:x.s.nama, kelas:r?r.kelas:x.s.kelasRomawi, program:r?r.program:x.s.programLabel }; }), ta, smt);
   }catch(err){ win.close(); alert('Gagal menyiapkan rapor: '+err.message); }
 }
+// ---------- SERAH TERIMA RAPOR ----------
+// Setiap rapor yang dicetak dicatat (tabel rapor_cetak_log, migrasi-v45). Berita Acara & Daftar Serah Terima
+// hanya memuat siswa yang tercatat tercetak pada tahun ajaran + semester terpilih. Pencatatan terjadi saat
+// tombol Cetak ditekan (browser tidak bisa memastikan kertas benar-benar keluar dari printer).
+let raporLogAda = true;
+async function catatRaporTercetak(daftar, ta, smt){
+  if(!raporLogAda || !daftar || !daftar.length) return;
+  const waktu = new Date().toISOString();
+  const rows = daftar.map(d=>({ nisn:d.nisn, nama:d.nama||'', tahun_ajaran:ta, semester:smt, kelas:d.kelas||'', program:d.program||'', dicetak_at:waktu }));
+  try{
+    const { error } = await supa.from('rapor_cetak_log').upsert(rows, { onConflict:'nisn,tahun_ajaran,semester' });
+    if(error){
+      if(/rapor_cetak_log|relation|schema cache/i.test(error.message||'')) raporLogAda = false;
+      console.warn('Catatan cetak rapor gagal disimpan:', error.message);
+    }
+  }catch(e){ console.warn('Catatan cetak rapor gagal disimpan:', e); }
+}
+const jenjangPaket = p => { const t = String(p||''); return /\bA\b|paket.?a/i.test(t) ? 'Paket A / SD' : /\bB\b|paket.?b/i.test(t) ? 'Paket B / SMP' : /\bC\b|paket.?c/i.test(t) ? 'Paket C / SMA' : (t || '.....................'); };
+const TITIK = n => '.'.repeat(n);
+
+const CSS_SERAH_TERIMA = `
+  @page ba{ size:A4 portrait; margin:20mm 22mm; } @page daftar{ size:A4 landscape; margin:12mm 14mm; }
+  body{font-family:Arial,Helvetica,sans-serif;color:#000;}
+  .ba{page:ba;page-break-after:always;font-size:12pt;line-height:1.5;} .ba:last-child{page-break-after:auto;}
+  .ba h1{font-size:13pt;text-align:center;margin:0 0 18px;line-height:1.35;}
+  .ba p{margin:0 0 12px;text-align:justify;}
+  .ba table.d{border-collapse:collapse;width:100%;margin:0 0 14px;} .ba table.d td{border:1px solid #000;padding:4px 8px;vertical-align:top;}
+  .ba table.d td:first-child{width:38%;font-weight:bold;}
+  .ba .kota{text-align:right;margin:18px 0 6px;}
+  .ba table.ttd{width:100%;border-collapse:collapse;text-align:center;} .ba table.ttd td{width:50%;vertical-align:top;padding:4px;}
+  .ba .gap{height:70px;}
+  .kop{display:flex;align-items:center;gap:14px;box-sizing:border-box;width:100%;border-bottom:4px double #000;padding-bottom:6px;text-align:center;line-height:1.25;}
+  .kop img{width:70px;height:auto;flex:none;} .kop .t{flex:1;}
+  .kop .l1{font-size:13px;font-weight:bold;} .kop .l2{font-size:15px;font-weight:bold;} .kop .l3{font-size:24px;font-weight:bold;letter-spacing:1px;}
+  .kop .l4{font-size:11px;font-weight:bold;} .kop .l5{font-size:10px;} .kop .l6{font-size:7px;} .kop .l7{font-size:9px;}
+  .dft{page:daftar;page-break-after:always;font-size:10.5pt;} .dft:last-of-type{page-break-after:auto;}
+  .dft h2{font-size:12.5pt;text-align:center;margin:10px 0 2px;} .dft .sub{text-align:center;margin:0 0 8px;font-size:10.5pt;}
+  .dft table.t{width:100%;border-collapse:collapse;} .dft table.t th,.dft table.t td{border:1px solid #000;padding:3px 6px;}
+  .dft table.t th{background:#eee;text-align:center;} .dft table.t td{height:9.5mm;vertical-align:middle;} .dft thead{display:table-header-group;}
+  .dft tr{page-break-inside:avoid;}
+  .dft .ft{display:flex;justify-content:space-between;margin-top:14px;font-size:10.5pt;page-break-inside:avoid;} .dft .ft div{text-align:center;min-width:70mm;}
+  @media print{ button{display:none;} }`;
+
+// siswa: { nama, nisn, kelas, program, ortu, wali }
+function htmlBeritaAcaraRapor(x, ta, smt){
+  const kota = (SEKOLAH.kota_ttd || 'Karawang'), lembaga = SEKOLAH.nama_aplikasi || 'PKBM';
+  return `<div class="ba">
+  <h1>BERITA ACARA SERAH TERIMA BUKU LAPORAN HASIL BELAJAR (RAPOR)</h1>
+  <p>Pada hari ini <b>${TITIK(20)}</b> tanggal <b>${TITIK(20)}</b> bulan <b>${TITIK(20)}</b> tahun <b>${TITIK(20)}</b>, bertempat di ${esc2(lembaga)}, telah dilaksanakan kegiatan serah terima Buku Laporan Hasil Belajar (Rapor) Semester ${esc2(smt)} Tahun Pelajaran ${esc2(ta)} untuk:</p>
+  <table class="d"><tr><td>Program/Jenjang</td><td>${esc2(jenjangPaket(x.program))}</td></tr>
+    <tr><td>Semester</td><td>${esc2(smt)}</td></tr><tr><td>Tahun Pelajaran</td><td>${esc2(ta)}</td></tr></table>
+  <p>Buku Laporan Hasil Belajar (Rapor) telah diserahkan oleh pihak PKBM kepada Orang Tua/Wali Peserta Didik dan diterima dengan baik. Serah terima ini menjadi bukti bahwa laporan hasil belajar telah disampaikan kepada pihak orang tua/wali.</p>
+  <p>Adapun identitas peserta didik adalah sebagai berikut:</p>
+  <table class="d"><tr><td>Nama Peserta Didik</td><td>${esc2(x.nama)}</td></tr><tr><td>NISN</td><td>${esc2(x.nisn)}</td></tr>
+    <tr><td>Kelas/Kelompok</td><td>${x.kelas ? 'Kelas '+esc2(x.kelas) : TITIK(40)}</td></tr>
+    <tr><td>Nama Orang Tua/Wali</td><td>${x.ortu ? esc2(x.ortu) : TITIK(40)}</td></tr></table>
+  <p>Demikian berita acara ini dibuat dengan sebenar-benarnya untuk dipergunakan sebagaimana mestinya.</p>
+  <div class="kota">${esc2(kota)}, ${TITIK(32)} ${new Date().getFullYear()}</div>
+  <table class="ttd"><tr>
+    <td><b>Pihak yang Menyerahkan,<br>${esc2(lembaga)}</b><div class="gap"></div><b>(${x.wali ? esc2(x.wali) : TITIK(40)})</b><br><b>Petugas/Wali Kelas</b></td>
+    <td><b>Pihak yang Menerima,<br>Orang Tua/Wali Peserta Didik</b><div class="gap"></div><b>(${TITIK(40)})</b></td>
+  </tr></table></div>`;
+}
+// kelompok: { program, kelas, wali, siswa:[{nama,nisn,ortu}] }
+function htmlDaftarSerahTerimaRapor(k, ta, smt){
+  const kota = (SEKOLAH.kota_ttd || 'Karawang');
+  const baris = k.siswa.map((x,i)=>`<tr><td style="text-align:center;width:9mm;">${i+1}</td><td>${esc2(x.nama)}</td><td style="text-align:center;">${esc2(x.nisn)}</td>
+    <td>${esc2(x.ortu||'')}</td><td style="width:28mm;"></td><td style="width:42mm;"></td><td style="width:30mm;"></td></tr>`).join('');
+  return `<div class="dft">${kopSekolahHTML(70)}
+  <h2>DAFTAR SERAH TERIMA BUKU LAPORAN HASIL BELAJAR (RAPOR)</h2>
+  <div class="sub">${esc2(jenjangPaket(k.program))} &bull; ${k.kelas ? 'Kelas '+esc2(k.kelas)+' &bull; ' : ''}Semester ${esc2(smt)} &bull; Tahun Pelajaran ${esc2(ta)}</div>
+  <table class="t"><thead><tr><th>No</th><th>Nama Peserta Didik</th><th>NISN</th><th>Nama Orang Tua/Wali</th><th>Tanggal Terima</th><th>Tanda Tangan Penerima</th><th>Keterangan</th></tr></thead><tbody>${baris}</tbody></table>
+  <div class="ft"><div>Mengetahui,<br>${esc2(SEKOLAH.jabatan_kepala||'Kepala PKBM')}<br><br><br><br>(${TITIK(34)})</div>
+    <div>${esc2(kota)}, ${TITIK(26)} ${new Date().getFullYear()}<br>Petugas/Wali Kelas<br><br><br><br>(${k.wali ? esc2(k.wali) : TITIK(34)})</div></div></div>`;
+}
+
+async function bukaSerahTerimaRapor(){
+  const ta = document.getElementById('rn-ta').value, smt = document.getElementById('rn-smt').value;
+  const kelas = document.getElementById('rn-kelas').value;
+  if(!ta || !smt) return alert('Pilih Tahun Ajaran dan Semester dulu.');
+  const { data, error } = await supa.from('rapor_cetak_log').select('nisn,nama,kelas,program,dicetak_at')
+    .eq('tahun_ajaran', ta).eq('semester', smt).order('program').order('kelas').order('nama').limit(5000);
+  if(error){
+    return alert(/rapor_cetak_log|relation|schema cache/i.test(error.message||'')
+      ? 'Tabel catatan cetak rapor belum ada. Jalankan migrasi-v45-rapor-cetak-log.sql di Supabase SQL Editor, lalu cetak rapor seperti biasa (otomatis tercatat).'
+      : 'Gagal memuat catatan cetak rapor: '+error.message);
+  }
+  let list = (data||[]).filter(r=>!kelas || r.kelas===kelas);
+  if(!list.length) return alert(`Belum ada rapor yang tercatat tercetak untuk ${labelSmt(smt)} ${ta}${kelas?' Kelas '+kelas:''}.\n\nRapor tercatat otomatis setiap kali tombol "Cetak Rapor Semester" dipakai. Cetak rapornya dulu, lalu buka menu ini lagi.`);
+  const ringkas = {}; list.forEach(r=>{ const k = `${jenjangPaket(r.program)} Kelas ${r.kelas||'-'}`; ringkas[k] = (ringkas[k]||0)+1; });
+  const m = document.createElement('div'); m.className = 'modal-bg';
+  m.innerHTML = `<div class="modal" style="max-width:480px;"><h3 style="margin-top:0;">Serah Terima Rapor</h3>
+    <p class="muted" style="margin-top:0;">${esc2(labelSmt(smt))} ${esc2(ta)} &bull; <b>${list.length}</b> siswa yang rapornya sudah dicetak:</p>
+    <ul style="margin:0 0 10px 18px;padding:0;">${Object.entries(ringkas).map(([k,n])=>`<li>${esc2(k)}: ${n} siswa</li>`).join('')}</ul>
+    <label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="st-daftar" checked style="width:auto;"> Daftar Serah Terima (satu lembar per kelas, ada kolom tanda tangan orang tua)</label>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:6px;"><input type="checkbox" id="st-ba" checked style="width:auto;"> Berita Acara (satu lembar per siswa, nama sudah terisi)</label>
+    <div style="display:flex;gap:8px;margin-top:14px;"><button class="btn gold" data-a="ok">Buat Dokumen</button><button class="btn outline" data-a="batal">Batal</button></div></div>`;
+  document.body.appendChild(m);
+  m.querySelector('[data-a="batal"]').onclick = ()=>m.remove();
+  m.querySelector('[data-a="ok"]').onclick = async ()=>{
+    const pakaiDaftar = m.querySelector('#st-daftar').checked, pakaiBa = m.querySelector('#st-ba').checked;
+    if(!pakaiDaftar && !pakaiBa) return alert('Pilih minimal satu dokumen.');
+    m.remove();
+    const win = window.open('', '_blank');
+    if(!win) return alert('Pop-up diblokir browser. Izinkan pop-up untuk mencetak.');
+    win.document.write('<p style="font-family:sans-serif;padding:20px;">Menyiapkan dokumen serah terima...</p>');
+    try{
+      const ekstra = await crAmbilExtra(list.map(r=>r.nisn));
+      const ambilWali = pembuatTtdWali();
+      const waliKelas = new Map();
+      for(let i=0;i<list.length;i+=5){
+        await Promise.all(list.slice(i,i+5).map(async r=>{
+          try{ const t = await ambilWali(r.kelas, r.nisn); waliKelas.set(r.nisn, t && t.nama ? t.nama : ''); }catch(e){ waliKelas.set(r.nisn, ''); }
+        }));
+      }
+      const siswa = list.map(r=>{ const ex = ekstra.get(r.nisn)||{}; const s = daftarSiswaNilai.find(x=>x.nisn===r.nisn);
+        return { nisn:r.nisn, nama:(s&&s.nama)||r.nama||r.nisn, kelas:r.kelas, program:r.program, ortu:ex.nama_ayah||ex.nama_ibu||'', wali:waliKelas.get(r.nisn)||'' }; });
+      const kelompok = []; siswa.forEach(x=>{ let g = kelompok.find(k=>k.program===x.program && k.kelas===x.kelas); if(!g){ g = { program:x.program, kelas:x.kelas, wali:x.wali, siswa:[] }; kelompok.push(g); } g.siswa.push(x); });
+      const bagian = [];
+      if(pakaiDaftar) kelompok.forEach(k=>bagian.push(htmlDaftarSerahTerimaRapor(k, ta, smt)));
+      if(pakaiBa) siswa.forEach(x=>bagian.push(htmlBeritaAcaraRapor(x, ta, smt)));
+      win.document.open();
+      win.document.write(`<html><head><title>Serah Terima Rapor - ${esc2(labelSmt(smt))} ${esc2(ta)}</title><style>${CSS_SERAH_TERIMA}</style></head><body>
+        <button onclick="window.print()" style="position:fixed;top:10px;right:10px;">Cetak / Simpan PDF</button>${bagian.join('')}</body></html>`);
+      win.document.close();
+    }catch(err){ win.close(); alert('Gagal menyiapkan dokumen: '+err.message); }
+  };
+}
+
 function unduhRekapNilaiSiswa(){
   const nisn = document.getElementById('rn-siswa').value;
   if(!nisn) return alert('Pilih siswa terlebih dahulu.');
