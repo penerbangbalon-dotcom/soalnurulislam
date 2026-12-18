@@ -531,7 +531,7 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
 :root[data-tema^=edu] body.edu-mati::after{display:none}
 :root[data-tema^=edu] #app{position:relative;z-index:1}
 #edu-bg{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
-:root:not([data-tema^=edu]) #edu-bg,body.edu-ringan #edu-bg,body.edu-mati #edu-bg{display:none}
+:root:not([data-tema^=edu]):not([data-tema^=edl]) #edu-bg,body.edu-ringan #edu-bg,body.edu-mati #edu-bg{display:none}
 /* sidebar */
 :root[data-tema^=edu] nav.sidebar{background:linear-gradient(180deg,rgba(10,17,48,.92),rgba(6,10,24,.96));border-right:1px solid var(--line);backdrop-filter:blur(10px)}
 :root[data-tema^=edu] nav.sidebar .item.active{color:#fff;background:linear-gradient(90deg,color-mix(in srgb,var(--green) 24%,transparent),transparent);box-shadow:inset 3px 0 0 var(--green),0 0 24px -10px var(--green)}
@@ -604,6 +604,73 @@ main{flex:1;min-width:0;max-width:1240px;margin:0 auto;padding:16px 20px 40px}
 :root[data-tema^=edu] body.edu-mati .alur-ring{background:#34D399;opacity:.7}
 @media(max-width:1080px){:root[data-tema^=edu] .hero svg.arte{display:none}}
 @media(prefers-reduced-motion:reduce){.alur-ring{animation:none!important}}
+}
+/* ===== v48: tema Edu latar terang. Pilihan: edlcyan, edlaurora, edlsolar, edlmagenta =====
+   Konten terang; sidebar dan banner tetap gelap bergaya HUD. --neon = aksen cerah untuk area gelap. */
+:root[data-tema^=edl]{--ok:#16A34A;--bg:#EEF3FA;--paper:#EEF3FA;--surface:#fff;--surface-2:#F3F6FC;--ink:#0F1E3D;--ink-soft:#52637E;--line:#D6E0F0;--track:#E3EAF6;
+  --accent:var(--green);--accent-ink:#fff;--accent-soft:color-mix(in srgb,var(--green) 12%,#fff);--primary-soft:color-mix(in srgb,var(--green) 12%,#fff);--on-primary:#fff;
+  --sidebar-bg:#0A1130;--side-active-bg:color-mix(in srgb,var(--neon) 26%,transparent);--side-active-ink:#fff;--shadow:0 14px 34px -22px rgba(15,30,61,.3);
+  --f-display:"Space Grotesk","Bricolage Grotesque","Segoe UI",system-ui,sans-serif;--f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+:root[data-tema=edlcyan]{--green:#0A86A3;--green-dark:#0E7490;--primary-ink:#0E7490;--neon:#22D3EE;--a2:#7C3AED}
+:root[data-tema=edlaurora]{--green:#05835A;--green-dark:#047857;--primary-ink:#047857;--neon:#34D399;--a2:#0284C7}
+:root[data-tema=edlsolar]{--green:#B45309;--green-dark:#92400E;--primary-ink:#92400E;--neon:#FBBF24;--a2:#DB2777}
+:root[data-tema=edlmagenta]{--green:#DB2777;--green-dark:#BE185D;--primary-ink:#BE185D;--neon:#F472B6;--a2:#7C3AED}
+@media screen{
+:root[data-tema^=edl] body.edu-mati::after{display:none}
+:root[data-tema^=edl] nav.sidebar{background:linear-gradient(180deg,rgba(10,17,48,.92),rgba(6,10,24,.96));border-right:1px solid var(--line);backdrop-filter:blur(10px)}
+:root[data-tema^=edl] nav.sidebar .item.active{color:#fff;background:linear-gradient(90deg,color-mix(in srgb,var(--green) 24%,transparent),transparent);box-shadow:inset 3px 0 0 var(--green),0 0 24px -10px var(--green)}
+:root[data-tema^=edl] nav.sidebar .brand img{box-shadow:0 0 22px -2px var(--green)}
+:root[data-tema^=edl] nav.sidebar .nbadge{background:var(--green);color:var(--on-primary)}
+:root[data-tema^=edl] .hero{background:radial-gradient(500px 260px at 82% 50%,color-mix(in srgb,var(--a2) 30%,transparent),transparent 70%),linear-gradient(120deg,#0A1236,#0C0F2B);border:1px solid color-mix(in srgb,var(--green) 30%,transparent);box-shadow:0 30px 60px -30px color-mix(in srgb,var(--green) 45%,transparent)}
+:root[data-tema^=edl] .hero::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.9;background:linear-gradient(var(--green),var(--green)) left 10px top 10px/20px 2px no-repeat,linear-gradient(var(--green),var(--green)) left 10px top 10px/2px 20px no-repeat,
+  linear-gradient(var(--green),var(--green)) right 10px top 10px/20px 2px no-repeat,linear-gradient(var(--green),var(--green)) right 10px top 10px/2px 20px no-repeat,
+  linear-gradient(var(--green),var(--green)) left 10px bottom 10px/20px 2px no-repeat,linear-gradient(var(--green),var(--green)) left 10px bottom 10px/2px 20px no-repeat,
+  linear-gradient(var(--green),var(--green)) right 10px bottom 10px/20px 2px no-repeat,linear-gradient(var(--green),var(--green)) right 10px bottom 10px/2px 20px no-repeat}
+:root[data-tema^=edl] .hero h1 em{background:linear-gradient(90deg,#fff,var(--green) 60%,var(--a2));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 22px color-mix(in srgb,var(--green) 45%,transparent))}
+:root[data-tema^=edl] .hero .hero-motto{color:var(--ink-soft)}
+:root[data-tema^=edl] .qb.a{background:linear-gradient(120deg,var(--green),color-mix(in srgb,var(--green) 55%,var(--a2)));color:var(--on-primary);box-shadow:0 0 24px -4px var(--green)}
+:root[data-tema^=edl] .qb.b,:root[data-tema^=edl] .qb.c{background:rgba(255,255,255,.07);color:#fff;box-shadow:inset 0 0 0 1px var(--line)}
+:root[data-tema^=edl] .hero svg.art{display:none}
+:root[data-tema^=edl] .hero svg.arte{display:block;width:min(400px,34vw);height:auto;overflow:visible}
+:root[data-tema^=edl] .alur-wm{display:none}
+:root[data-tema^=edl] .alur-ring{display:block;position:absolute;inset:0;border-radius:18px;padding:2px;background:conic-gradient(from var(--ang),#34D399,transparent 30%,transparent 70%,#34D399);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:eAng 5s linear infinite;pointer-events:none;z-index:1}
+:root[data-tema^=edl] body.edu-mati *,:root[data-tema^=edl] body.edu-mati *::before,:root[data-tema^=edl] body.edu-mati *::after{animation:none!important}
+:root[data-tema^=edl] body.edu-mati .alur-ring{background:#34D399;opacity:.7}
+
+:root[data-tema^=edl] body{background:radial-gradient(800px 420px at 85% -10%,color-mix(in srgb,var(--neon) 18%,transparent),transparent 70%),radial-gradient(600px 400px at -5% 25%,color-mix(in srgb,var(--a2) 10%,transparent),transparent 70%),var(--paper);background-attachment:fixed}
+:root[data-tema^=edl] body::after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(rgba(15,30,61,.05) 1px,transparent 1px) 0 0/36px 36px,linear-gradient(90deg,rgba(15,30,61,.05) 1px,transparent 1px) 0 0/36px 36px;-webkit-mask:radial-gradient(ellipse at 50% 0%,#000 20%,transparent 75%);mask:radial-gradient(ellipse at 50% 0%,#000 20%,transparent 75%)}
+:root[data-tema^=edl] body.edu-mati::after{display:none}
+:root[data-tema^=edl] #app{position:relative;z-index:1}
+/* sidebar dan banner gelap memakai aksen cerah */
+:root[data-tema^=edl] nav.sidebar,:root[data-tema^=edl] .hero{--green:var(--neon);--primary-ink:var(--neon);--on-primary:#031018;--bg:#060A18;--ink:#E8EEFF;--ink-soft:#93A0C4;--line:rgba(130,170,255,.18)}
+:root[data-tema^=edl] nav.sidebar .nbadge{color:#031018}
+/* kartu terang dengan sudut bingkai HUD */
+:root[data-tema^=edl] .card{background:#fff;border:1px solid var(--line);box-shadow:var(--shadow)}
+:root[data-tema^=edl] #tab-dashboard .card{position:relative}
+:root[data-tema^=edl] #tab-dashboard .card::before,:root[data-tema^=edl] #tab-dashboard .card::after{content:"";position:absolute;width:16px;height:16px;border:2px solid var(--green);opacity:.55;pointer-events:none}
+:root[data-tema^=edl] #tab-dashboard .card::before{left:7px;top:7px;border-right:0;border-bottom:0;border-radius:6px 0 0 0}
+:root[data-tema^=edl] #tab-dashboard .card::after{right:7px;bottom:7px;border-left:0;border-top:0;border-radius:0 0 6px 0}
+:root[data-tema^=edl] .dash-kartu{border-color:var(--line)}
+:root[data-tema^=edl] .dash-kartu:hover{box-shadow:0 0 20px -8px var(--green)}
+:root[data-tema^=edl] .btn:not(.outline):not(.danger):not(.gold):hover{box-shadow:0 8px 18px -8px var(--green)}
+:root[data-tema^=edl] .modal{border:1px solid var(--line);box-shadow:0 30px 70px -24px rgba(15,30,61,.5)}
+:root[data-tema^=edl] ::selection{background:color-mix(in srgb,var(--green) 30%,transparent)}
+/* Alur Semester */
+:root[data-tema^=edl] #alur{--ok-ink:#116B34}
+:root[data-tema^=edl] .alur-wm{display:none}
+:root[data-tema^=edl] .alur-orn{display:block;position:absolute;right:6px;top:30px;width:128px;height:96px;z-index:-1;opacity:.55;pointer-events:none}
+:root[data-tema^=edl] .alur-orn .s{fill:rgba(15,30,61,.03);stroke:rgba(15,30,61,.28)}
+:root[data-tema^=edl] .alur-st{isolation:isolate}
+:root[data-tema^=edl] .alur-st.todo .alur-orn{opacity:.28}
+:root[data-tema^=edl] .alur-st.done .alur-hex{background:var(--green);color:#fff;box-shadow:0 0 16px -4px var(--green)}
+:root[data-tema^=edl] .alur-st.done .alur-pill{background:color-mix(in srgb,var(--green) 14%,#fff);color:var(--primary-ink)}
+:root[data-tema^=edl] .alur-seg i.d{background:linear-gradient(90deg,var(--green),var(--a2))}
+:root[data-tema^=edl] .alur-st.now{border:0;padding:19px 17px 15px;background:linear-gradient(180deg,rgba(22,163,74,.09),#fff 55%);box-shadow:0 0 0 1px rgba(22,163,74,.28),0 18px 40px -18px rgba(22,163,74,.55)}
+:root[data-tema^=edl] .alur-st.now .alur-orn .l,:root[data-tema^=edl] .alur-st.now .alur-orn .nd{stroke:#16A34A}
+:root[data-tema^=edl] .alur-st.now .alur-orn .nd{fill:#16A34A}
+:root[data-tema^=edl] .alur-ring{display:block;position:absolute;inset:0;border-radius:18px;padding:2px;background:conic-gradient(from var(--ang),#16A34A,transparent 30%,transparent 70%,#16A34A);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:eAng 5s linear infinite;pointer-events:none;z-index:1}
+:root[data-tema^=edl] body.edu-mati .alur-ring{background:#16A34A;opacity:.7}
+#edu-bg{mix-blend-mode:normal}
 }
 
 
@@ -3043,7 +3110,8 @@ function terapkanBrandingSekolah(){
 var EDU = { raf:0, P:[], W:0, H:0, cv:null, cx:null, mode:'penuh', warna:['#22D3EE','#8B5CF6'] };
 var EDU_GLIF = ['\u2211','\u03C0','\u221A','\u222B','A+','?','\u2713','</>','%','x\u00B2','\u0394','\u221E','E=mc\u00B2','100','B','C'];
 function eduMode(){ try{ var m = localStorage.getItem('edu_ornamen'); return (m==='ringan'||m==='mati') ? m : 'penuh'; }catch(e){ return 'penuh'; } }
-function eduAktif(){ return (document.documentElement.getAttribute('data-tema')||'').indexOf('edu')===0; }
+function eduAktif(){ var t = document.documentElement.getAttribute('data-tema')||''; return t.indexOf('edu')===0 || t.indexOf('edl')===0; }
+function eduTerang(){ return (document.documentElement.getAttribute('data-tema')||'').indexOf('edl')===0; }
 function eduUkur(){
   var d = Math.min(window.devicePixelRatio||1, 2);
   EDU.W = innerWidth; EDU.H = innerHeight; EDU.cv.width = EDU.W*d; EDU.cv.height = EDU.H*d; EDU.cx.setTransform(d,0,0,d,0,0);
@@ -3053,7 +3121,7 @@ function eduUkur(){
 function eduGambar(){
   var cx = EDU.cx, P = EDU.P;
   cx.clearRect(0,0,EDU.W,EDU.H); cx.textAlign='center'; cx.textBaseline='middle';
-  for(var i=0;i<P.length;i++){ var p=P[i]; cx.save(); cx.translate(p.x,p.y); cx.rotate(p.r); cx.globalAlpha=p.a; cx.fillStyle=EDU.warna[p.c]; cx.font='600 '+p.s+'px "JetBrains Mono",ui-monospace,monospace'; cx.fillText(p.g,0,0); cx.restore(); }
+  for(var i=0;i<P.length;i++){ var p=P[i]; cx.save(); cx.translate(p.x,p.y); cx.rotate(p.r); cx.globalAlpha=Math.min(.5,p.a*(EDU.terang?2:1)); cx.fillStyle=EDU.warna[p.c]; cx.font='600 '+p.s+'px "JetBrains Mono",ui-monospace,monospace'; cx.fillText(p.g,0,0); cx.restore(); }
   if(EDU.mode==='penuh'){ cx.lineWidth=.6; for(var a=0;a<P.length;a++) for(var b=a+1;b<P.length;b++){ var d=Math.hypot(P[a].x-P[b].x,P[a].y-P[b].y); if(d<150){ cx.globalAlpha=.07*(1-d/150); cx.strokeStyle=EDU.warna[0]; cx.beginPath(); cx.moveTo(P[a].x,P[a].y); cx.lineTo(P[b].x,P[b].y); cx.stroke(); } } }
 }
 function eduJalan(){ for(var i=0;i<EDU.P.length;i++){ var p=EDU.P[i]; p.y-=p.v; if(p.y<-20){ p.y=EDU.H+20; p.x=Math.random()*EDU.W; } } eduGambar(); EDU.raf = requestAnimationFrame(eduJalan); }
@@ -3070,6 +3138,7 @@ function eduSinkron(){
       window.addEventListener('resize', function(){ if(eduAktif() && EDU.mode!=='mati'){ eduUkur(); eduMulai(); } });
     }
     var cs = getComputedStyle(document.documentElement);
+    EDU.terang = eduTerang();
     EDU.warna = [cs.getPropertyValue('--green').trim()||'#22D3EE', cs.getPropertyValue('--a2').trim()||'#8B5CF6'];
     eduUkur(); eduMulai();
   }catch(e){ /* ornamen hanya hiasan: kegagalan tidak boleh mengganggu aplikasi */ }
@@ -3079,7 +3148,7 @@ function eduMulai(){
   if(EDU.mode==='ringan' || (window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches)){ eduGambar(); return; }
   eduJalan();
 }
-const TEMA_APP=[{id:'kuning',nama:'Kuning Emas',warna:'#F5B301'},{id:'biru',nama:'Biru',warna:'#2563EB'},{id:'hijau',nama:'Hijau',warna:'#059669'},{id:'ungu',nama:'Ungu',warna:'#7C3AED'},{id:'teal',nama:'Teal',warna:'#0D9488'},{id:'mawar',nama:'Merah Muda',warna:'#E11D48'},{id:'oranye',nama:'Oranye Hangat',warna:'#EA580C'},{id:'cokelat',nama:'Cokelat Kertas',warna:'#9A5B2E'},{id:'indigo',nama:'Indigo Malam',warna:'#6366F1'},{id:'slate',nama:'Abu Slate',warna:'#475569'},{id:'zaitun',nama:'Hijau Zaitun',warna:'#6B7F1A'},{id:'langit',nama:'Langit Cerah',warna:'#0284C7'},{id:'educyan',nama:'Edu Cyan Lab',warna:'#22D3EE',w2:'#8B5CF6'},{id:'eduaurora',nama:'Edu Aurora',warna:'#34D399',w2:'#38BDF8'},{id:'edusolar',nama:'Edu Solar',warna:'#FBBF24',w2:'#F472B6'},{id:'edumagenta',nama:'Edu Magenta',warna:'#F472B6',w2:'#A78BFA'}];
+const TEMA_APP=[{id:'kuning',nama:'Kuning Emas',warna:'#F5B301'},{id:'biru',nama:'Biru',warna:'#2563EB'},{id:'hijau',nama:'Hijau',warna:'#059669'},{id:'ungu',nama:'Ungu',warna:'#7C3AED'},{id:'teal',nama:'Teal',warna:'#0D9488'},{id:'mawar',nama:'Merah Muda',warna:'#E11D48'},{id:'oranye',nama:'Oranye Hangat',warna:'#EA580C'},{id:'cokelat',nama:'Cokelat Kertas',warna:'#9A5B2E'},{id:'indigo',nama:'Indigo Malam',warna:'#6366F1'},{id:'slate',nama:'Abu Slate',warna:'#475569'},{id:'zaitun',nama:'Hijau Zaitun',warna:'#6B7F1A'},{id:'langit',nama:'Langit Cerah',warna:'#0284C7'},{id:'educyan',nama:'Edu Cyan Lab',warna:'#22D3EE',w2:'#8B5CF6'},{id:'eduaurora',nama:'Edu Aurora',warna:'#34D399',w2:'#38BDF8'},{id:'edusolar',nama:'Edu Solar',warna:'#FBBF24',w2:'#F472B6'},{id:'edumagenta',nama:'Edu Magenta',warna:'#F472B6',w2:'#A78BFA'},{id:'edlcyan',nama:'Edu Cyan Terang',warna:'#0A86A3',w2:'#7C3AED'},{id:'edlaurora',nama:'Edu Aurora Terang',warna:'#05835A',w2:'#0284C7'},{id:'edlsolar',nama:'Edu Solar Terang',warna:'#B45309',w2:'#DB2777'},{id:'edlmagenta',nama:'Edu Magenta Terang',warna:'#DB2777',w2:'#7C3AED'}];
 function terapkanTema(id,simpan){
   if(!TEMA_APP.some(t=>t.id===id)) return;
   document.documentElement.setAttribute('data-tema',id);
