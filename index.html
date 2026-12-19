@@ -783,6 +783,7 @@ nav.sidebar.mencari .subjudul{display:none;}
         <div class="item" data-tab="rekapabsen" onclick="showTab('rekapabsen')">Rekap Absen Semester</div>
         <div class="item" data-tab="inputnilai" onclick="showTab('inputnilai')">Input Nilai Tambahan</div>
         <div class="item" data-tab="katrol" onclick="showTab('katrol')">Katrol Nilai</div>
+        <div class="item" data-tab="nilaiakhir" onclick="showTab('nilaiakhir')">Nilai Akhir (Ubah Manual)</div>
         <div class="item" data-tab="remedial" onclick="showTab('remedial')">Perlu Remedial (di bawah KKM)</div>
         <div class="item" data-tab="leger" onclick="showTab('leger')">Leger Nilai (Excel)</div>
         <div class="subjudul">3. Raport &amp; Kenaikan</div>
@@ -2038,6 +2039,41 @@ nav.sidebar.mencari .subjudul{display:none;}
       <div id="in-tabel"></div>
       <div id="in-simpan-bar" class="hidden"><button class="btn gold" id="in-simpan-btn" onclick="simpanInputNilai()">💾 Simpan</button>
         <span class="muted">Kosongkan kolom untuk menghapus nilai yang sudah tersimpan.</span></div>
+    </section>
+
+    <!-- ===== TAB: NILAI AKHIR (UBAH MANUAL) ===== -->
+    <section id="tab-nilaiakhir" class="hidden">
+      <h2>Nilai Akhir (Ubah Manual)</h2>
+      <p class="muted">Ganti <b>Nilai Akhir</b> siswa pada mata pelajaran tertentu, naik <b>maupun turun</b>, bila hasil hitung sistem tidak sesuai kenyataan (mis. siswa yang tidak memenuhi kriteria). Nilai yang Anda isi <b>menggantikan</b> Nilai Akhir sebelumnya di Raport, Leger, Transkrip, dan Rekap Nilai, dan mengalahkan katrol. Kolom dikosongkan = kembali memakai hasil sistem. Nilai UH, UTS, dan UAS tidak berubah.</p>
+      <div id="na-banner" style="margin-bottom:8px;"></div>
+      <div class="card">
+        <div class="grid3">
+          <div class="field"><label>Jenjang</label>
+            <select id="na-program" onchange="isiKelasNA()"><option value="">— pilih —</option><option>Paket B</option><option>Paket C</option></select></div>
+          <div class="field"><label>Kelas</label><select id="na-kelas" onchange="isiMapelNA()"><option value="">— pilih jenjang dulu —</option></select></div>
+          <div class="field"><label>Tahun Ajaran</label><select id="na-ta"></select></div>
+        </div>
+        <div class="grid3">
+          <div class="field"><label>Semester</label>
+            <select id="na-smt"><option value="Ganjil">Semester 1 (Ganjil)</option><option value="Genap">Semester 2 (Genap)</option></select></div>
+          <div class="field"><label>Mata Pelajaran</label><select id="na-mapel"><option value="">— pilih kelas dulu —</option></select></div>
+          <div class="field"><label>Siswa</label>
+            <select id="na-siswa" onchange="if(naCtx) muatNilaiAkhir()"><option value="">Semua siswa di kelas ini</option></select></div>
+        </div>
+        <div class="toolbar" style="margin:0;">
+          <button class="btn" onclick="muatNilaiAkhir()">Muat Siswa</button>
+          <button class="btn outline" onclick="loadNilaiAkhir()">↻ Muat Ulang Data</button>
+        </div>
+      </div>
+      <div id="na-filter-info" class="muted" style="margin:8px 2px;"></div>
+      <div id="na-tabel"></div>
+      <div id="na-simpan-bar" class="hidden card">
+        <div class="field"><label>Alasan perubahan (wajib, minimal 15 karakter, tercatat bersama pelaksana dan nilai sistem)</label>
+          <textarea id="na-alasan" rows="2" placeholder="mis. Siswa mengikuti program percepatan dan penilaian guru menunjukkan capaian di atas hasil ujian."></textarea></div>
+        <button class="btn gold" id="na-simpan-btn" onclick="simpanNilaiAkhir()">💾 Simpan Nilai Akhir</button>
+        <span class="muted">Kolom dikosongkan atau disamakan dengan nilai sistem = memakai hasil sistem.</span>
+      </div>
+      <p class="muted hidden" id="na-info-guru">Anda dapat melihat nilai. Perubahan Nilai Akhir dilakukan oleh Admin / Super Admin.</p>
     </section>
 
     <!-- ===== TAB: PENGATURAN NILAI ===== -->
@@ -3359,7 +3395,7 @@ const ALUR_TAHAP = [
   { nama:'Perangkat & Bank Soal', pendek:'Perangkat', ikon:'bookopen', langkah:[['Generate RPP','rpp','file'],['Modul Ajar','modul','bookopen'],['LKPD + Gambar AI','lkpd','image'],['Bank Soal','bank','stack'],['CP & TP per Mapel','cptp','target']] },
   { nama:'Pelaksanaan Ujian', pendek:'Ujian', ikon:'monitor', langkah:[['Buat Paket Ujian','paket','box'],['Jadwal Ujian','jadwal','cal'],['Kartu Peserta Ujian','kartupeserta','idcard'],['Daftar & Cetak','daftar','printer'],['Monitoring Ujian','monitor','monitor'],['Ujian Terlaksana','terlaksana','flag']] },
   { nama:'Penilaian', pendek:'Penilaian', ikon:'clip', langkah:[['Penilaian Tugas','nilaitugas','clip'],['Hasil Ujian Online','hasil','chart'],['Ujian Cetak & Nilai Manual','manual','pencil'],['Belum Mengikuti Ujian','belumujian','clock'],['Paket Remedial','paketremedial','refresh']] },
-  { nama:'Olah Nilai', pendek:'Olah Nilai', ikon:'calc', langkah:[['Rekap Absen Semester','rekapabsen','calcheck'],['Catatan Pelanggaran','pelanggaran','alert'],['Surat Panggilan Orang Tua','suratpanggilan','mail'],['Input Nilai Tambahan','inputnilai','plus'],['Perlu Remedial','remedial','down'],['Katrol Nilai','katrol','trend'],['Leger Nilai','leger','table']] },
+  { nama:'Olah Nilai', pendek:'Olah Nilai', ikon:'calc', langkah:[['Rekap Absen Semester','rekapabsen','calcheck'],['Catatan Pelanggaran','pelanggaran','alert'],['Surat Panggilan Orang Tua','suratpanggilan','mail'],['Input Nilai Tambahan','inputnilai','plus'],['Perlu Remedial','remedial','down'],['Katrol Nilai','katrol','trend'],['Nilai Akhir (Ubah Manual)','nilaiakhir','pencil'],['Leger Nilai','leger','table']] },
   { nama:'Rapor & Penutupan', pendek:'Rapor', ikon:'cap', langkah:[['Syarat Rapor','syaratrapor','listcheck'],['Urutan Mapel Rapor','urutmapel','sort'],['Mapel Tampil di Rapor','tampilmapel','eye'],['Cover Rapor','coverrapor','cover'],['Raport Siswa','rekapnilai','cap'],['Serah Terima Rapor','serah','swap'],['Kenaikan Kelas','kenaikan','up'],['Arsip Nilai','arsip','archive']] }
 ];
 const ALUR_ORN = {"gear": "<g class=\"l\"><circle cx=\"96\" cy=\"46\" r=\"12\"/><circle cx=\"96\" cy=\"46\" r=\"4\"/><path d=\"M96 26v6M96 60v6M76 46h6M110 46h6M82 32l4 4M106 56l4 4M82 60l4-4M106 36l4-4\"/></g><g class=\"l2\"><path d=\"M20 70h50M20 58h30\"/><circle cx=\"58\" cy=\"58\" r=\"3\"/><circle cx=\"78\" cy=\"70\" r=\"3\"/></g>", "bookopen": "<g class=\"l\"><path d=\"M96 34c-10-6-22-8-36-8v44c14 0 26 2 36 8 10-6 22-8 36-8V26c-14 0-26 2-36 8ZM96 34v44\"/></g><g class=\"l2\"><path d=\"M30 20l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z\"/></g>", "monitor": "<rect class=\"s\" x=\"62\" y=\"14\" width=\"56\" height=\"70\" rx=\"6\"/><g class=\"l\"><circle cx=\"76\" cy=\"36\" r=\"4\"/><circle cx=\"92\" cy=\"36\" r=\"4\"/><circle cx=\"108\" cy=\"36\" r=\"4\"/><circle cx=\"76\" cy=\"52\" r=\"4\"/><circle cx=\"92\" cy=\"52\" r=\"4\"/><circle cx=\"108\" cy=\"52\" r=\"4\"/></g><circle class=\"nd\" cx=\"92\" cy=\"36\" r=\"2.2\"/><circle class=\"nd\" cx=\"76\" cy=\"52\" r=\"2.2\"/><path class=\"l2\" d=\"M72 70h36\"/>", "clip": "<rect class=\"s\" x=\"66\" y=\"12\" width=\"48\" height=\"66\" rx=\"6\"/><g class=\"l\"><path d=\"M76 30l4 4 7-8M76 48l4 4 7-8M76 66l4 4 7-8\"/></g><g class=\"l2\"><path d=\"M94 32h14M94 50h14M94 68h14\"/></g>", "calc": "<g class=\"l\"><path d=\"M24 78 48 62 70 68 94 40 122 18\"/></g><circle class=\"nd\" cx=\"122\" cy=\"18\" r=\"3\"/><g class=\"l2\"><path d=\"M24 84h100M24 84V20\"/></g><g fill=\"var(--a2)\" opacity=\".55\"><rect x=\"40\" y=\"66\" width=\"7\" height=\"18\"/><rect x=\"60\" y=\"58\" width=\"7\" height=\"26\"/><rect x=\"80\" y=\"48\" width=\"7\" height=\"36\"/><rect x=\"100\" y=\"36\" width=\"7\" height=\"48\"/></g>", "cap": "<g class=\"l2\"><path d=\"M60 40l36-18 36 18-36 18Z\"/><path d=\"M74 48v16c0 5 10 10 22 10s22-5 22-10V48M132 40v20\"/></g><circle class=\"nd\" cx=\"132\" cy=\"62\" r=\"3\"/><g class=\"l\"><circle cx=\"30\" cy=\"30\" r=\"12\"/><path d=\"m24 30 4 4 8-8\"/></g>"};
@@ -3890,7 +3926,7 @@ function showTab(tab){
   if((tab==='user' || tab==='cadangan') && !ADALAH_SUPER) return; // khusus Super Admin (server juga menolak)
   if((tab==='sekolah' || tab==='siswa' || tab==='monsiswa') && !(ADALAH_ADMIN || ADALAH_SUPER)) return; // khusus admin / super admin
   document.querySelectorAll('nav .item').forEach(i=>i.classList.toggle('active', i.dataset.tab===tab));
-  ['dashboard','coverrapor','jadwal','kartupeserta','bank','cptp','rpp','modul','lkpd','pengpa','tugas','nilaitugas','syaratrapor','pelanggaran','suratpanggilan','kenaikan','paket','daftar','paketremedial','terlaksana','pending','manual','monitor','monsiswa','hasil','belumujian','mapel','laporan','rekapnilai','leger','remedial','katrol','transkrip','inputnilai','urutmapel','tampilmapel','rekapabsen','pengnilai','rekap','arsip','ttd','user','cadangan','sekolah','siswa'].forEach(t=>{
+  ['dashboard','coverrapor','jadwal','kartupeserta','bank','cptp','rpp','modul','lkpd','pengpa','tugas','nilaitugas','syaratrapor','pelanggaran','suratpanggilan','kenaikan','paket','daftar','paketremedial','terlaksana','pending','manual','monitor','monsiswa','hasil','belumujian','mapel','laporan','rekapnilai','leger','remedial','katrol','nilaiakhir','transkrip','inputnilai','urutmapel','tampilmapel','rekapabsen','pengnilai','rekap','arsip','ttd','user','cadangan','sekolah','siswa'].forEach(t=>{
     document.getElementById('tab-'+t).classList.toggle('hidden', t!==tab);
   });
   document.querySelectorAll('nav .group').forEach(g=>{
@@ -3920,6 +3956,7 @@ function showTab(tab){
   if(tab==='kartupeserta') kpBuka();
   if(tab==='pengnilai') loadPengaturanNilai();
   if(tab==='katrol') loadKatrol();
+  if(tab==='nilaiakhir') loadNilaiAkhir();
   if(tab==='rekapabsen') loadRekapAbsen();
   if(tab==='rekap') loadRekapBankSoal();
   bukaMenuNilai(tab);
@@ -3944,7 +3981,7 @@ function ingatPilihan(medan, nilai){
   if(medan==='kelas' && nilai) konteksNilai.program = programDariKelas(nilai);
 }
 document.addEventListener('change', e=>{
-  const m = /^(?:(pl|sp|in|rm|lg|sr|rn|kn|tk)-(program|kelas|ta|smt)|lap-filter-(kelas))$/.exec(e.target.id||'');
+  const m = /^(?:(pl|sp|in|rm|lg|sr|rn|kn|tk|na)-(program|kelas|ta|smt)|lap-filter-(kelas))$/.exec(e.target.id||'');
   if(m) ingatPilihan(m[2]||m[3], e.target.value);
 });
 // Mengisi filter menu dengan pilihan terakhir. Hanya yang berbeda yang diubah.
@@ -10716,6 +10753,8 @@ function teksBobotNilai(){
 let nilaiArsip = [], nilaiMenunggu = 0, daftarSiswaNilai = [], dataNilaiSiap = false;
 let manualMap = new Map();      // nisn##ta||smt||kelas||program||mapel -> { tugas, praktik }
 let manualBaris = [];           // baris mentah nilai_manual_komponen
+let naManualBaris = [], naManualMap = new Map(), dbNaManualTersedia = true;   // Nilai Akhir manual (migrasi-v42): nisn##ta||smt||kelas||program||mapel -> baris
+let naManualMode = 'semua';     // 'tanpa' = abaikan Nilai Akhir manual (dipakai saat menghitung nilai sistem)
 let remOnlineMap = new Map();   // nisn##ta||smt||kelas||program||mapel -> { rem_uh, rem_uts, rem_uas } dari Paket Remedial online (nilai terbaik)
 // Nilai remedial yang berlaku: input manual guru didahulukan; bila kosong dipakai nilai remedial online terbaik.
 let tugasOnlineMap = new Map();     // nisn##ta||smt||kelas||program||mapel -> { tugas, n }  rata-rata nilai Tugas online (0-100)
@@ -10911,7 +10950,7 @@ function teksAturanSusulan(pen){
 }
 async function siapkanDataNilai(){
   kosongkanCachePel();   // poin pelanggaran dihitung ulang setelah data/pengaturan dimuat
-  const [arsip, manual, cat, peng, tgs, tjw, katr, penyes] = await Promise.all([
+  const [arsip, manual, cat, peng, tgs, tjw, katr, penyes, nam] = await Promise.all([
     (async ()=>{
       const kolom = 'siswa_nisn, siswa_nama, paket_id, paket_judul, jenis_ujian, mapel_nama, program, kelas, semester, tahun_ajaran, status, total_skor, waktu_selesai';
       let r = await ambilSemuaBaris(()=>supa.from('arsip_nilai').select('sesi_id, '+kolom+', remedial_komponen').order('id'));
@@ -10925,8 +10964,12 @@ async function siapkanDataNilai(){
     ambilSemuaBaris(()=>supa.from('tugas').select('id, kelas, program, jurusan, semester, tahun_ajaran, mapel_nama, status, batas_waktu, wajib, nilai_maks').order('id')),
     ambilSemuaBaris(()=>supa.from('tugas_jawaban').select('tugas_id, siswa_nisn, status, skor').order('id')),
     ambilSemuaBaris(()=>supa.from('katrol_nilai').select('*').order('id')),
-    ambilSemuaBaris(()=>supa.from('arsip_penyesuaian').select('*').order('sesi_id'))
+    ambilSemuaBaris(()=>supa.from('arsip_penyesuaian').select('*').order('sesi_id')),
+    ambilSemuaBaris(()=>supa.from('nilai_akhir_manual').select('*').order('id'))
   ]);
+  dbNaManualTersedia = !nam.error;   // tabel belum ada (migrasi-v42 belum dijalankan): tanpa Nilai Akhir manual
+  naManualBaris = nam.error ? [] : (nam.data||[]);
+  naManualMap = new Map(naManualBaris.map(r=>[`${r.siswa_nisn}##${[r.tahun_ajaran, r.semester, r.kelas, r.program, r.mapel_nama].join('||')}`, r]));
   arsipPenMap = new Map((penyes.error ? [] : (penyes.data||[])).map(x=>[x.sesi_id, x]));
   await muatSusulanOtomatis();
   susBangunAcuan(arsip.data);
@@ -11128,6 +11171,10 @@ function susunNilaiSiswa(nisn, ta, smt){
     const k = [r.tahun_ajaran, r.semester, r.kelas, r.program, r.mapel_nama].join('||');
     if(!grup.has(k)) grup.set(k, []);
   });
+  naManualBaris.filter(r=>r.siswa_nisn===nisn && (!ta || r.tahun_ajaran===ta) && (!smt || r.semester===smt)).forEach(r=>{
+    const k = [r.tahun_ajaran, r.semester, r.kelas, r.program, r.mapel_nama].join('||');
+    if(!grup.has(k)) grup.set(k, []);
+  });
   (tugasOnlinePerNisn.get(nisn)||[]).forEach(k=>{
     const [t, sm] = k.split('||');
     if((!ta || t===ta) && (!smt || sm===smt) && !grup.has(k)) grup.set(k, []);
@@ -11148,11 +11195,220 @@ function susunNilaiSiswa(nisn, ta, smt){
   const hasil = [...grup.entries()].map(([k, list])=>{
     const [t, sm, kl, pr, mp] = k.split('||');
     const kkm = ambilKKM(pr, kl, mp);
-    const h = hitungMapel(list, manEfektif(`${nisn}##${k}`), kkm, katEfektif(`${nisn}##${k}`), mapelNonUjian(mp));
+    let h = hitungMapel(list, manEfektif(`${nisn}##${k}`), kkm, katEfektif(`${nisn}##${k}`), mapelNonUjian(mp));
+    // Nilai Akhir manual (v42): menggantikan hasil hitung (naik atau turun) dan mengalahkan katrol.
+    const ovr = naManualMode==='tanpa' ? null : naManualMap.get(`${nisn}##${k}`);
+    if(ovr) h = { ...h, naSistem:h.na, na:Number(ovr.nilai), naManual:ovr };
     return { ta:t, smt:sm, kelas:kl, program:pr, mapel:mp, ...h, kkm, tuntas: h.na==null ? null : h.na>=kkm, dariKelas: dariKelas.get(k) };
   });
   hasil.sort((a,c)=>a.ta.localeCompare(c.ta) || urutSmt(a.smt)-urutSmt(c.smt) || a.mapel.localeCompare(c.mapel,'id'));
   return hasil;
+}
+
+// ============================================================
+// NILAI AKHIR (UBAH MANUAL) — tabel nilai_akhir_manual (migrasi-v42-nilai-akhir-manual.sql)
+// Menggantikan Nilai Akhir hasil hitung sistem per siswa per mapel (naik atau turun). Dipakai di susunNilaiSiswa,
+// sehingga Raport, Leger, Transkrip, Rekap Nilai, dan peringkat otomatis mengikuti. Hanya Admin / Super Admin yang dapat mengubah.
+// ============================================================
+let naCtx = null, naRoster = [], naMapelDaftar = [], naSistemMap = new Map();   // naSistemMap: nisn##mapel -> { na, uh, uts, uas, tugas, praktik, kkm }
+const naEl = id => document.getElementById(id);
+const naBoleh = () => !!(ADALAH_ADMIN || ADALAH_SUPER);
+async function loadNilaiAkhir(){
+  if(!await siapkanDataNilai()) return;
+  const selTa = naEl('na-ta'), prevTa = selTa.value, opsi = opsiTahunAjaranNilai();
+  selTa.innerHTML = opsi.map(t=>`<option>${esc2(t)}</option>`).join('');
+  selTa.value = opsi.includes(prevTa) ? prevTa : taBerjalan();
+  const smt = naEl('na-smt');
+  if(!smt.dataset.diatur){ smt.value = semesterBerjalan(); smt.dataset.diatur = '1'; }
+  naEl('na-banner').innerHTML = dbNaManualTersedia ? '' : '<div class="card" style="border-color:#b3261e;"><b style="color:#b3261e;">Tabel nilai_akhir_manual belum ada di database</b> — jalankan <code>migrasi-v42-nilai-akhir-manual.sql</code> di Supabase SQL Editor dulu. Nilai Akhir belum bisa diubah.</div>';
+  naEl('na-info-guru').classList.toggle('hidden', naBoleh());
+  if(!naCtx){   // ikuti pilihan terakhir dari menu Olah Nilai lain
+    const set = (id, v)=>{ const e = naEl(id); if(v && [...e.options].some(o=>o.value===v)) e.value = v; };
+    set('na-program', konteksNilai.program); isiKelasNA(); set('na-kelas', konteksNilai.kelas); isiMapelNA(); set('na-ta', konteksNilai.ta); set('na-smt', konteksNilai.smt);
+  } else isiSiswaNA();
+}
+function isiKelasNA(){
+  const pr = naEl('na-program').value, sel = naEl('na-kelas');
+  const opsi = pr ? (KELAS_PER_PROGRAM[pr]||[]) : [];
+  sel.innerHTML = opsi.length ? opsi.map(k=>`<option value="${k}">Kelas ${k}</option>`).join('') : '<option value="">— pilih jenjang dulu —</option>';
+  isiMapelNA();
+}
+function isiMapelNA(){
+  const pr = naEl('na-program').value, kl = naEl('na-kelas').value;
+  const list = currentMapelList.filter(m=>m.program===pr && m.kelas===kl && (!m.tidak_diujikan || mapelNonUjian(m.nama)));
+  const nama = [...new Set(list.map(m=>m.nama))], sel = naEl('na-mapel'), prev = sel.value;
+  sel.innerHTML = nama.length ? `<option value="${IN_SEMUA}">Semua mata pelajaran (${nama.length})</option>` + nama.map(n=>`<option value="${esc2(n)}">${esc2(n)}${mapelNonUjian(n)?' (penilaian praktik/proyek)':''}</option>`).join('') : '<option value="">— belum ada mapel —</option>';
+  if([...sel.options].some(o=>o.value===prev)) sel.value = prev;
+  isiSiswaNA();
+}
+function isiSiswaNA(){
+  const sel = naEl('na-siswa'), pr = naEl('na-program').value, kl = naEl('na-kelas').value, prev = sel.value;
+  const list = (daftarSiswaNilai.length && pr && kl) ? daftarSiswaNilai.filter(x=>!x.nonaktif && x.kelasRomawi===kl && x.programLabel===pr) : [];
+  sel.innerHTML = '<option value="">Semua siswa di kelas ini'+(list.length?' ('+list.length+')':'')+'</option>' + list.map(x=>`<option value="${esc2(x.nisn)}">${esc2(x.nama)} (${esc2(x.nisn)})</option>`).join('');
+  sel.value = list.some(x=>x.nisn===prev) ? prev : '';
+}
+function ctxNA(){
+  const c = { program:naEl('na-program').value, kelas:naEl('na-kelas').value, ta:naEl('na-ta').value, smt:naEl('na-smt').value, mapel:naEl('na-mapel').value, siswa:naEl('na-siswa').value||'' };
+  if(!c.program || !c.kelas || !c.ta || !c.smt){ alert('Pilih Jenjang, Kelas, Tahun Ajaran, dan Semester dulu.'); return null; }
+  if(!c.mapel){ alert('Pilih mata pelajaran dulu.'); return null; }
+  if(!dbNaManualTersedia){ alert('Jalankan migrasi-v42-nilai-akhir-manual.sql di Supabase SQL Editor dulu.'); return null; }
+  return c;
+}
+const naKunciCtx = x => [x.program, x.kelas, x.ta, x.smt, x.mapel, x.siswa||''].join('|');
+function naKunciMapel(s, c, m){ return `${s.nisn}##${[c.ta, c.smt, c.kelas, c.program, m].join('||')}`; }
+async function muatNilaiAkhir(){
+  const c = ctxNA(); if(!c) return;
+  if(!await siapkanDataNilai()) return;
+  naRoster = daftarSiswaNilai.filter(s=>!s.nonaktif && s.kelasRomawi===c.kelas && s.programLabel===c.program);
+  isiSiswaNA();
+  const jumlahKelas = naRoster.length;
+  if(c.siswa) naRoster = naRoster.filter(s=>s.nisn===c.siswa);
+  naEl('na-filter-info').innerHTML = (c.siswa && naRoster.length) ? `Menampilkan <b>1 siswa</b>: <b>${esc2(naRoster[0].nama)}</b> (dari ${jumlahKelas} siswa di kelas). Pilih <b>Semua siswa</b> untuk menampilkan seluruh kelas.` : '';
+  const tabel = naEl('na-tabel'), bar = naEl('na-simpan-bar');
+  naCtx = naRoster.length ? c : null;
+  if(!naRoster.length){ tabel.innerHTML = '<p class="muted">Tidak ada siswa aktif pada jenjang/kelas ini.</p>'; bar.classList.add('hidden'); return; }
+  naMapelDaftar = c.mapel===IN_SEMUA ? [...new Set(currentMapelList.filter(m=>m.program===c.program && m.kelas===c.kelas && (!m.tidak_diujikan || mapelNonUjian(m.nama))).map(m=>m.nama))] : [c.mapel];
+  // Nilai sistem = Nilai Akhir TANPA Nilai Akhir manual (sudah termasuk katrol dan remedial).
+  naSistemMap = new Map();
+  const lama = naManualMode; naManualMode = 'tanpa';
+  try{
+    naRoster.forEach(s=>{
+      susunNilaiSiswa(s.nisn, c.ta, c.smt).filter(r=>r.program===c.program && r.kelas===c.kelas).forEach(r=>naSistemMap.set(s.nisn+'##'+r.mapel, r));
+    });
+  } finally { naManualMode = lama; }
+  tabel.innerHTML = (naBoleh() ? htmlPanelNA() : '') + (c.mapel===IN_SEMUA ? htmlNASemua(c) : htmlNASatu(c));
+  naEl('na-alasan').value = '';
+  bar.classList.toggle('hidden', !naBoleh());
+  if(naBoleh()) naGantiAturanOto();
+}
+// ---------- ISI OTOMATIS ----------
+// Hanya mengisi kolom Manual (hijau) berdasarkan nilai sistem; tidak menyimpan apa pun. Periksa dulu, isi alasan, lalu Simpan.
+function htmlPanelNA(){
+  return `<div class="card" style="background:#FFF8E6;margin-bottom:10px;">
+    <b>Isi Otomatis Nilai Akhir</b>
+    <p class="muted" style="margin:4px 0 8px;">Mengisi kolom <b>Manual</b> dari nilai sistem sesuai aturan di bawah, untuk semua siswa dan mapel yang tampil. Hasil bisa diubah satu per satu sebelum disimpan. Siswa tanpa nilai sistem dilewati.</p>
+    <div class="grid3">
+      <div class="field"><label>Aturan</label><select id="naoto-cara" onchange="naGantiAturanOto()"><option value="kkm">Tuntaskan ke KKM (yang di bawah KKM dinaikkan)</option><option value="poin">Tambah/kurangi poin tetap</option></select></div>
+      <div class="field"><label>Siswa yang diisi</label><select id="naoto-siapa"><option value="bawah">Hanya yang nilainya di bawah KKM</option><option value="semua">Semua siswa yang punya nilai</option></select></div>
+      <div class="field hidden" id="naoto-f-poin"><label>Poin (−15 sampai +15)</label><input type="number" id="naoto-poin" value="3" min="-15" max="15" step="0.5" /></div>
+      <div class="field" id="naoto-f-maks"><label>Maks. kenaikan per siswa (poin)</label><input type="number" id="naoto-maks" value="10" min="1" max="100" step="0.5" /></div>
+      <div class="field"><label>Batas nilai tertinggi</label><input type="number" id="naoto-plafon" value="95" min="1" max="100" step="1" /></div>
+      <div class="field"><label>Kolom yang sudah terisi</label><label style="font-weight:400;"><input type="checkbox" id="naoto-timpa" /> Timpa (isi ulang semua)</label></div>
+    </div>
+    <p class="muted" id="naoto-rumus" style="margin:4px 0 8px;"></p>
+    <button class="btn gold" type="button" onclick="isiOtomatisNA()">Isi Otomatis</button></div>`;
+}
+function naGantiAturanOto(){
+  const poin = naEl('naoto-cara').value==='poin';
+  naEl('naoto-f-poin').classList.toggle('hidden', !poin);
+  naEl('naoto-f-maks').classList.toggle('hidden', poin);
+  naEl('naoto-rumus').textContent = poin ? 'Nilai baru = nilai sistem + poin (bisa negatif untuk menurunkan), dibatasi 0 sampai batas nilai tertinggi. Nilai sistem yang sudah di atas batas tidak diubah.'
+    : 'Siswa di bawah KKM dinaikkan menjadi KKM, paling banyak sebesar kenaikan maksimal dan tidak melebihi batas nilai tertinggi. Siswa yang sudah tuntas tidak diubah. Bila kenaikan maksimal belum cukup mencapai KKM, nilainya hanya naik sebesar batas itu.';
+}
+function isiOtomatisNA(){
+  const c = naCtx; if(!c) return alert('Klik "Muat Siswa" dulu.');
+  const cara = naEl('naoto-cara').value, bawahSaja = naEl('naoto-siapa').value==='bawah', timpa = naEl('naoto-timpa').checked;
+  const plafon = Number(naEl('naoto-plafon').value), maks = Number(naEl('naoto-maks').value), poin = Number(naEl('naoto-poin').value);
+  if(isNaN(plafon) || plafon<1 || plafon>100) return alert('Batas nilai tertinggi harus antara 1 dan 100.');
+  if(cara==='kkm' && (isNaN(maks) || maks<=0)) return alert('Kenaikan maksimal harus lebih dari 0.');
+  if(cara==='poin' && (isNaN(poin) || poin<-15 || poin>15 || poin===0)) return alert('Poin harus antara −15 dan +15 dan tidak boleh 0.');
+  let terisi = 0, tanpaNilai = 0, tuntasSudah = 0, masihBawah = 0, dilewati = 0;
+  naRoster.forEach((s,i)=>naMapelDaftar.forEach((m,k)=>{
+    const el = naEl(`na-i-${i}-${k}`); if(!el) return;
+    const sis = el.dataset.sistem==='' ? null : Number(el.dataset.sistem), kkm = ambilKKM(c.program, c.kelas, m);
+    if(sis==null){ tanpaNilai++; return; }
+    if(bawahSaja && sis>=kkm){ tuntasSudah++; return; }
+    if(el.value.trim()!=='' && !timpa && el.value!==el.dataset.hasil){ dilewati++; return; }
+    let v = sis;
+    if(cara==='kkm'){ v = Math.min(kkm, sis+maks, plafon); if(v<sis) v = sis; if(v<kkm) masihBawah++; }
+    else { v = Math.max(0, Math.min(sis+poin, Math.max(plafon, sis))); if(poin>0 && sis>=plafon) v = sis; }
+    v = Math.round(v*10)/10;
+    if(Math.abs(v-sis)<0.05) return;
+    el.value = fmtN(v); el.dataset.hasil = el.value; el.style.background = '#EAF6EA'; terisi++;
+  }));
+  alert(`Selesai: ${terisi} nilai terisi otomatis (warna hijau).` + (tanpaNilai ? `\n${tanpaNilai} kombinasi siswa-mapel dilewati karena belum punya nilai sistem.` : '') +
+    (tuntasSudah ? `\n${tuntasSudah} sudah mencapai KKM dan tidak diubah.` : '') + (dilewati ? `\n${dilewati} kolom yang sudah terisi tidak ditimpa.` : '') +
+    (masihBawah ? `\n${masihBawah} nilai masih di bawah KKM karena batas kenaikan maksimal.` : '') + '\n\nPeriksa dan ubah bila perlu, isi alasan, lalu klik Simpan Nilai Akhir.');
+}
+function naInfoManual(ov){ return ov ? `Diubah ${ov.diubah_oleh ? 'oleh '+ov.diubah_oleh+' ' : ''}${ov.updated_at ? 'pada '+String(ov.updated_at).slice(0,10) : ''}. Alasan: ${ov.alasan||'-'}` : ''; }
+function naInput(id, ov, sis, kkm){
+  const dis = naBoleh() ? '' : ' disabled';
+  const rendah = ov && Number(ov.nilai) < kkm ? 'color:#b3261e;' : '';
+  return `<input type="text" inputmode="decimal" id="${id}" value="${ov ? fmtN(Number(ov.nilai)) : ''}" data-sistem="${sis==null?'':sis}" data-lama="${ov?Number(ov.nilai):''}" placeholder="${sis==null?'':fmtN(sis)}" title="${esc2(naInfoManual(ov))}" style="width:72px;${ov?'background:#F3E8FF;font-weight:700;':''}${rendah}"${dis} />`;
+}
+function htmlNASatu(c){
+  const m = c.mapel, kkm = ambilKKM(c.program, c.kelas, m), cel = v => v==null ? '<span class="muted">-</span>' : fmtN(v);
+  const baris = naRoster.map((s,i)=>{
+    const r = naSistemMap.get(s.nisn+'##'+m) || {}, ov = naManualMap.get(naKunciMapel(s, c, m));
+    const sis = r.na==null ? null : r.na;
+    return `<tr><td>${i+1}</td><td>${esc2(s.nama)}</td><td>${esc2(s.nisn)}</td><td>${cel(r.uh)}</td><td>${cel(r.uts)}</td><td>${cel(r.uas)}</td><td>${cel(r.tugas)}</td><td>${cel(r.praktik)}</td>
+      <td><b${sis!=null && sis<kkm?' style="color:#b3261e;"':''}>${cel(sis)}</b></td><td>${naInput(`na-i-${i}-0`, ov, sis, kkm)}</td><td class="muted" style="font-size:12px;">${ov ? esc2(naInfoManual(ov)) : ''}</td></tr>`;
+  }).join('');
+  return `<div class="card" style="overflow-x:auto;"><p class="muted" style="margin:0 0 8px;">KKM mapel ini: <b>${fmtN(kkm)}</b>. Kolom <b>Nilai Akhir sistem</b> sudah termasuk katrol dan remedial. Isi kolom <b>Nilai Akhir manual</b> hanya untuk siswa yang nilainya ingin diganti (0-100); angka abu-abu di dalam kolom adalah nilai sistem.</p>
+    <table><thead><tr><th>No</th><th>Nama Siswa</th><th>NISN</th><th>UH</th><th>UTS</th><th>UAS</th><th>Tugas</th><th>Praktik</th><th>Nilai Akhir sistem</th><th>Nilai Akhir manual</th><th>Keterangan</th></tr></thead><tbody>${baris}</tbody></table></div>`;
+}
+function htmlNASemua(c){
+  if(!naMapelDaftar.length) return '<p class="muted">Belum ada mata pelajaran pada kelas ini.</p>';
+  const th = 'position:sticky;top:0;background:#fff;';
+  const k1 = naMapelDaftar.map(m=>`<th colspan="2" style="${th}text-align:center;border-left:2px solid #d8deea;">${esc2(m)}<br><span class="muted" style="font-weight:400;font-size:11px;">KKM ${fmtN(ambilKKM(c.program, c.kelas, m))}</span></th>`).join('');
+  const k2 = naMapelDaftar.map(()=>`<th style="${th}top:56px;border-left:2px solid #d8deea;font-size:12px;">Sistem</th><th style="${th}top:56px;font-size:12px;">Manual</th>`).join('');
+  const baris = naRoster.map((s,i)=>{
+    const sel = naMapelDaftar.map((m,k)=>{
+      const r = naSistemMap.get(s.nisn+'##'+m) || {}, ov = naManualMap.get(naKunciMapel(s, c, m)), kkm = ambilKKM(c.program, c.kelas, m);
+      const sis = r.na==null ? null : r.na;
+      return `<td style="border-left:2px solid #d8deea;text-align:center;${sis!=null && sis<kkm?'color:#b3261e;':''}">${sis==null?'<span class="muted">-</span>':fmtN(sis)}</td><td>${naInput(`na-i-${i}-${k}`, ov, sis, kkm).replace('width:72px','width:58px')}</td>`;
+    }).join('');
+    return `<tr><td>${i+1}</td><td style="position:sticky;left:0;background:#fff;min-width:200px;">${esc2(s.nama)}<br><span class="muted" style="font-size:11px;">${esc2(s.nisn)}</span></td>${sel}</tr>`;
+  }).join('');
+  return `<div class="card" style="overflow:auto;max-height:75vh;"><p class="muted" style="margin:0 0 8px;position:sticky;left:0;"><b>Semua mata pelajaran (${naMapelDaftar.length}).</b> Kolom <b>Sistem</b> = Nilai Akhir hasil hitung (termasuk katrol dan remedial, merah bila di bawah KKM). Isi kolom <b>Manual</b> hanya untuk nilai yang ingin diganti.</p>
+    <table><thead><tr><th style="${th}" rowspan="2">No</th><th style="${th}left:0;z-index:2;" rowspan="2">Nama Siswa</th>${k1}</tr><tr>${k2}</tr></thead><tbody>${baris}</tbody></table></div>`;
+}
+async function simpanNilaiAkhir(){
+  if(!naBoleh()) return alert('Hanya Admin / Super Admin yang dapat mengubah Nilai Akhir.');
+  const c = ctxNA(); if(!c) return;
+  if(!naCtx || !naRoster.length) return alert('Klik "Muat Siswa" dulu.');
+  if(naKunciCtx(c)!==naKunciCtx(naCtx)) return alert(PESAN_CTX_BEDA);
+  const alasan = naEl('na-alasan').value.trim();
+  if(alasan.length < 15) return alert('Alasan perubahan wajib diisi (minimal 15 karakter).');
+  const upsert = [], hapus = []; let naik = 0, turun = 0;
+  const sekarang = new Date().toISOString();
+  try{
+    for(let i=0;i<naRoster.length;i++){
+      const s = naRoster[i];
+      for(let k=0;k<naMapelDaftar.length;k++){
+        const m = naMapelDaftar[k], el = naEl(`na-i-${i}-${k}`); if(!el) continue;
+        const n = angkaAtauNull(el.value);
+        if(Number.isNaN(n) || (n!=null && (n<0 || n>100))) throw new Error(`Nilai Akhir ${m} untuk ${s.nama} harus angka 0-100.`);
+        const ada = naManualMap.get(naKunciMapel(s, c, m));
+        const sis = el.dataset.sistem==='' ? null : Number(el.dataset.sistem);
+        const samaSistem = n!=null && sis!=null && Math.abs(n - sis) < 0.05;
+        if(n==null || samaSistem){ if(ada) hapus.push(ada.id); continue; }   // kosong / sama dengan sistem = pakai hasil sistem
+        if(ada && Number(ada.nilai)===n) continue;                            // tidak berubah
+        upsert.push({ siswa_nisn:s.nisn, siswa_nama:s.nama, program:c.program, kelas:c.kelas, tahun_ajaran:c.ta, semester:c.smt, mapel_nama:m, nilai:n, nilai_sistem:sis, alasan, updated_at:sekarang });
+        if(sis!=null){ if(n>sis) naik++; else turun++; }
+      }
+    }
+  }catch(e){ return alert(e.message); }
+  if(!upsert.length && !hapus.length) return alert('Tidak ada perubahan untuk disimpan.');
+  if(!confirm(`Simpan perubahan Nilai Akhir?\n\nKelas ${c.kelas} (${c.program}), ${labelSmt(c.smt)} ${c.ta}\nDiubah/ditambah: ${upsert.length}${upsert.length ? ` (naik ${naik}, turun ${turun})` : ''}\nDikembalikan ke nilai sistem: ${hapus.length}\n\nNilai Akhir sebelumnya diganti di Raport, Leger, dan Transkrip.`)) return;
+  const btn = naEl('na-simpan-btn'); btn.disabled = true;
+  try{
+    let oleh = '';
+    try{ const { data } = await supa.auth.getUser(); oleh = (data && data.user && data.user.email) || ''; }catch(e){}
+    upsert.forEach(r=>r.diubah_oleh = oleh);
+    for(let a=0; a<upsert.length; a+=500){
+      const { error } = await supa.from('nilai_akhir_manual').upsert(upsert.slice(a,a+500), { onConflict:'siswa_nisn,program,kelas,tahun_ajaran,semester,mapel_nama' });
+      if(error) throw error;
+    }
+    for(let a=0; a<hapus.length; a+=200){
+      const { error } = await supa.from('nilai_akhir_manual').delete().in('id', hapus.slice(a,a+200)); if(error) throw error;
+    }
+    if(typeof syaratCache!=='undefined') syaratCache.clear();
+    alert(`Tersimpan: ${upsert.length} nilai diubah/ditambah${hapus.length?`, ${hapus.length} dikembalikan ke nilai sistem`:''}.`);
+    await muatNilaiAkhir();
+  }catch(e){
+    alert('Gagal menyimpan: '+(/nilai_akhir_manual|relation|does not exist/i.test(e.message||'') ? 'Tabel nilai_akhir_manual belum ada. Jalankan migrasi-v42-nilai-akhir-manual.sql di Supabase SQL Editor dulu.' : (e.message||e)));
+  }finally{ btn.disabled = false; }
 }
 // ============================================================
 // KATROL NILAI (v29) — tabel katrol_nilai (migrasi-v29-katrol-nilai.sql)
@@ -11167,6 +11423,7 @@ const NAMA_METODE_KATROL = { tuntas:'Tuntaskan ke KKM', manual:'Edit manual', po
 const NAMA_KOMP_KATROL = { uh:'Ulangan Harian (rata-rata)', uts:'UTS', uas:'UAS', na:'Nilai Akhir' };
 function katEfektif(kunci){ return katrolMode==='tanpa' ? null : (katrolMap.get(kunci)||null); }
 function tandaKat(r, k){
+  if(k==='na' && r.naManual) return ` <sup title="Nilai Akhir diubah manual (nilai sistem: ${r.naSistem==null?'belum ada':fmtN(r.naSistem)}). Alasan: ${esc2(r.naManual.alasan||'')}" style="color:#7B2CBF;font-weight:700;">M</sup>`;
   return (r.katrol && r.katrol[k]) ? ` <sup title="Dikatrol. Nilai sebelum katrol: ${fmtN(r.katrol[k].asli)}" style="color:#1F5A8C;font-weight:700;">K</sup>` : '';
 }
 function katrolBangunMap(){
@@ -11264,7 +11521,7 @@ function ktCtx(){
 }
 function katrolDasar(c, mapel){
   const roster = daftarSiswaNilai.filter(s=>!s.nonaktif && s.kelasRomawi===c.kelas && s.programLabel===c.program);
-  const lama = katrolMode; katrolMode = c.komp==='na' ? 'tanpa_na' : 'tanpa';
+  const lama = katrolMode, lamaNa = naManualMode; katrolMode = c.komp==='na' ? 'tanpa_na' : 'tanpa'; naManualMode = 'tanpa';
   const baris = []; let tanpaNilai = 0;
   try{
     roster.forEach(s=>{
@@ -11275,7 +11532,7 @@ function katrolDasar(c, mapel){
       if(nilai==null || isNaN(nilai)){ tanpaNilai++; return; }
       baris.push({ nisn:s.nisn, nama:s.nama, nilai:Number(nilai), sus:ktSusulanSiswa(s.nisn, c, mapel) });
     });
-  } finally { katrolMode = lama; }
+  } finally { katrolMode = lama; naManualMode = lamaNa; }
   baris.sort((a,b)=>a.nama.localeCompare(b.nama,'id'));
   return { baris, tanpaNilai, jumlahSiswa:roster.length, kkm:ambilKKM(c.program, c.kelas, mapel), mapel };
 }
