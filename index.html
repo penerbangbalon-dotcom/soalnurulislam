@@ -1676,6 +1676,7 @@ nav.sidebar.mencari .subjudul{display:none;}
           <button class="btn gold" onclick="unduhRekapNilaiSiswa()">⬇ Unduh Excel</button>
           <label style="display:flex;align-items:center;gap:6px;">Tanggal rapor <input type="date" id="rn-tglrapor" style="max-width:170px;" onchange="simpanTglRapor(this.value)" /></label>
           <select id="rn-filter-lengkap" style="max-width:260px;" title="Berlaku untuk Cetak Rapor Semester; syarat rapor tetap diperiksa"><option value="">Cetak: semua siswa</option><option value="lengkap">Cetak: hanya yang nilainya lengkap</option></select>
+          <select id="rn-filter-kkm" style="max-width:300px;" title="Siswa yang rata-rata Nilai Akhirnya di bawah KKM tidak ikut tercetak, kecuali Anda memilihnya sendiri saat dicetak"><option value="kkm" selected>Rata-rata: hanya yang minimal KKM</option><option value="">Rata-rata: semua (termasuk di bawah KKM)</option></select>
           <button class="btn" onclick="cetakRaporSemester()" title="Satu siswa; pilih 'Semua siswa' untuk mencetak satu kelas sekaligus">🖨 Cetak Rapor Semester</button>
           <button class="btn outline" onclick="bukaSerahTerimaRapor()" title="Berita Acara & Daftar Serah Terima, otomatis dari rapor yang sudah dicetak pada semester terpilih">📋 Serah Terima Rapor</button>
         </div>
@@ -12363,6 +12364,31 @@ function mapelBelumBernilai(nisn, ta, smt){
   return rows.length ? rows.filter(r=>r.na==null).map(r=>r.mapel) : ['semua mata pelajaran'];
 }
 const hanyaRaporLengkap = () => document.getElementById('rn-filter-lengkap').value==='lengkap';
+const raporMinKkm = () => { const e = document.getElementById('rn-filter-kkm'); return !!e && e.value==='kkm'; };
+// Rata-rata Nilai Akhir siswa seperti yang tercetak di rapor (nilai per mapel dibulatkan dulu) dan KKM pembandingnya
+// (rata-rata KKM mapel yang bernilai; sama dengan KKM standar bila tidak ada KKM khusus per mapel).
+function rataRaporSiswa(nisn, ta, smt){
+  const rows = lengkapiMapelSiswa(nisn, ta, smt, susunNilaiSiswa(nisn, ta, smt)).filter(r=>tampilDiRapor(nisn, r) && r.na!=null);
+  if(!rows.length) return { rata:null, kkm:null };
+  return { rata:bulatRapor(rataRata(rows.map(r=>bulatRapor(r.na)))), kkm:rataRata(rows.map(r=>ambilKKM(r.program, r.kelas, r.mapel))) };
+}
+const rataDiBawahKkm = x => x.rata==null || x.rata < x.kkm - 1e-9;
+// Daftar siswa di bawah KKM: tidak tercetak kecuali dicentang. Mengembalikan array NISN yang tetap dicetak, atau null bila dibatalkan.
+function pilihCetakDiBawahKkm(bawah, jumlahOk){
+  return new Promise(res=>{
+    const m = document.createElement('div'); m.className = 'modal-bg';
+    const tutup = v=>{ m.remove(); res(v); };
+    m.innerHTML = `<div class="modal" style="max-width:560px;"><h3 style="margin-top:0;">${bawah.length} siswa rata-ratanya di bawah KKM</h3>
+      <p class="muted" style="margin:0 0 8px;">Rapor mereka <b>tidak dicetak</b>. Centang siswa yang tetap ingin dicetak. ${jumlahOk ? `${jumlahOk} siswa lain (minimal KKM) tetap dicetak.` : 'Tidak ada siswa lain yang memenuhi KKM.'}</p>
+      <label style="display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:13px;"><input type="checkbox" id="kk-semua" style="width:auto;"> Centang semua</label>
+      <div style="max-height:260px;overflow:auto;font-size:13px;border:1px solid var(--line);padding:8px 12px;margin-bottom:12px;">${bawah.map((x,i)=>`<label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:6px;cursor:pointer;"><input type="checkbox" class="kk-cb" data-nisn="${esc2(x.s.nisn)}" style="width:auto;margin-top:3px;"><span><b>${esc2(x.s.nama)}</b><br><span class="muted">${x.rata==null ? 'belum ada nilai' : 'rata-rata '+fmtN(x.rata)+' &bull; KKM '+fmtN(Math.round(x.kkm*10)/10)}</span></span></label>`).join('')}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn gold" id="kk-ok">Lanjut cetak</button><button class="btn outline" id="kk-batal">Batal</button></div></div>`;
+    document.body.appendChild(m);
+    m.querySelector('#kk-semua').onchange = e=>m.querySelectorAll('.kk-cb').forEach(c=>c.checked = e.target.checked);
+    m.querySelector('#kk-ok').onclick = ()=>tutup([...m.querySelectorAll('.kk-cb')].filter(c=>c.checked).map(c=>c.dataset.nisn));
+    m.querySelector('#kk-batal').onclick = ()=>tutup(null);
+  });
+}
 async function cetakRaporSemester(){
   const nisn = document.getElementById('rn-siswa').value;
   if(!nisn) return alert('Pilih siswa terlebih dahulu.');
@@ -12373,6 +12399,13 @@ async function cetakRaporSemester(){
   if(hanyaRaporLengkap()){
     const kurang = mapelBelumBernilai(nisn, ta, smt);
     if(kurang.length) return alert('Rapor tidak dicetak karena nilai belum lengkap:\n\n- '+kurang.join('\n- '));
+  }
+  if(raporMinKkm()){
+    const x = rataRaporSiswa(nisn, ta, smt);
+    if(rataDiBawahKkm(x)){
+      const sw = daftarSiswaNilai.find(y=>y.nisn===nisn);
+      if(!confirm(`${sw?sw.nama:nisn}: ${x.rata==null ? 'belum ada nilai' : 'rata-rata '+fmtN(x.rata)+' di bawah KKM '+fmtN(Math.round(x.kkm*10)/10)}.\n\nPengaturan cetak: hanya rata-rata minimal KKM. Tetap cetak rapor siswa ini?`)) return;
+    }
   }
   const rowsCek = susunNilaiSiswa(nisn, ta, smt);
   const sCek = daftarSiswaNilai.find(x=>x.nisn===nisn);
@@ -12402,6 +12435,17 @@ async function cetakRaporSemesterSemua(){
     const rinci = tidak.slice(0,15).map(x=>`- ${x.s.nama}: ${x.kurang.length>3 ? x.kurang.slice(0,3).join(', ')+', +'+(x.kurang.length-3)+' lagi' : x.kurang.join(', ')}`).join('\n') + (tidak.length>15 ? `\n... dan ${tidak.length-15} siswa lain` : '');
     if(!daftar.length) return alert('Tidak ada siswa dengan nilai lengkap.\n\nBelum lengkap:\n'+rinci);
     if(tidak.length && !confirm(`${daftar.length} siswa nilainya lengkap. ${tidak.length} siswa tidak dicetak:\n\n${rinci}\n\nLanjutkan?`)) return;
+  }
+  // Rata-rata di bawah KKM: otomatis tidak dicetak, kecuali dipilih sendiri.
+  if(raporMinKkm()){
+    const bawah = daftar.map(sw=>({ s:sw, ...rataRaporSiswa(sw.nisn, ta, smt) })).filter(rataDiBawahKkm);
+    if(bawah.length){
+      const ikut = await pilihCetakDiBawahKkm(bawah, daftar.length-bawah.length);
+      if(!ikut) return;
+      const bs = new Set(bawah.map(x=>x.s.nisn)), dipilih = new Set(ikut);
+      daftar = daftar.filter(sw=>!bs.has(sw.nisn) || dipilih.has(sw.nisn));
+      if(!daftar.length) return alert('Tidak ada rapor yang dicetak: semua siswa rata-ratanya di bawah KKM dan tidak ada yang dipilih.');
+    }
   }
   // Siswa yang belum memenuhi syarat rapor (ujian/tugas/kehadiran): pilih cetak hanya yang memenuhi, semua, atau batal.
   const r0 = susunNilaiSiswa(daftar[0].nisn, ta, smt)[0];
