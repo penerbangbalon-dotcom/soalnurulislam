@@ -13165,6 +13165,8 @@ async function cetakTranskripMassal(){
 // ============================================================
 // INPUT NILAI TAMBAHAN (Tugas, Praktik, Sikap, Kehadiran)
 // ============================================================
+const IN_SEMUA = '__semua';   // pilihan "Semua mata pelajaran" (hanya mode Tugas & Praktik)
+let inMapelSemua = [], inBaseSemua = [];   // daftar mapel & nilai dasar [siswa][mapel] untuk mode Semua mata pelajaran
 let inRoster = [];
 let inCtx = null;   // pilihan saat tabel dimuat
 function ctxMasihSama(c){
@@ -13245,9 +13247,72 @@ function dasarIsiOtomatis(nisn, c){
 // ISI OTOMATIS (seperti RANDBETWEEN di Excel, tetapi terarah): nilai = rata-rata Nilai Akhir siswa + angka acak antara -bawah dan +atas,
 // dibulatkan; siswa yang rata-ratanya di atas KKM tidak diberi nilai di bawah KKM; tidak melebihi batas maksimum. Hasil hanya mengisi kolom,
 // guru masih bisa mengubahnya sebelum menekan Simpan.
+// ---------- MODE "SEMUA MATA PELAJARAN" (Tugas & Praktik) ----------
+// Satu tabel: baris = siswa, kolom = tiap mapel (Tugas + Praktik). id kolom: in-t-{siswa}-{mapel} dan in-p-{siswa}-{mapel}.
+function htmlTugasSemua(c){
+  inMapelSemua = [...new Set(currentMapelList.filter(m=>m.program===c.program && m.kelas===c.kelas && (!m.tidak_diujikan || mapelNonUjian(m.nama))).map(m=>m.nama))];
+  inBaseSemua = inRoster.map(s=>{
+    const rows = susunNilaiSiswa(s.nisn, c.ta, c.smt); let lain;
+    return inMapelSemua.map(m=>{
+      if(!mapelNonUjian(m)){ const r = rows.find(x=>x.program===c.program && x.kelas===c.kelas && x.mapel===m); if(r && r.na!=null) return r.na; }
+      if(lain===undefined) lain = rataNaMapelLain(s.nisn, c);
+      return lain;
+    });
+  });
+  if(!inMapelSemua.length) return '<p class="muted">Belum ada mata pelajaran pada kelas ini.</p>';
+  const th = 'position:sticky;top:0;background:#fff;';
+  const kepala1 = inMapelSemua.map(m=>`<th colspan="2" style="text-align:center;border-left:2px solid #d8deea;">${esc2(m)}${mapelNonUjian(m)?' <span class="muted" style="font-weight:400;">(praktik/proyek)</span>':''}</th>`).join('');
+  const kepala2 = inMapelSemua.map(()=>`<th style="${th}top:38px;border-left:2px solid #d8deea;font-size:12px;">Tugas</th><th style="${th}top:38px;font-size:12px;">Praktik</th>`).join('');
+  const baris = inRoster.map((s,i)=>{
+    const sel = inMapelSemua.map((m,k)=>{
+      const kk = `${s.nisn}##${[c.ta, c.smt, c.kelas, c.program, m].join('||')}`;
+      const mm = manualMap.get(kk) || {}, tOn = tugasOnlineMap.get(kk);
+      const oto = (mm.tugas==null && tOn) ? ` data-otomatis="${bulat1(tOn.tugas)}" style="background:#EEF4FF;width:58px;" title="Terisi otomatis dari nilai tugas online. Ketik angka lain untuk menimpa; kosongkan untuk kembali ke nilai online."` : ' style="width:58px;"';
+      return `<td style="border-left:2px solid #d8deea;"><input type="text" inputmode="decimal" id="in-t-${i}-${k}" value="${mm.tugas!=null ? mm.tugas : (tOn ? bulat1(tOn.tugas) : '')}"${oto} /></td><td><input type="text" inputmode="decimal" id="in-p-${i}-${k}" value="${mm.praktik!=null?mm.praktik:''}" style="width:58px;" /></td>`;
+    }).join('');
+    return `<tr><td>${i+1}</td><td style="position:sticky;left:0;background:#fff;min-width:210px;">${esc2(s.nama)}<br><span class="muted" style="font-size:11px;">${esc2(s.nisn)}</span><br><select id="oto-guru-${i}" aria-label="Keaktifan ${esc2(s.nama)}" style="margin-top:3px;min-width:150px;"><option value="5">Sangat aktif (+5)</option><option value="3">Aktif (+3)</option><option value="0" selected>Cukup (0)</option><option value="-3">Kurang (−3)</option></select></td>${sel}</tr>`;
+  }).join('');
+  return `<div class="card" style="overflow:auto;max-height:75vh;"><p class="muted" style="margin:0 0 8px;position:sticky;left:0;"><b>Semua mata pelajaran (${inMapelSemua.length}).</b> Kolom Tugas dan Praktik tiap mapel diisi dalam satu tabel. <b>Isi Otomatis</b> berlaku untuk semua mapel sekaligus, memakai nilai dasar dan KKM masing-masing mapel, dan penilaian keaktifan guru per siswa di kolom nama. Mapel tanpa nilai dasar dilewati. Kolom kosong tidak disimpan.</p>
+    <table><thead><tr><th style="${th}" rowspan="2">No</th><th style="${th}left:0;z-index:2;" rowspan="2">Nama Siswa</th>${kepala1}</tr><tr>${kepala2}</tr></thead><tbody>${baris}</tbody></table></div>`;
+}
+function isiOtomatisSemua(c){
+  const bawah = Math.abs(Number(document.getElementById('oto-bawah').value)), atas = Math.abs(Number(document.getElementById('oto-atas').value));
+  const maks = Number(document.getElementById('oto-maks').value);
+  if([bawah, atas, maks].some(x=>isNaN(x))) return alert('Selisih bawah, selisih atas, dan batas maksimum harus berupa angka.');
+  if(maks<1 || maks>100) return alert('Batas maksimum harus antara 1 dan 100.');
+  const komp = document.getElementById('oto-komp').value, bawahKkm = document.getElementById('oto-bawah-kkm').value;
+  const timpa = document.getElementById('oto-timpa').checked, aktif = document.getElementById('oto-cara').value==='aktif';
+  const acak = (a,b)=>a+Math.floor(Math.random()*(b-a+1));
+  const target = komp==='praktik' ? [['praktik','in-p-']] : komp==='tugas' ? [['tugas','in-t-']] : [['praktik','in-p-'],['tugas','in-t-']];
+  const kkmMapel = inMapelSemua.map(m=>Math.ceil(ambilKKM(c.program, c.kelas, m)));
+  let terisi = 0, tanpaNilai = 0, dibawahKkm = 0; const tanpaAbsenSiswa = new Set();
+  inRoster.forEach((s,i)=>{
+    const guru = Number(document.getElementById('oto-guru-'+i).value)||0;
+    inMapelSemua.forEach((m,k)=>{
+      const dasar = inBaseSemua[i][k], kkm = kkmMapel[k];
+      if(dasar==null){ tanpaNilai++; return; }
+      if(dasar<kkm && bawahKkm==='lewati'){ dibawahKkm++; return; }
+      let poin = null;
+      if(aktif){ poin = poinKeaktifan(s.nisn, { ...c, mapel:m }); poin.guru = guru; if(poin.persen==null) tanpaAbsenSiswa.add(s.nisn); }
+      target.forEach(([kp,pre])=>{
+        const el = document.getElementById(pre+i+'-'+k); if(!el) return;
+        if(el.value.trim()!=='' && !timpa && el.value!==el.dataset.hasil) return;
+        let v = Math.round(dasar + (aktif ? poin.hadir+poin.tugas+poin.guru : acak(-Math.round(bawah), Math.round(atas))));
+        if(dasar>=kkm) v = Math.max(v, kkm);
+        v = Math.max(0, Math.min(v, maks));
+        el.value = v; el.dataset.hasil = String(v); delete el.dataset.otomatis; el.style.background = '#EAF6EA'; terisi++;
+      });
+    });
+  });
+  alert(`Selesai: ${terisi} kolom terisi otomatis (warna hijau) pada ${inMapelSemua.length} mapel.` + (tanpaAbsenSiswa.size ? `\n${tanpaAbsenSiswa.size} siswa belum punya rekap absen tersimpan (poin kehadiran 0).` : '') +
+    (tanpaNilai ? `\n${tanpaNilai} kombinasi siswa-mapel dilewati karena belum punya nilai dasar.` : '') +
+    (dibawahKkm ? `\n${dibawahKkm} kombinasi siswa-mapel dilewati karena rata-ratanya di bawah KKM.` : '') +
+    '\n\nPeriksa dan ubah bila perlu, lalu klik Simpan.');
+}
 function isiOtomatisNonUjian(){
   const c = inCtx;
   if(!c || c.mode!=='tugas') return alert('Klik "Muat Siswa" dulu.');
+  if(c.mapel===IN_SEMUA) return isiOtomatisSemua(c);
   const bawah = Math.abs(Number(document.getElementById('oto-bawah').value)), atas = Math.abs(Number(document.getElementById('oto-atas').value));
   const maks = Number(document.getElementById('oto-maks').value);
   if([bawah, atas, maks].some(x=>isNaN(x))) return alert('Selisih bawah, selisih atas, dan batas maksimum harus berupa angka.');
@@ -13296,7 +13361,10 @@ function isiKelasInput(){
 function isiMapelInput(){
   const pr = document.getElementById('in-program').value, kl = document.getElementById('in-kelas').value;
   const list = currentMapelList.filter(m=>m.program===pr && m.kelas===kl && (!m.tidak_diujikan || mapelNonUjian(m.nama)));
-  document.getElementById('in-mapel').innerHTML = list.length ? list.map(m=>`<option value="${esc2(m.nama)}">${esc2(m.nama)}${mapelNonUjian(m.nama)?' (penilaian praktik/proyek)':''}</option>`).join('') : '<option value="">— belum ada mapel —</option>';
+  const selM = document.getElementById('in-mapel'), prevM = selM.value;
+  const modeNow = (document.getElementById('in-mode')||{}).value;
+  selM.innerHTML = list.length ? (modeNow==='tugas' ? `<option value="${IN_SEMUA}">Semua mata pelajaran (${new Set(list.map(m=>m.nama)).size})</option>` : '') + list.map(m=>`<option value="${esc2(m.nama)}">${esc2(m.nama)}${mapelNonUjian(m.nama)?' (penilaian praktik/proyek)':''}</option>`).join('') : '<option value="">— belum ada mapel —</option>';
+  if([...selM.options].some(o=>o.value===prevM)) selM.value = prevM;
   isiSiswaInput();
 }
 // Pilihan siswa (opsional): kosong = semua siswa di kelas, atau pilih satu siswa saja.
@@ -13316,6 +13384,7 @@ function bukaInputRemedial(){
 function ubahModeInput(){
   const mode = document.getElementById('in-mode').value;
   document.getElementById('in-wrap-mapel').classList.toggle('hidden', mode==='sikap' || mode==='ekskul');
+  isiMapelInput();   // opsi "Semua mata pelajaran" hanya ada di mode Tugas & Praktik
   document.getElementById('in-wrap-ekskul').classList.toggle('hidden', mode!=='ekskul');
   if(mode==='ekskul') isiSaranEkskul();
   document.getElementById('in-tabel').innerHTML = '';
@@ -13395,9 +13464,10 @@ async function muatInputNilai(){
           <td><input type="text" id="in-ek-k-${i}" value="${esc2(e.keterangan||'')}" placeholder="${e.predikat ? esc2('Otomatis: '+deskripsiEkskulOtomatis(s.nama, inEkskulNama, e.predikat)) : ''}" /></td></tr>`;
       }).join('') + '</tbody></table></div>';
   } else if(c.mode==='tugas'){
-    const nu = mapelNonUjian(c.mapel);
-    inBaseRata = inRoster.map(s=>dasarIsiOtomatis(s.nisn, c));
-    const kkmNu = Math.ceil(ambilKKM(c.program, c.kelas, c.mapel));
+    const semuaMapel = c.mapel===IN_SEMUA;
+    const nu = !semuaMapel && mapelNonUjian(c.mapel);
+    inBaseRata = semuaMapel ? [] : inRoster.map(s=>dasarIsiOtomatis(s.nisn, c));
+    const kkmNu = semuaMapel ? 'KKM masing-masing mapel' : Math.ceil(ambilKKM(c.program, c.kelas, c.mapel));
     const panelOto = `<div class="card" style="background:#FFF8E6;margin-bottom:10px;">
       <b>Isi Otomatis Nilai</b>
       <div class="field" style="max-width:320px;margin-top:6px;"><label>Cara mengisi</label><select id="oto-cara"><option value="aktif">Berdasarkan keaktifan (disarankan)</option><option value="acak">Acak (selisih bawah/atas)</option></select></div>
@@ -13412,7 +13482,7 @@ async function muatInputNilai(){
         <div class="field"><label>Kolom yang sudah terisi</label><label style="font-weight:400;"><input type="checkbox" id="oto-timpa" /> Timpa (acak ulang semua)</label></div>
       </div>
       <button class="btn gold" type="button" onclick="isiOtomatisNonUjian()">Isi Otomatis</button></div>`;
-    tabel.innerHTML = `${panelOto}<div class="card">${mapelNonUjian(c.mapel) ? `<p class="muted" style="margin:0 0 8px;"><b>Mapel penilaian praktik/proyek (tidak diujikan).</b> Nilai Akhir rapor = <b>Praktik ${BOBOT_NON_UJIAN.praktik}%</b> + <b>Tugas ${BOBOT_NON_UJIAN.tugas}%</b>. Isi Praktik dari unjuk kerja/produk/portofolio siswa; Tugas terisi otomatis bila ada tugas online (atau isi manual). Bila hanya satu kolom terisi, kolom itu menjadi Nilai Akhir.</p>` : ''}<table><thead><tr><th>No</th><th>Nama Siswa</th><th>NISN</th><th>${nu?'Rata-rata Nilai Akhir (mapel lain)':'Nilai dasar'}</th><th style="width:110px;">Tugas (0-100)</th><th style="width:110px;">Praktik (0-100)</th></tr></thead><tbody>` +
+    tabel.innerHTML = semuaMapel ? panelOto + htmlTugasSemua(c) : `${panelOto}<div class="card">${mapelNonUjian(c.mapel) ? `<p class="muted" style="margin:0 0 8px;"><b>Mapel penilaian praktik/proyek (tidak diujikan).</b> Nilai Akhir rapor = <b>Praktik ${BOBOT_NON_UJIAN.praktik}%</b> + <b>Tugas ${BOBOT_NON_UJIAN.tugas}%</b>. Isi Praktik dari unjuk kerja/produk/portofolio siswa; Tugas terisi otomatis bila ada tugas online (atau isi manual). Bila hanya satu kolom terisi, kolom itu menjadi Nilai Akhir.</p>` : ''}<table><thead><tr><th>No</th><th>Nama Siswa</th><th>NISN</th><th>${nu?'Rata-rata Nilai Akhir (mapel lain)':'Nilai dasar'}</th><th style="width:110px;">Tugas (0-100)</th><th style="width:110px;">Praktik (0-100)</th></tr></thead><tbody>` +
       inRoster.map((s,i)=>{
         const kk = `${s.nisn}##${[c.ta, c.smt, c.kelas, c.program, c.mapel].join('||')}`;
         const m = manualMap.get(kk) || {}, tOn = tugasOnlineMap.get(kk);
@@ -13645,6 +13715,31 @@ async function simpanInputNilai(){
       if(hapus.length){ const { error } = await supa.from('ekstrakurikuler_siswa').delete().in('id', hapus); if(error) throw error; }
       ekskulCache.clear();
       alert(`Ekstrakurikuler ${inEkskulNama} tersimpan: ${upsert.length} siswa${hapus.length?`, ${hapus.length} dikosongkan`:''}.`);
+    } else if(c.mode==='tugas' && c.mapel===IN_SEMUA){
+      const upsert = [], hapus = [], sekarang = new Date().toISOString();
+      const petaLama = new Map(manualBaris.filter(r=>r.program===c.program && r.kelas===c.kelas && r.tahun_ajaran===c.ta && r.semester===c.smt).map(r=>[`${r.siswa_nisn}||${r.mapel_nama}||${r.komponen}`, r]));
+      for(let i=0;i<inRoster.length;i++){
+        const s = inRoster[i];
+        for(let k=0;k<inMapelSemua.length;k++){
+          const m = inMapelSemua[k];
+          for(const [komp, pre] of [['tugas','in-t-'],['praktik','in-p-']]){
+            const el = document.getElementById(pre+i+'-'+k); if(!el) continue;
+            const n = (el.dataset.otomatis!=null && el.value.trim()===el.dataset.otomatis) ? null : angkaAtauNull(el.value);
+            if(Number.isNaN(n) || (n!=null && (n<0 || n>100))) throw new Error(`Nilai ${komp} ${m} untuk ${s.nama} harus angka 0-100.`);
+            const ada = petaLama.get(`${s.nisn}||${m}||${komp}`);
+            if(n==null){ if(ada) hapus.push(ada.id); }
+            else if(!ada || Number(ada.nilai)!==n) upsert.push({ siswa_nisn:s.nisn, siswa_nama:s.nama, program:c.program, kelas:c.kelas, tahun_ajaran:c.ta, semester:c.smt, mapel_nama:m, komponen:komp, nilai:n, updated_at:sekarang });
+          }
+        }
+      }
+      for(let a=0; a<upsert.length; a+=500){
+        const { error } = await supa.from('nilai_manual_komponen').upsert(upsert.slice(a,a+500), { onConflict:'siswa_nisn,program,kelas,tahun_ajaran,semester,mapel_nama,komponen' });
+        if(error) throw error;
+      }
+      for(let a=0; a<hapus.length; a+=200){
+        const { error } = await supa.from('nilai_manual_komponen').delete().in('id', hapus.slice(a,a+200)); if(error) throw error;
+      }
+      alert(`Tersimpan untuk ${inMapelSemua.length} mapel: ${upsert.length} nilai baru/diubah${hapus.length?`, ${hapus.length} nilai dikosongkan`:''}.`);
     } else if(c.mode!=='sikap'){
       const upsert = [], hapus = [];
       const KOMPS = c.mode==='remedial' ? [['rem_uts','in-rt-'],['rem_uas','in-ra-']] : [['tugas','in-t-'],['praktik','in-p-']];
